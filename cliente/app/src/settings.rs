@@ -1,25 +1,113 @@
-//! Lo que se recuerda entre una vez y otra. La identidad va aparte, cifrada por Windows.
+//! Lo que se recuerda entre una vez y otra. Las claves van aparte, cifradas por Windows.
 
 use std::{fs, path::PathBuf};
 
-use red::identity::Identity;
-use serde_json::{Value, json};
+use red::{identity::Identity, sync::EXTRAPOLATION};
+use serde_json::{Map, Value, json};
+use winit::keyboard::KeyCode;
+
+use crate::keys::{ACTIONS, Controls};
 
 pub const MAX_NICK: usize = 25;
 pub const VIEW_WIDTH: std::ops::RangeInclusive<f32> = 300.0..=2400.0;
+pub const CHAT_HEIGHT: std::ops::RangeInclusive<f32> = 80.0..=400.0;
+pub const RESOLUTION: std::ops::RangeInclusive<f32> = 0.6..=1.0;
+pub const FPS: std::ops::RangeInclusive<u32> = 30..=1000;
+const MAX_PROFILES: usize = 30;
+const MAX_FAVORITES: usize = 500;
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Profile {
+    /// Con qué nombre se guarda su clave. El 0 es el primero que hubo.
+    pub id: u32,
+    pub nick: String,
+    pub avatar: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameRate {
+    Screen,
+    Limit(u32),
+    Unlimited,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    Distance,
+    Players,
+    Name,
+}
+
+const ORDERS: [(Order, &str); 3] =
+    [(Order::Distance, "distancia"), (Order::Players, "jugadores"), (Order::Name, "nombre")];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
-    pub nick: String,
-    pub avatar: String,
+    /// Siempre hay al menos uno.
+    pub profiles: Vec<Profile>,
+    pub current: usize,
     /// Ancho de cancha que cabe en la ventana, en unidades del mapa.
     pub view_width: f32,
+    pub controls: Controls,
+    pub frame_rate: FrameRate,
+    pub fullscreen: bool,
+    /// Parte de la resolución de la pantalla con la que se dibuja la partida.
+    pub resolution: f32,
+    pub volume: f32,
+    pub chat_sound: bool,
+    pub mention_sound: bool,
+    pub crowd_sound: bool,
+    pub chat_height: f32,
+    pub extrapolation: i32,
+    pub record_matches: bool,
+    /// Nombres de sala: el identificador cambia cada vez que se abre.
+    pub favorites: Vec<String>,
+    pub order: Order,
+    pub only_free: bool,
+    pub only_open: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { nick: String::new(), avatar: String::new(), view_width: 900.0 }
+        Self {
+            profiles: vec![Profile::default()],
+            current: 0,
+            view_width: 900.0,
+            controls: Controls::default(),
+            frame_rate: FrameRate::Screen,
+            fullscreen: false,
+            resolution: 1.0,
+            volume: 0.6,
+            chat_sound: true,
+            mention_sound: true,
+            crowd_sound: false,
+            chat_height: 132.0,
+            extrapolation: 0,
+            record_matches: false,
+            favorites: Vec::new(),
+            order: Order::Distance,
+            only_free: false,
+            only_open: false,
+        }
     }
+}
+
+fn limited(text: &str, max: usize) -> String {
+    text.chars().filter(|c| !c.is_control()).take(max).collect()
+}
+
+fn number(value: &Value, into: &mut f32, range: &std::ops::RangeInclusive<f32>) {
+    if let Some(number) = value.as_f64() {
+        *into = (number as f32).clamp(*range.start(), *range.end());
+    }
+}
+
+fn flag(value: &Value, into: &mut bool) {
+    *into = value.as_bool().unwrap_or(*into);
+}
+
+fn key(value: &Value) -> Option<KeyCode> {
+    serde_json::from_value(value.clone()).ok()
 }
 
 impl Settings {
@@ -31,24 +119,113 @@ impl Settings {
         Self::path().and_then(|path| fs::read_to_string(path).ok()).map(|text| Self::parse(&text)).unwrap_or_default()
     }
 
+    pub fn profile(&self) -> &Profile {
+        &self.profiles[self.current]
+    }
+
+    pub fn profile_mut(&mut self) -> &mut Profile {
+        &mut self.profiles[self.current]
+    }
+
     /// Un archivo dañado o de otra versión no impide abrir: lo que falte toma su valor inicial.
     fn parse(text: &str) -> Self {
         let value: Value = serde_json::from_str(text).unwrap_or_default();
-        let mut settings = Self::default();
-        if let Some(nick) = value["nick"].as_str() {
-            settings.nick = nick.chars().take(MAX_NICK).collect();
+        let mut s = Self::default();
+        let profile = |value: &Value, id| Profile {
+            id,
+            nick: limited(value["nick"].as_str().unwrap_or_default(), MAX_NICK),
+            avatar: limited(value["avatar"].as_str().unwrap_or_default(), 2),
+        };
+        let mut profiles: Vec<Profile> = Vec::new();
+        for saved in value["perfiles"].as_array().into_iter().flatten().take(MAX_PROFILES) {
+            if let Some(id) = saved["id"].as_u64().and_then(|id| u32::try_from(id).ok())
+                && profiles.iter().all(|p| p.id != id)
+            {
+                profiles.push(profile(saved, id));
+            }
         }
-        if let Some(avatar) = value["avatar"].as_str() {
-            settings.avatar = avatar.chars().take(2).collect();
+        if profiles.is_empty() {
+            // Antes solo había uno, sin lista.
+            profiles.push(profile(&value, 0));
         }
-        if let Some(width) = value["vista"].as_f64() {
-            settings.view_width = (width as f32).clamp(*VIEW_WIDTH.start(), *VIEW_WIDTH.end());
+        s.current = value["perfil"].as_u64().map_or(0, |i| i as usize).min(profiles.len() - 1);
+        s.profiles = profiles;
+
+        number(&value["vista"], &mut s.view_width, &VIEW_WIDTH);
+        number(&value["resolucion"], &mut s.resolution, &RESOLUTION);
+        number(&value["volumen"], &mut s.volume, &(0.0..=1.0));
+        number(&value["alto_chat"], &mut s.chat_height, &CHAT_HEIGHT);
+        flag(&value["pantalla_completa"], &mut s.fullscreen);
+        flag(&value["sonido_chat"], &mut s.chat_sound);
+        flag(&value["sonido_mencion"], &mut s.mention_sound);
+        flag(&value["sonido_publico"], &mut s.crowd_sound);
+        flag(&value["grabar_partidas"], &mut s.record_matches);
+        flag(&value["con_sitio"], &mut s.only_free);
+        flag(&value["sin_clave"], &mut s.only_open);
+        if let Some(ms) = value["extrapolacion"].as_i64() {
+            s.extrapolation = ms.clamp((*EXTRAPOLATION.start()).into(), (*EXTRAPOLATION.end()).into()) as i32;
         }
-        settings
+        s.frame_rate = match (&value["fps"], value["fps"].as_u64()) {
+            (_, Some(limit)) => FrameRate::Limit(limit.clamp((*FPS.start()).into(), (*FPS.end()).into()) as u32),
+            (Value::String(text), _) if text == "libre" => FrameRate::Unlimited,
+            _ => FrameRate::Screen,
+        };
+        if let Some((order, _)) = ORDERS.iter().find(|(_, name)| value["orden"] == *name) {
+            s.order = *order;
+        }
+        let favorites = value["favoritas"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        s.favorites = favorites.take(MAX_FAVORITES).map(|name| limited(name, 40)).collect();
+        if let Some(saved) = value["teclas"].as_array() {
+            s.controls.game.clear();
+            for pair in saved.iter().take(100) {
+                if let (Some(key), Some(action)) = (key(&pair[0]), pair[1].as_i64())
+                    && let Some((action, _)) = ACTIONS.iter().find(|(a, _)| i64::from(*a) == action)
+                {
+                    s.controls.assign(key, *action);
+                }
+            }
+        }
+        for pair in value["mensajes"].as_array().into_iter().flatten().take(100) {
+            if let (Some(key), Some(text)) = (key(&pair[0]), pair[1].as_str()) {
+                s.controls.assign_message(key, limited(text, nucleo::event::MAX_CHAT));
+            }
+        }
+        s
     }
 
     fn text(&self) -> String {
-        json!({ "nick": self.nick, "avatar": self.avatar, "vista": self.view_width }).to_string()
+        let profiles: Vec<_> =
+            self.profiles.iter().map(|p| json!({ "id": p.id, "nick": p.nick, "avatar": p.avatar })).collect();
+        let order = ORDERS.iter().find(|(order, _)| *order == self.order).map(|(_, name)| *name);
+        let mut all = Map::new();
+        let mut put = |name: &str, value: Value| all.insert(name.into(), value);
+        put("perfiles", profiles.into());
+        put("perfil", self.current.into());
+        put("vista", self.view_width.into());
+        put("resolucion", self.resolution.into());
+        put("volumen", self.volume.into());
+        put("alto_chat", self.chat_height.into());
+        put("pantalla_completa", self.fullscreen.into());
+        put("sonido_chat", self.chat_sound.into());
+        put("sonido_mencion", self.mention_sound.into());
+        put("sonido_publico", self.crowd_sound.into());
+        put("grabar_partidas", self.record_matches.into());
+        put("con_sitio", self.only_free.into());
+        put("sin_clave", self.only_open.into());
+        put("extrapolacion", self.extrapolation.into());
+        put(
+            "fps",
+            match self.frame_rate {
+                FrameRate::Screen => "pantalla".into(),
+                FrameRate::Limit(limit) => limit.into(),
+                FrameRate::Unlimited => "libre".into(),
+            },
+        );
+        put("orden", order.into());
+        put("favoritas", self.favorites.clone().into());
+        put("teclas", json!(self.controls.game));
+        put("mensajes", json!(self.controls.messages));
+        serde_json::to_string_pretty(&all).unwrap_or_default()
     }
 
     pub fn save(&self) {
@@ -57,42 +234,132 @@ impl Settings {
             && let Some(folder) = path.parent()
             && fs::create_dir_all(folder).is_ok()
         {
-            let _ = fs::write(path, self.text());
+            // Se escribe aparte y se cambia de golpe: un corte de luz no deja medio archivo.
+            let draft = path.with_extension("nuevo");
+            if fs::write(&draft, self.text()).is_ok() {
+                let _ = fs::rename(draft, path);
+            }
         }
     }
 }
 
-/// La identidad guardada en el Administrador de credenciales de Windows. La primera vez se crea.
-/// Si Windows no deja leerla, se usa una de un solo uso, sin tocar la guardada.
-pub fn identity() -> Identity {
-    let Ok(entry) = keyring::Entry::new("haxball-cliente", "identidad") else { return Identity::generate() };
+fn entry(id: u32) -> Result<keyring::Entry, KeyProblem> {
+    let user = if id == 0 { "identidad".to_owned() } else { format!("identidad-{id}") };
+    keyring::Entry::new("haxball-cliente", &user).map_err(|_| KeyProblem)
+}
+
+/// Windows no deja leer o guardar una clave. No dice más, para no enseñar nada de ella.
+#[derive(Debug)]
+pub struct KeyProblem;
+
+/// La clave de un perfil, guardada en el Administrador de credenciales. Si no tiene, se crea.
+pub fn identity(id: u32) -> Result<Identity, KeyProblem> {
+    let entry = entry(id)?;
     match entry.get_password() {
-        Ok(secret) => Identity::parse(&secret).unwrap_or_else(Identity::generate),
+        Ok(secret) => Identity::parse(&secret).ok_or(KeyProblem),
         Err(keyring::Error::NoEntry) => {
             let identity = Identity::generate();
-            let _ = entry.set_password(&identity.secret());
-            identity
+            entry.set_password(&identity.secret()).map_err(|_| KeyProblem)?;
+            Ok(identity)
         }
-        Err(_) => Identity::generate(),
+        Err(_) => Err(KeyProblem),
+    }
+}
+
+/// Guarda la clave de un perfil nuevo y devuelve su número. Nunca pisa una que ya exista.
+pub fn store_new(taken: &[Profile], identity: &Identity) -> Result<u32, KeyProblem> {
+    let first = taken.iter().map(|p| p.id.saturating_add(1)).max().unwrap_or(0);
+    for id in first..first.saturating_add(1000) {
+        let entry = entry(id)?;
+        match entry.get_password() {
+            Err(keyring::Error::NoEntry) => {
+                entry.set_password(&identity.secret()).map_err(|_| KeyProblem)?;
+                return Ok(id);
+            }
+            Ok(_) => {}
+            Err(_) => return Err(KeyProblem),
+        }
+    }
+    Err(KeyProblem)
+}
+
+pub fn forget(id: u32) -> Result<(), KeyProblem> {
+    match entry(id)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err(KeyProblem),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use nucleo::room::input;
+
     use super::*;
 
     #[test]
     fn se_guarda_y_se_recupera() {
-        let settings = Settings { nick: "ñandú 🙂".into(), avatar: "10".into(), view_width: 1200.0 };
+        let mut settings = Settings {
+            profiles: vec![
+                Profile { id: 0, nick: "ñandú 🙂".into(), avatar: "10".into() },
+                Profile { id: 7, nick: "otro".into(), avatar: String::new() },
+            ],
+            current: 1,
+            view_width: 1200.0,
+            frame_rate: FrameRate::Limit(144),
+            fullscreen: true,
+            resolution: 0.75,
+            volume: 0.25,
+            chat_sound: false,
+            crowd_sound: true,
+            extrapolation: 40,
+            record_matches: true,
+            favorites: vec!["Real Soccer".into()],
+            order: Order::Players,
+            only_free: true,
+            ..Settings::default()
+        };
+        settings.controls.assign(KeyCode::KeyQ, input::KICK);
+        settings.controls.assign_message(KeyCode::F1, "gg wp".into());
+        assert_eq!(Settings::parse(&settings.text()), settings);
+        settings.frame_rate = FrameRate::Unlimited;
         assert_eq!(Settings::parse(&settings.text()), settings);
     }
 
     #[test]
+    fn conserva_el_perfil_de_la_version_anterior() {
+        let settings = Settings::parse(r#"{"nick":"Luih","avatar":"10","vista":1200}"#);
+        assert_eq!(settings.profiles, [Profile { id: 0, nick: "Luih".into(), avatar: "10".into() }]);
+        assert_eq!(settings.view_width, 1200.0);
+        assert_eq!(settings.controls, Controls::default());
+    }
+
+    #[test]
     fn un_archivo_danado_no_impide_abrir() {
-        for text in ["", "{", "[]", r#"{"nick":3,"vista":"x"}"#] {
-            assert_eq!(Settings::parse(text), Settings::default());
+        for text in ["", "{", "[]", r#"{"nick":3,"vista":"x","perfiles":[{}],"perfil":9,"fps":[],"teclas":3}"#] {
+            assert_eq!(Settings::parse(text), Settings::default(), "{text}");
         }
-        let odd = Settings::parse(&json!({ "nick": "a".repeat(99), "vista": 1e9 }).to_string());
-        assert_eq!((odd.nick.len(), odd.view_width), (MAX_NICK, *VIEW_WIDTH.end()));
+        let odd = json!({
+            "nick": "a".repeat(99), "vista": 1e9, "fps": 5, "extrapolacion": -9999,
+            "teclas": [["KeyQ", 16], ["NoExiste", 1], ["KeyE", 99], [], ["Enter", 1]],
+        });
+        let odd = Settings::parse(&odd.to_string());
+        assert_eq!((odd.profile().nick.len(), odd.view_width), (MAX_NICK, *VIEW_WIDTH.end()));
+        assert_eq!((odd.frame_rate, odd.extrapolation), (FrameRate::Limit(30), -200));
+        assert_eq!(odd.controls.game, [(KeyCode::KeyQ, input::KICK)]);
+    }
+
+    #[test]
+    #[ignore = "guarda y borra una clave de prueba en el Administrador de credenciales"]
+    fn las_claves_se_guardan_y_no_se_pisan() {
+        // Números altos, para no acercarse a las de verdad.
+        let taken = |id| vec![Profile { id, ..Profile::default() }];
+        let (a, b) = (Identity::generate(), Identity::generate());
+        let first = store_new(&taken(3_900_000_000), &a).unwrap();
+        let second = store_new(&taken(3_900_000_000), &b).unwrap();
+        let read = [first, second].map(|id| identity(id).unwrap().public().to_owned());
+        forget(first).unwrap();
+        forget(second).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(read, [a.public(), b.public()]);
     }
 }

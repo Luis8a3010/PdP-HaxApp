@@ -1,0 +1,345 @@
+//! El chat: lo que se lee, lo que se escribe y los comandos que no salen de este PC.
+
+use egui::{
+    Align, Color32, FontId, Id, Key, Label, Layout, Modifiers, RichText, ScrollArea, TextEdit, Ui, text::CCursor,
+};
+use red::sync::EXTRAPOLATION;
+
+use crate::theme;
+
+const LINES: usize = 200;
+const REMEMBERED: usize = 50;
+const MAX_CHAT: usize = nucleo::event::MAX_CHAT;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Style {
+    pub bold: bool,
+    pub italic: bool,
+    pub small: bool,
+    /// Te nombran a ti.
+    pub mention: bool,
+}
+
+impl Style {
+    /// Estilos de los anuncios, con los números del protocolo.
+    pub fn from_protocol(style: u8) -> Self {
+        Self {
+            bold: matches!(style, 1 | 4),
+            italic: matches!(style, 2 | 5),
+            small: matches!(style, 3..=5),
+            mention: false,
+        }
+    }
+}
+
+struct Line {
+    text: String,
+    color: Color32,
+    style: Style,
+}
+
+/// Lo que quiere hacer quien pulsa Enter.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Entry {
+    Say(String),
+    Avatar(Option<String>),
+    Extrapolation(i32),
+    /// No se manda nada: se explica por qué.
+    Explain(String),
+}
+
+pub fn parse(text: &str) -> Option<Entry> {
+    let text = text.trim();
+    let Some(command) = text.strip_prefix('/') else {
+        return (!text.is_empty()).then(|| Entry::Say(text.into()));
+    };
+    let mut words = command.split_whitespace();
+    let name = words.next().unwrap_or_default().to_lowercase();
+    let argument = words.next();
+    Some(match (name.as_str(), argument) {
+        ("avatar", Some(avatar)) => Entry::Avatar(Some(avatar.chars().take(2).collect())),
+        ("avatar" | "clear_avatar", None) => Entry::Avatar(None),
+        ("extrapolation", Some(ms)) if ms.parse().is_ok_and(|ms: i32| EXTRAPOLATION.contains(&ms)) => {
+            Entry::Extrapolation(ms.parse().unwrap_or(0))
+        }
+        ("extrapolation", _) => Entry::Explain(format!(
+            "Escribe /extrapolation y un número entre {} y {}",
+            EXTRAPOLATION.start(),
+            EXTRAPOLATION.end()
+        )),
+        // Como en la web, lo que empieza por / no llega a la sala: un error no se cuela en el chat.
+        _ => Entry::Explain("Comandos: /avatar 10 · /clear_avatar · /extrapolation 20".into()),
+    })
+}
+
+/// Cómo se nombra a alguien en el chat.
+fn handle(name: &str) -> String {
+    format!("@{}", name.replace(' ', "_"))
+}
+
+pub fn mentions(text: &str, name: &str) -> bool {
+    !name.is_empty() && text.contains(&handle(name))
+}
+
+/// Minúsculas y sin tildes, para buscar sin fijarse en ellas.
+pub fn plain(text: &str) -> String {
+    let simple = |c| match c {
+        'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        c => c,
+    };
+    text.chars().flat_map(char::to_lowercase).map(simple).collect()
+}
+
+/// Nombres que encajan con la mención a medio escribir, y dónde empieza esta.
+fn suggestions(text: &str, names: &[String]) -> Option<(usize, Vec<String>)> {
+    let start = text.rfind('@')?;
+    let typed = &text[start + 1..];
+    if typed.contains(char::is_whitespace) {
+        return None;
+    }
+    let typed = plain(typed);
+    let mut found: Vec<_> =
+        names.iter().filter_map(|name| Some((plain(&handle(name)).find(&typed)?, handle(name)))).collect();
+    found.sort_by_key(|(at, _)| *at);
+    found.truncate(6);
+    (!found.is_empty()).then(|| (start, found.into_iter().map(|(_, handle)| handle).collect()))
+}
+
+#[derive(Default)]
+pub struct Chat {
+    lines: Vec<Line>,
+    message: String,
+    sent: Vec<String>,
+    /// Qué mensaje anterior se está mirando.
+    recalled: Option<usize>,
+    chosen: usize,
+}
+
+impl Chat {
+    pub fn add(&mut self, text: String, color: Color32, style: Style) {
+        self.lines.push(Line { text, color, style });
+        let extra = self.lines.len().saturating_sub(LINES);
+        self.lines.drain(..extra);
+    }
+
+    pub fn say(&mut self, text: impl Into<String>) {
+        self.add(text.into(), theme::QUIET, Style::default());
+    }
+
+    fn recall(&mut self, older: bool) {
+        let last = self.sent.len().checked_sub(1);
+        self.recalled = match (self.recalled, older) {
+            (None, true) => last,
+            (Some(at), true) => Some(at.saturating_sub(1)),
+            (Some(at), false) if Some(at) != last => Some(at + 1),
+            (_, false) => None,
+        };
+        self.message = self.recalled.and_then(|at| self.sent.get(at)).cloned().unwrap_or_default();
+    }
+
+    fn remember(&mut self, text: &str) {
+        self.recalled = None;
+        if self.sent.last().is_none_or(|last| last != text) {
+            self.sent.push(text.into());
+            let extra = self.sent.len().saturating_sub(REMEMBERED);
+            self.sent.drain(..extra);
+        }
+    }
+
+    /// Dibuja el chat. `typing` dice si se está escribiendo, y se actualiza al empezar o terminar.
+    pub fn show(&mut self, ui: &mut Ui, typing: &mut bool, names: &[String]) -> Option<Entry> {
+        let mut entry = None;
+        let id = Id::unique("escribir");
+        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+            if *typing {
+                self.special_keys(ui, id, names);
+            }
+            let edit = TextEdit::singleline(&mut self.message)
+                .id(id)
+                .hint_text("Enter para escribir · Esc para equipos y salir")
+                .char_limit(MAX_CHAT)
+                // El tabulador completa nombres en vez de saltar a otro sitio.
+                .lock_focus(true)
+                .desired_width(f32::INFINITY);
+            let response = ui.add(edit);
+            if response.changed() {
+                (self.chosen, self.recalled) = (0, None);
+            }
+            if response.gained_focus() {
+                *typing = true;
+            }
+            if response.lost_focus() {
+                if ui.input(|i| i.key_pressed(Key::Enter)) {
+                    let text = std::mem::take(&mut self.message);
+                    entry = parse(&text);
+                    if entry.is_some() {
+                        self.remember(text.trim());
+                    }
+                }
+                *typing = false;
+            } else if *typing && !response.has_focus() {
+                response.request_focus();
+            }
+            if *typing && let Some((_, found)) = suggestions(&self.message, names) {
+                ui.horizontal(|ui| {
+                    for (i, name) in found.iter().enumerate() {
+                        let color = if i == self.chosen % found.len() { theme::TEXT } else { theme::QUIET };
+                        ui.label(RichText::new(name).color(color).small());
+                    }
+                    ui.label(RichText::new("Tab para completar").color(theme::QUIET).small().italics());
+                });
+            }
+            ui.with_layout(Layout::top_down(Align::Min), |ui| self.log(ui));
+        });
+        entry
+    }
+
+    fn log(&self, ui: &mut Ui) {
+        ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for line in &self.lines {
+                let points = if line.style.small { 12.0 } else { 14.5 };
+                let font = if line.style.bold { theme::bold(points) } else { FontId::proportional(points) };
+                let mut text = RichText::new(&line.text).font(font).color(line.color);
+                if line.style.italic {
+                    text = text.italics();
+                }
+                if line.style.mention {
+                    text = text.background_color(theme::SELECTED);
+                }
+                ui.add(Label::new(text).wrap());
+            }
+        });
+    }
+
+    /// Flechas y tabulador, antes de que los vea la caja de texto.
+    fn special_keys(&mut self, ui: &mut Ui, id: Id, names: &[String]) {
+        let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+        let (up, down, tab) = (pressed(Key::ArrowUp), pressed(Key::ArrowDown), pressed(Key::Tab));
+        if !(up || down || tab) {
+            return;
+        }
+        if let Some((start, found)) = suggestions(&self.message, names) {
+            let count = found.len();
+            if tab {
+                let name = &found[self.chosen % count];
+                self.message.truncate(start);
+                self.message.push_str(name);
+                self.message.push(' ');
+                self.chosen = 0;
+            } else {
+                self.chosen = (self.chosen % count + if down { 1 } else { count - 1 }) % count;
+            }
+        } else if up || down {
+            self.recall(up);
+        }
+        // El cursor va al final de lo que se acaba de poner.
+        if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
+            let end = CCursor::new(self.message.chars().count());
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+            state.store(ui.ctx(), id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn los_comandos_no_llegan_a_la_sala() {
+        assert_eq!(parse("  hola /avatar "), Some(Entry::Say("hola /avatar".into())));
+        assert_eq!(parse("!login 123"), Some(Entry::Say("!login 123".into())));
+        assert_eq!(parse("   "), None);
+        assert_eq!(parse("/avatar 107"), Some(Entry::Avatar(Some("10".into()))));
+        assert_eq!(parse("/clear_avatar"), Some(Entry::Avatar(None)));
+        assert_eq!(parse("/extrapolation 30"), Some(Entry::Extrapolation(30)));
+        for text in ["/extrapolation", "/extrapolation x", "/extrapolation 5000", "/login clave", "/"] {
+            assert!(matches!(parse(text), Some(Entry::Explain(_))), "{text}");
+        }
+    }
+
+    #[test]
+    fn menciones() {
+        let names = ["Luih".to_owned(), "El Ñandú 7".into(), "luisa".into()];
+        assert!(mentions("oye @El_Ñandú_7 pasa", "El Ñandú 7"));
+        assert!(!mentions("Luih pasa", "Luih") && !mentions("@", ""));
+        assert_eq!(suggestions("pasa @lui", &names), Some((5, vec!["@Luih".into(), "@luisa".into()])));
+        assert_eq!(suggestions("@nandu", &names), Some((0, vec!["@El_Ñandú_7".into()])));
+        assert_eq!(suggestions("@Luih ya", &names), None);
+        assert_eq!(suggestions("hola", &names), None);
+    }
+
+    #[test]
+    fn las_flechas_recorren_lo_enviado() {
+        let mut chat = Chat::default();
+        for text in ["uno", "dos", "dos", "tres"] {
+            chat.remember(text);
+        }
+        let mut seen = Vec::new();
+        for older in [true, true, true, true, false, false, false] {
+            chat.recall(older);
+            seen.push(chat.message.clone());
+        }
+        assert_eq!(seen, ["tres", "dos", "uno", "uno", "dos", "tres", ""]);
+    }
+
+    /// Dibuja el chat una vez con esas pulsaciones, como lo haría la ventana.
+    fn frame(context: &egui::Context, chat: &mut Chat, typing: &mut bool, events: Vec<egui::Event>) -> Option<Entry> {
+        let mut entry = None;
+        let input = egui::RawInput { events, ..Default::default() };
+        let names = ["bot 100".to_owned(), "bot 101".into(), "Ana".into()];
+        let mut output = context.run_ui(input, |ui| entry = chat.show(ui, typing, &names));
+        output.textures_delta.clear();
+        entry
+    }
+
+    #[test]
+    fn se_escribe_se_completa_y_se_manda() {
+        let context = egui::Context::default();
+        theme::apply(&context);
+        let (mut chat, mut typing) = (Chat::default(), true);
+        let text = |text: &str| egui::Event::Text(text.into());
+        let key = |key| {
+            let event = |pressed| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            vec![event(true), event(false)]
+        };
+        let mut step = |typing: &mut bool, events| frame(&context, &mut chat, typing, events);
+        for _ in 0..2 {
+            assert_eq!(step(&mut typing, vec![]), None);
+        }
+        step(&mut typing, vec![text("pasa @bo")]);
+        step(&mut typing, key(Key::ArrowDown));
+        step(&mut typing, key(Key::Tab));
+        assert!(typing, "el tabulador no saca del chat");
+        step(&mut typing, vec![text("ya")]);
+        assert_eq!(step(&mut typing, key(Key::Enter)), Some(Entry::Say("pasa @bot_101 ya".into())));
+        assert!(!typing);
+        // Cerrado, escribir no hace nada; con las flechas vuelve lo anterior.
+        step(&mut typing, vec![text("x")]);
+        typing = true;
+        for _ in 0..2 {
+            step(&mut typing, vec![]);
+        }
+        step(&mut typing, key(Key::ArrowUp));
+        assert_eq!(step(&mut typing, key(Key::Enter)), Some(Entry::Say("pasa @bot_101 ya".into())));
+        typing = true;
+        for _ in 0..2 {
+            step(&mut typing, vec![]);
+        }
+        assert_eq!(step(&mut typing, key(Key::Escape)), None);
+        assert!(!typing, "Esc cierra el chat");
+    }
+}

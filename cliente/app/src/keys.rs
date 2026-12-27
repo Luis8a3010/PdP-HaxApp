@@ -3,20 +3,111 @@
 use nucleo::room::input;
 use winit::keyboard::KeyCode;
 
-fn action(key: KeyCode) -> i32 {
-    match key {
-        KeyCode::KeyW | KeyCode::ArrowUp => input::UP,
-        KeyCode::KeyS | KeyCode::ArrowDown => input::DOWN,
-        KeyCode::KeyA | KeyCode::ArrowLeft => input::LEFT,
-        KeyCode::KeyD | KeyCode::ArrowRight => input::RIGHT,
-        KeyCode::KeyX
-        | KeyCode::Space
-        | KeyCode::ControlLeft
-        | KeyCode::ControlRight
-        | KeyCode::ShiftLeft
-        | KeyCode::ShiftRight
-        | KeyCode::Numpad0 => input::KICK,
-        _ => 0,
+/// Lo que se puede hacer jugando, con el nombre que se enseña.
+pub const ACTIONS: [(i32, &str); 5] = [
+    (input::UP, "Arriba"),
+    (input::DOWN, "Abajo"),
+    (input::LEFT, "Izquierda"),
+    (input::RIGHT, "Derecha"),
+    (input::KICK, "Patear"),
+];
+
+/// Tienen siempre el mismo uso: chat, menú, pantalla completa y grabar.
+const FIXED: [KeyCode; 5] = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Escape, KeyCode::F11, KeyCode::F9];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Controls {
+    pub game: Vec<(KeyCode, i32)>,
+    /// Mensajes que se mandan al chat con una tecla.
+    pub messages: Vec<(KeyCode, String)>,
+}
+
+impl Default for Controls {
+    fn default() -> Self {
+        use KeyCode::*;
+        let game = [
+            (KeyW, input::UP),
+            (ArrowUp, input::UP),
+            (KeyS, input::DOWN),
+            (ArrowDown, input::DOWN),
+            (KeyA, input::LEFT),
+            (ArrowLeft, input::LEFT),
+            (KeyD, input::RIGHT),
+            (ArrowRight, input::RIGHT),
+            (KeyX, input::KICK),
+            (Space, input::KICK),
+            (ControlLeft, input::KICK),
+            (ControlRight, input::KICK),
+            (ShiftLeft, input::KICK),
+            (ShiftRight, input::KICK),
+            (Numpad0, input::KICK),
+        ];
+        Self { game: game.into(), messages: Vec::new() }
+    }
+}
+
+impl Controls {
+    fn action(&self, key: KeyCode) -> i32 {
+        self.game.iter().find(|(k, _)| *k == key).map_or(0, |(_, action)| *action)
+    }
+
+    pub fn message(&self, key: KeyCode) -> Option<&str> {
+        self.messages.iter().find(|(k, text)| *k == key && !text.trim().is_empty()).map(|(_, text)| text.as_str())
+    }
+
+    fn free(&mut self, key: KeyCode) -> bool {
+        if FIXED.contains(&key) {
+            return false;
+        }
+        // Una tecla sirve para una sola cosa: manda la última elección.
+        self.game.retain(|(k, _)| *k != key);
+        self.messages.retain(|(k, _)| *k != key);
+        true
+    }
+
+    /// Devuelve `false` si la tecla está reservada.
+    pub fn assign(&mut self, key: KeyCode, action: i32) -> bool {
+        let free = self.free(key);
+        if free {
+            self.game.push((key, action));
+        }
+        free
+    }
+
+    pub fn assign_message(&mut self, key: KeyCode, text: String) -> bool {
+        let free = self.free(key);
+        if free {
+            self.messages.push((key, text));
+        }
+        free
+    }
+}
+
+/// Nombre corto de una tecla, por su posición en un teclado inglés.
+pub fn label(key: KeyCode) -> String {
+    let name = format!("{key:?}");
+    let known = match key {
+        KeyCode::ArrowUp => "↑",
+        KeyCode::ArrowDown => "↓",
+        KeyCode::ArrowLeft => "←",
+        KeyCode::ArrowRight => "→",
+        KeyCode::Space => "Espacio",
+        KeyCode::ControlLeft => "Ctrl izq.",
+        KeyCode::ControlRight => "Ctrl der.",
+        KeyCode::ShiftLeft => "Mayús izq.",
+        KeyCode::ShiftRight => "Mayús der.",
+        KeyCode::AltLeft => "Alt",
+        KeyCode::AltRight => "Alt Gr",
+        KeyCode::Tab => "Tab",
+        KeyCode::Backspace => "Retroceso",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.into();
+    }
+    match name.strip_prefix("Key").or(name.strip_prefix("Digit")) {
+        Some(short) => short.into(),
+        None => name.strip_prefix("Numpad").map(|n| format!("Num {n}")).unwrap_or(name),
     }
 }
 
@@ -29,25 +120,22 @@ pub struct Keys {
 
 impl Keys {
     /// Anota un cambio. Devuelve lo que hay que enviar a la sala, si cambia algo.
-    pub fn change(&mut self, key: KeyCode, pressed: bool) -> Option<i32> {
-        if action(key) == 0 {
-            return None;
-        }
+    pub fn change(&mut self, controls: &Controls, key: KeyCode, pressed: bool) -> Option<i32> {
         self.held.retain(|&held| held != key);
-        if pressed {
+        if pressed && controls.action(key) != 0 {
             self.held.push(key);
         }
-        self.update()
+        self.update(controls)
     }
 
     /// Suelta todo. Al perder la ventana el foco ya no avisan de que se levanta una tecla.
     pub fn release_all(&mut self) -> Option<i32> {
         self.held.clear();
-        self.update()
+        self.update(&Controls { game: Vec::new(), messages: Vec::new() })
     }
 
-    fn update(&mut self) -> Option<i32> {
-        let input = self.held.iter().fold(0, |input, &key| input | action(key));
+    fn update(&mut self, controls: &Controls) -> Option<i32> {
+        let input = self.held.iter().fold(0, |input, &key| input | controls.action(key));
         (input != self.sent).then(|| {
             self.sent = input;
             input
@@ -61,21 +149,46 @@ mod tests {
 
     #[test]
     fn dos_teclas_para_lo_mismo_no_se_pisan() {
-        let mut keys = Keys::default();
-        assert_eq!(keys.change(KeyCode::KeyX, true), Some(input::KICK));
-        assert_eq!(keys.change(KeyCode::Space, true), None);
-        assert_eq!(keys.change(KeyCode::KeyX, false), None);
-        assert_eq!(keys.change(KeyCode::Space, false), Some(0));
+        let (mut keys, controls) = (Keys::default(), Controls::default());
+        assert_eq!(keys.change(&controls, KeyCode::KeyX, true), Some(input::KICK));
+        assert_eq!(keys.change(&controls, KeyCode::Space, true), None);
+        assert_eq!(keys.change(&controls, KeyCode::KeyX, false), None);
+        assert_eq!(keys.change(&controls, KeyCode::Space, false), Some(0));
     }
 
     #[test]
     fn mantener_una_tecla_no_repite_el_envio() {
-        let mut keys = Keys::default();
-        assert_eq!(keys.change(KeyCode::KeyW, true), Some(input::UP));
-        assert_eq!(keys.change(KeyCode::KeyW, true), None);
-        assert_eq!(keys.change(KeyCode::ArrowRight, true), Some(input::UP | input::RIGHT));
-        assert_eq!(keys.change(KeyCode::KeyQ, true), None);
+        let (mut keys, controls) = (Keys::default(), Controls::default());
+        assert_eq!(keys.change(&controls, KeyCode::KeyW, true), Some(input::UP));
+        assert_eq!(keys.change(&controls, KeyCode::KeyW, true), None);
+        assert_eq!(keys.change(&controls, KeyCode::ArrowRight, true), Some(input::UP | input::RIGHT));
+        assert_eq!(keys.change(&controls, KeyCode::KeyQ, true), None);
         assert_eq!(keys.release_all(), Some(0));
-        assert_eq!(keys.change(KeyCode::KeyW, false), None);
+        assert_eq!(keys.change(&controls, KeyCode::KeyW, false), None);
+    }
+
+    #[test]
+    fn una_tecla_solo_hace_una_cosa() {
+        let mut controls = Controls::default();
+        assert!(controls.assign_message(KeyCode::KeyX, "gg".into()));
+        assert_eq!((controls.action(KeyCode::KeyX), controls.message(KeyCode::KeyX)), (0, Some("gg")));
+        assert!(controls.assign(KeyCode::KeyX, input::UP));
+        assert_eq!((controls.action(KeyCode::KeyX), controls.message(KeyCode::KeyX)), (input::UP, None));
+        assert!(!controls.assign(KeyCode::Enter, input::UP));
+        assert_eq!(controls.action(KeyCode::Enter), 0);
+    }
+
+    #[test]
+    fn cambiar_las_teclas_con_una_pulsada_no_la_deja_atascada() {
+        let (mut keys, mut controls) = (Keys::default(), Controls::default());
+        keys.change(&controls, KeyCode::KeyW, true);
+        controls.assign(KeyCode::KeyW, input::KICK);
+        assert_eq!(keys.change(&controls, KeyCode::KeyW, false), Some(0));
+    }
+
+    #[test]
+    fn nombres_de_teclas() {
+        let names = [KeyCode::KeyW, KeyCode::Digit1, KeyCode::Numpad0, KeyCode::F5, KeyCode::Space].map(label);
+        assert_eq!(names, ["W", "1", "Num 0", "F5", "Espacio"]);
     }
 }

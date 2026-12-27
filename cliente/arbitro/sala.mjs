@@ -1,7 +1,8 @@
 // Una sala de verdad, con node-haxball de anfitrión, sin salir de este PC:
-//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n] [--retraso ms] [--perdida 0..1] [--bots n]
+//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha]
 // Hace también de servidor de conexión. Con --retraso o --perdida, los paquetes pasan por un
-// intermediario que los atrasa y descarta. Escribe un objeto JSON por línea: primero el puerto
+// intermediario que los atrasa y descarta. Con --captcha la sala pide un permiso, que da una
+// página local con la misma forma que la de HaxBall. Escribe un objeto JSON por línea: primero el puerto
 // y la sala, y después lo que ve el anfitrión.
 import dgram from 'node:dgram'
 import http from 'node:http'
@@ -16,7 +17,8 @@ const pako = require('pako')
 const { values: options } = parseArgs({
   options: {
     clave: { type: 'string' }, mapa: { type: 'string', default: '0' }, retraso: { type: 'string', default: '0' },
-    perdida: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' }
+    perdida: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' },
+    captcha: { type: 'boolean' }
   }
 })
 const delay = Number(options.retraso)
@@ -28,7 +30,30 @@ const say = (data) => console.log(JSON.stringify(data))
 let host = null
 let nextClient = 1
 const clients = new Map()
+const PERMIT = 'permiso-local'
+// Como la oficial: el juego va en un marco de la misma página y se conecta con WebSocket.
+const GAME = `<!doctype html><meta charset="utf-8"><body style="font:20px sans-serif"><p id="p"></p><button>No soy un robot</button><script>
+  const room = new URLSearchParams(top.location.search).get('c')
+  const join = (token) => {
+    const socket = new WebSocket('ws://' + location.host + '/client?id=' + room + token)
+    socket.onopen = () => fetch('/mal?conectada' + token)
+    socket.onclose = (e) => { p.textContent = localStorage.getItem('player_name') + ': ' + e.code; fetch('/visto?' + e.code) }
+  }
+  document.querySelector('button').onclick = () => join('&token=${PERMIT}')
+  // De mentira: se pulsa sola, para poder probar sin nadie delante.
+  setTimeout(() => document.querySelector('button').click(), 3000)
+  join('')
+</script>`
 const server = http.createServer((request, response) => {
+  if (options.captcha && request.url.startsWith('/play')) {
+    response.setHeader('content-type', 'text/html')
+    return response.end('<!doctype html><iframe src="/juego" style="border:0;width:100%;height:90vh"></iframe>')
+  }
+  if (options.captcha && request.url === '/juego') {
+    response.setHeader('content-type', 'text/html')
+    return response.end(GAME)
+  }
+  if (options.captcha && !request.url.startsWith('/api')) say({ pagina: request.url })
   response.setHeader('content-type', 'application/json')
   const url = `ws://127.0.0.1:${server.address().port}/`
   response.end(JSON.stringify({ data: { action: 'connect', url, token: 'local' } }))
@@ -43,6 +68,10 @@ sockets.on('connection', (socket, request) => {
     return
   }
   if (url.searchParams.get('id') !== ROOM || !host) return socket.close(4001)
+  if (options.captcha && url.searchParams.get('token') !== PERMIT) {
+    say({ captcha: 'sin permiso' })
+    return socket.close(4004)
+  }
   const id = nextClient++
   clients.set(id, socket)
   socket.on('close', () => clients.delete(id))

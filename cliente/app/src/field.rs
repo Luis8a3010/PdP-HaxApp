@@ -159,6 +159,10 @@ fn draw_player(view: &View, disc: &Disc, player: &Player, colors: &[TeamColors; 
     let avatar = player.room_avatar.as_ref().or(player.avatar.as_ref()).map(ToString::to_string);
     let avatar = avatar.filter(|a| !a.trim().is_empty()).unwrap_or_else(|| player.id.to_string());
     painter.text(center, Align2::CENTER_CENTER, avatar, FontId::proportional((radius * 1.05).clamp(6.0, 60.0)), text);
+    if player.typing {
+        let above = center - size(0.0, radius + view.len(12.0));
+        label(painter, above, "…", view.len(26.0).clamp(18.0, 40.0), Color32::WHITE);
+    }
     if let Some(name) = &player.name {
         let font = FontId::proportional(view.len(13.0).clamp(10.0, 22.0));
         let below = center + size(0.0, radius + view.len(5.0));

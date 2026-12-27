@@ -1,7 +1,7 @@
 # Diseño: cliente de HaxBall en Rust
 
 - Fecha: 2026-12-27
-- Estado: aprobado por Luis el 2026-12-27. Pasos 1 y 2 construidos, pendientes de su revisión. Falta que Luis juegue en una sala real para decidir si se sigue.
+- Estado: aprobado por Luis el 2026-12-27. Pasos 1 y 2 construidos; Luis entró en una sala real y dio el visto bueno. Paso 3 construido, pendiente de que lo use a diario. Ver replays dentro del cliente no está asignado a ningún paso.
 - Continúa a: [analizador de replays](2026-12-26-analizador-replays-design.md), que sigue funcionando mientras tanto.
 
 Lo marcado con **(propuesta)** lo decidió Claude y Luis puede cambiarlo.
@@ -77,7 +77,7 @@ Un espacio de trabajo de Rust en `cliente/`, dentro de este mismo repositorio. L
 |---|---|---|
 | `nucleo` | Física, mapas, reglas y estado de la sala. Sin red, ventana ni reloj | nada propio |
 | `replays` | Leer y escribir `.hbr2` | `nucleo` |
-| `red` | Lista de salas, conexión, mensajes y sincronía | `nucleo` |
+| `red` | Lista de salas, conexión, mensajes, sincronía y grabación | `nucleo`, `replays` |
 | `analisis` | Estadísticas, consejos y evolución | `nucleo`, `replays` |
 | `app` | Ventana, dibujo, interfaz, sonido y ajustes | todas |
 

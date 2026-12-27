@@ -2,14 +2,22 @@
 //! esperar al dibujo, que va en otro hilo.
 #![windows_subsystem = "windows"]
 
-mod alert;
 mod camera;
+mod captcha;
+mod chat;
 mod field;
 mod gl;
 mod keys;
+mod lobby;
+mod options;
+mod playing;
+mod recordings;
 mod render;
 mod screen;
 mod settings;
+mod sound;
+mod system;
+mod theme;
 
 use std::{
     sync::{
@@ -21,11 +29,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use red::{
-    identity::Identity,
-    session::{Join, RoomId, Servers, Session},
-    sync::Profile,
-};
+use red::session::{RoomId, Servers, Session};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -35,7 +39,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use keys::Keys;
+use keys::{Controls, Keys};
 use render::{Message, Meter, percentile};
 
 /// Entrar directamente en una sala de este PC, sin leer ni guardar nada. Solo para pruebas:
@@ -53,17 +57,15 @@ impl Trial {
         Some(Self { port: args.next()?.parse().ok()?, seconds: args.next().and_then(|s| s.parse().ok()) })
     }
 
-    pub fn join(&self, nick: &str) -> Join {
-        Join {
-            room: RoomId::parse("salalocal01").expect("identificador válido"),
-            password: None,
-            profile: Profile { name: nick.into(), flag: "".into(), avatar: None },
-            identity: Identity::generate(),
-            servers: Servers {
-                signaling: format!("ws://127.0.0.1:{}/", self.port),
-                origin: "http://127.0.0.1".into(),
-                stun: None,
-            },
+    pub fn room(&self) -> RoomId {
+        RoomId::parse("salalocal01").expect("identificador válido")
+    }
+
+    pub fn servers(&self) -> Servers {
+        Servers {
+            signaling: format!("ws://127.0.0.1:{}/", self.port),
+            origin: format!("http://127.0.0.1:{}", self.port),
+            stun: None,
         }
     }
 }
@@ -73,12 +75,18 @@ pub struct Shared {
     session: Mutex<Option<Arc<Session>>>,
     /// El jugador escribe en el chat: las teclas no mueven.
     pub typing: AtomicBool,
+    /// Tiene abiertos los ajustes dentro de la sala: tampoco mueven.
+    pub changing: AtomicBool,
     pub hidden: AtomicBool,
+    pub controls: Mutex<Controls>,
+    /// Los ajustes esperan una tecla, y la que se pulsó.
+    pub capturing: AtomicBool,
+    pub captured: Mutex<Option<KeyCode>>,
     pub trial: Option<Trial>,
     meter: Mutex<Meter>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -130,16 +138,42 @@ impl App {
         }
     }
 
+    fn tell(&self, message: Message) {
+        if let Some((messages, _)) = &self.render {
+            let _ = messages.send(message);
+        }
+    }
+
+    fn release_all(&mut self) {
+        let input = self.keys.release_all();
+        self.send_input(input);
+    }
+
     /// Atiende las teclas de juego. Devuelve si la interfaz también debe ver el evento.
     fn key(&mut self, key: PhysicalKey, state: ElementState, repeat: bool) -> bool {
-        let typing = self.shared.typing.load(Ordering::Relaxed);
-        let playing = self.shared.session().is_some();
+        let shared = Arc::clone(&self.shared);
+        let typing = shared.typing.load(Ordering::Relaxed) || shared.changing.load(Ordering::Relaxed);
+        let playing = shared.session().is_some();
         let PhysicalKey::Code(code) = key else { return typing || !playing };
         if state == ElementState::Released {
             // Aunque se esté escribiendo: la tecla pudo pulsarse antes de abrir el chat.
-            let input = self.keys.change(code, false);
+            let input = self.keys.change(&lock(&shared.controls), code, false);
             self.send_input(input);
             return true;
+        }
+        if shared.capturing.load(Ordering::Relaxed) {
+            if !repeat {
+                *lock(&shared.captured) = Some(code);
+                shared.capturing.store(false, Ordering::Relaxed);
+                self.tell(Message::Wake);
+            }
+            return false;
+        }
+        if matches!(code, KeyCode::F11 | KeyCode::F9) {
+            if !repeat {
+                self.tell(if code == KeyCode::F11 { Message::Fullscreen } else { Message::Record });
+            }
+            return false;
         }
         if typing || !playing {
             return true;
@@ -147,17 +181,20 @@ impl App {
         match code {
             KeyCode::Enter | KeyCode::NumpadEnter => {
                 if !repeat {
-                    self.shared.typing.store(true, Ordering::Relaxed);
-                    let input = self.keys.release_all();
-                    self.send_input(input);
+                    shared.typing.store(true, Ordering::Relaxed);
+                    self.release_all();
                 }
                 false
             }
             KeyCode::Escape => true,
             // El resto no llega a la interfaz: el espacio, por ejemplo, pulsaría un botón.
             _ => {
-                let input = self.keys.change(code, true);
+                let controls = lock(&shared.controls);
+                let input = self.keys.change(&controls, code, true);
                 self.send_input(input);
+                if !repeat && let (Some(text), Some(session)) = (controls.message(code), shared.session()) {
+                    session.chat(text);
+                }
                 false
             }
         }
@@ -254,8 +291,7 @@ impl ApplicationHandler for App {
             WindowEvent::CloseRequested => return self.close(event_loop),
             WindowEvent::KeyboardInput { event, .. } => self.key(event.physical_key, event.state, event.repeat),
             WindowEvent::Focused(false) => {
-                let input = self.keys.release_all();
-                self.send_input(input);
+                self.release_all();
                 true
             }
             WindowEvent::Occluded(hidden) => {
@@ -264,8 +300,8 @@ impl ApplicationHandler for App {
             }
             _ => true,
         };
-        if let (true, Some((messages, _))) = (forward, &self.render) {
-            let _ = messages.send(Message::Window(event));
+        if forward {
+            self.tell(Message::Window(event));
         }
     }
 
@@ -283,7 +319,11 @@ fn main() {
     let shared = Arc::new(Shared {
         session: Mutex::new(None),
         typing: AtomicBool::new(false),
+        changing: AtomicBool::new(false),
         hidden: AtomicBool::new(false),
+        controls: Mutex::default(),
+        capturing: AtomicBool::new(false),
+        captured: Mutex::default(),
         trial: Trial::from_args(std::env::args()),
         meter: Mutex::default(),
     });
@@ -303,7 +343,7 @@ fn main() {
     });
     let problem = lock(&problem).take().or(result.err().map(|e| e.to_string()));
     if let Some(problem) = problem {
-        alert::error(&problem);
+        system::error(&problem);
         std::process::exit(1);
     }
 }

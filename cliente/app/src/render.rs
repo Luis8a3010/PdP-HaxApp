@@ -5,17 +5,26 @@ use std::{
     time::{Duration, Instant},
 };
 
-use egui::{FontData, FontDefinitions, FontFamily, ViewportId};
-use winit::{event::WindowEvent, window::Window};
+use egui::ViewportId;
+use winit::{
+    event::WindowEvent,
+    window::{Fullscreen, Window},
+};
 
 use crate::{
     Shared,
     gl::{Gl, Target},
     screen::Screen,
+    settings::FrameRate,
+    theme,
 };
 
 pub enum Message {
     Window(WindowEvent),
+    Fullscreen,
+    Record,
+    /// Hay algo nuevo que mirar.
+    Wake,
     Quit,
 }
 
@@ -26,11 +35,10 @@ pub fn run(
     messages: &Receiver<Message>,
 ) -> Result<(), String> {
     let size = window.inner_size();
-    let gl = Gl::new(target, size.into()).map_err(|e| format!("No se pudo abrir OpenGL: {e}"))?;
+    let mut gl = Gl::new(target, size.into()).map_err(|e| format!("No se pudo abrir OpenGL: {e}"))?;
     let mut painter = egui_glow::Painter::new(Arc::clone(&gl.api), "", None, false).map_err(|e| e.to_string())?;
     let context = egui::Context::default();
-    context.set_theme(egui::Theme::Dark);
-    context.set_fonts(fonts());
+    theme::apply(&context);
     let mut input = egui_winit::State::new(
         context.clone(),
         ViewportId::ROOT,
@@ -39,10 +47,18 @@ pub fn run(
         None,
         Some(painter.max_texture_side()),
     );
-    let mut screen = Screen::new(Arc::clone(&shared));
+    let mut screen = Screen::new(Arc::clone(&shared), &context);
     let mut visible = false;
+    let mut fullscreen = false;
+    let mut frame_rate = FrameRate::Screen;
+    let mut last = Instant::now();
     let mut wait = Duration::ZERO;
     loop {
+        if let (true, FrameRate::Limit(limit)) = (screen.animated(), frame_rate) {
+            // Se espera antes de mirar las teclas, para dibujar con lo último que haya.
+            std::thread::sleep((last + Duration::from_secs(1) / limit).saturating_duration_since(Instant::now()));
+        }
+        last = Instant::now();
         // En la pantalla de entrada se duerme hasta que pase algo.
         let first = if wait.is_zero() { messages.try_recv().ok() } else { messages.recv_timeout(wait).ok() };
         for message in first.into_iter().chain(messages.try_iter()) {
@@ -50,8 +66,11 @@ pub fn run(
                 Message::Window(event) => {
                     let _ = input.on_window_event(window, &event);
                 }
+                Message::Fullscreen => screen.toggle_fullscreen(),
+                Message::Record => screen.toggle_recording(),
+                Message::Wake => {}
                 Message::Quit => {
-                    screen.save();
+                    screen.quit();
                     painter.destroy();
                     return Ok(());
                 }
@@ -59,16 +78,28 @@ pub fn run(
         }
         let size = window.inner_size();
         if size.width == 0 || size.height == 0 {
+            // Minimizada no se dibuja, pero el chat sigue sonando y las partidas se guardan.
+            screen.update(&context);
             wait = Duration::from_millis(100);
             continue;
         }
+        if fullscreen != screen.fullscreen() {
+            fullscreen = screen.fullscreen();
+            window.set_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)));
+        }
+        if frame_rate != screen.frame_rate() {
+            frame_rate = screen.frame_rate();
+            gl.wait_for_screen(frame_rate == FrameRate::Screen);
+        }
         let mut output = context.run_ui(input.take_egui_input(window), |ui| screen.show(ui));
         input.handle_platform_output(window, output.platform_output);
-        let size: [u32; 2] = size.into();
-        let primitives = context.tessellate(output.shapes, output.pixels_per_point);
-        painter.clear(size, [0.1, 0.11, 0.13, 1.0]);
-        painter.paint_and_update_textures(size, output.pixels_per_point, &primitives, &mut output.textures_delta);
-        gl.present().map_err(|e| e.to_string())?;
+        let full: [u32; 2] = size.into();
+        let size = gl.begin(full, screen.resolution());
+        let scale = output.pixels_per_point * size[0] as f32 / full[0] as f32;
+        let primitives = context.tessellate(output.shapes, scale);
+        painter.clear(size, theme::BACKGROUND.to_normalized_gamma_f32());
+        painter.paint_and_update_textures(size, scale, &primitives, &mut output.textures_delta);
+        gl.present(full).map_err(|e| e.to_string())?;
         shared.drawn();
         if !visible {
             visible = true;
@@ -81,20 +112,6 @@ pub fn run(
             wait = wait.max(Duration::from_millis(50));
         }
     }
-}
-
-/// Las letras de Windows primero, y las de `egui` para lo que les falte.
-fn fonts() -> FontDefinitions {
-    let mut fonts = FontDefinitions::default();
-    let folder = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_default().join("Fonts");
-    for (at, name) in ["segoeui.ttf", "seguisym.ttf"].into_iter().enumerate() {
-        if let Ok(bytes) = std::fs::read(folder.join(name)) {
-            fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
-            let family = fonts.families.entry(FontFamily::Proportional).or_default();
-            family.insert(if at == 0 { 0 } else { family.len() }, name.into());
-        }
-    }
-    fonts
 }
 
 /// Medidas de rendimiento, en milisegundos.

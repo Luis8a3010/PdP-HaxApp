@@ -1,4 +1,4 @@
-//! Abre OpenGL en el hilo de dibujo..
+//! Abre OpenGL en el hilo de dibujo.
 #![allow(unsafe_code)]
 
 use std::{ffi::CString, num::NonZeroU32, sync::Arc};
@@ -38,6 +38,14 @@ pub struct Gl {
     pub api: Arc<glow::Context>,
     surface: Surface<WindowSurface>,
     context: PossiblyCurrentContext,
+    /// Imagen aparte, más pequeña que la ventana, para dibujar con menos resolución.
+    small: Option<Small>,
+}
+
+struct Small {
+    size: [u32; 2],
+    buffer: glow::Framebuffer,
+    color: glow::Renderbuffer,
 }
 
 impl Gl {
@@ -74,12 +82,83 @@ impl Gl {
             let api = glow::Context::from_loader_function(|name| {
                 CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name))
             });
-            Ok(Self { api: Arc::new(api), surface, context })
+            Ok(Self { api: Arc::new(api), surface, context, small: None })
+        }
+    }
+
+    /// Con sincronía vertical, cada imagen espera a que el monitor pueda enseñarla.
+    pub fn wait_for_screen(&self, wanted: bool) {
+        let interval = if wanted { SwapInterval::Wait(NonZeroU32::MIN) } else { SwapInterval::DontWait };
+        let _ = self.surface.set_swap_interval(&self.context, interval);
+    }
+
+    /// Prepara dónde dibujar una ventana de tamaño `full`. Devuelve el tamaño real del dibujo.
+    pub fn begin(&mut self, full: [u32; 2], resolution: f32) -> [u32; 2] {
+        let size = full.map(|side| ((side as f32 * resolution).round() as u32).clamp(1, side));
+        if self.small.as_ref().is_some_and(|small| small.size != size) {
+            self.drop_small();
+        }
+        if size == full {
+            return full;
+        }
+        if self.small.is_none() {
+            self.small = self.create_small(size);
+        }
+        let Some(small) = &self.small else { return full };
+        // SAFETY: el contexto es de este hilo.
+        unsafe { self.api.bind_framebuffer(glow::FRAMEBUFFER, Some(small.buffer)) };
+        size
+    }
+
+    fn create_small(&self, size: [u32; 2]) -> Option<Small> {
+        let gl = &self.api;
+        // SAFETY: el contexto es de este hilo, y todo lo que se crea se guarda o se borra.
+        unsafe {
+            let color = gl.create_renderbuffer().ok()?;
+            let Ok(buffer) = gl.create_framebuffer() else {
+                gl.delete_renderbuffer(color);
+                return None;
+            };
+            gl.bind_renderbuffer(glow::RENDERBUFFER, Some(color));
+            gl.renderbuffer_storage(glow::RENDERBUFFER, glow::RGBA8, size[0] as i32, size[1] as i32);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
+            gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::RENDERBUFFER, Some(color));
+            let complete = gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            if !complete {
+                gl.delete_framebuffer(buffer);
+                gl.delete_renderbuffer(color);
+                return None;
+            }
+            Some(Small { size, buffer, color })
+        }
+    }
+
+    fn drop_small(&mut self) {
+        if let Some(small) = self.small.take() {
+            // SAFETY: son de este contexto y nadie más los usa.
+            unsafe {
+                self.api.delete_framebuffer(small.buffer);
+                self.api.delete_renderbuffer(small.color);
+            }
         }
     }
 
     /// Enseña lo dibujado y espera a que salga, para no acumular imágenes ya viejas.
-    pub fn present(&self) -> Result<(), Failure> {
+    pub fn present(&mut self, full: [u32; 2]) -> Result<(), Failure> {
+        if let Some(small) = &self.small {
+            let ([from_x, from_y], [to_x, to_y]) = (small.size.map(|s| s as i32), full.map(|s| s as i32));
+            // SAFETY: el contexto es de este hilo.
+            unsafe {
+                let gl = &self.api;
+                // El recorte que deja la interfaz también cortaría esta copia.
+                gl.disable(glow::SCISSOR_TEST);
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(small.buffer));
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
+                gl.blit_framebuffer(0, 0, from_x, from_y, 0, 0, to_x, to_y, glow::COLOR_BUFFER_BIT, glow::LINEAR);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+        }
         self.surface.swap_buffers(&self.context)?;
         // SAFETY: el contexto es de este hilo.
         unsafe { self.api.finish() };
