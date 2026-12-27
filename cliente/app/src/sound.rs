@@ -192,20 +192,37 @@ impl Audio {
     }
 }
 
-type Problems = mpsc::Sender<ErrorKind>;
+pub type Problems = mpsc::Sender<ErrorKind>;
 
-/// Abre la salida que Windows tenga elegida. Sin ella se juega en silencio.
+/// La del juego. Sin ella se juega en silencio.
 fn start(mixer: &Arc<Mutex<Mixer>>, problems: Problems) -> Option<cpal::Stream> {
+    output(problems, |rate| {
+        lock(mixer).tune(rate as f32);
+        // Débil: la tarjeta no debe mantener vivo el sonido cuando ya nadie lo usa.
+        let mixer = Arc::downgrade(mixer);
+        move |frames: &mut [[f32; 2]]| {
+            let Some(mixer) = mixer.upgrade() else { return frames.fill([0.0; 2]) };
+            let mut mixer = lock(&mixer);
+            frames.fill_with(|| [mixer.next(); 2]);
+        }
+    })
+}
+
+/// Abre la salida que Windows tenga elegida. `make` recibe su frecuencia y da quien la llena, izquierda y derecha.
+pub fn output<R: FnMut(&mut [[f32; 2]]) + Send + 'static>(
+    problems: Problems,
+    make: impl FnOnce(u32) -> R,
+) -> Option<cpal::Stream> {
     let device = cpal::default_host().default_output_device()?;
     let config = device.default_output_config().ok()?;
     let format = config.sample_format();
     let config: StreamConfig = config.into();
-    lock(mixer).tune(config.sample_rate as f32);
+    let render = make(config.sample_rate);
     let stream = match format {
-        SampleFormat::F32 => build::<f32>(&device, config, mixer, problems),
-        SampleFormat::I16 => build::<i16>(&device, config, mixer, problems),
-        SampleFormat::I32 => build::<i32>(&device, config, mixer, problems),
-        SampleFormat::U8 => build::<u8>(&device, config, mixer, problems),
+        SampleFormat::F32 => build::<f32>(&device, config, render, problems),
+        SampleFormat::I16 => build::<i16>(&device, config, render, problems),
+        SampleFormat::I32 => build::<i32>(&device, config, render, problems),
+        SampleFormat::U8 => build::<u8>(&device, config, render, problems),
         _ => None,
     }?;
     stream.play().ok()?;
@@ -215,17 +232,23 @@ fn start(mixer: &Arc<Mutex<Mixer>>, problems: Problems) -> Option<cpal::Stream> 
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: StreamConfig,
-    mixer: &Arc<Mutex<Mixer>>,
+    mut render: impl FnMut(&mut [[f32; 2]]) + Send + 'static,
     problems: Problems,
 ) -> Option<cpal::Stream> {
     let channels = usize::from(config.channels).max(1);
-    // Débil: la tarjeta no debe mantener vivo el sonido cuando ya nadie lo usa.
-    let mixer = Arc::downgrade(mixer);
+    let mut frames = Vec::new();
     let fill = move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
-        let Some(mixer) = mixer.upgrade() else { return data.fill(T::from_sample(0.0)) };
-        let mut mixer = lock(&mixer);
-        for frame in data.chunks_mut(channels) {
-            frame.fill(T::from_sample(mixer.next()));
+        frames.resize(data.len() / channels, [0.0; 2]);
+        render(&mut frames);
+        for (to, [left, right]) in data.chunks_mut(channels).zip(&frames) {
+            if let [only] = to {
+                *only = T::from_sample((left + right) / 2.0);
+                continue;
+            }
+            // Con más de dos altavoces se reparten por parejas.
+            for pair in to.chunks_mut(2) {
+                pair.iter_mut().zip([left, right]).for_each(|(to, from)| *to = T::from_sample(*from));
+            }
         }
     };
     let report = move |error: cpal::Error| {

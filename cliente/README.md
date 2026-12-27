@@ -29,6 +29,7 @@ El programa queda en `cliente/target/release/haxball-cliente.exe`. Solo funciona
 | Enter o Tab | Escribir en el chat. Tab completa un nombre tras `@`, y las flechas recuperan mensajes |
 | Esc | Ver la sala: equipos, ajustes y salir |
 | P | Pausar o seguir, si eres administrador |
+| F5, F6 y F7 | Canción anterior, pausar o seguir, y siguiente |
 | F9 | Empezar o terminar una grabación |
 | F11 | Pantalla completa |
 | Rueda del ratón | Acercar o alejar |
@@ -59,6 +60,16 @@ Se eligen en **Marcador** y **Skins**, en los dos menús. Mientras no elijas nad
 - **Equipos:** apagado de serie, viste también a los dos equipos. Si la sala pone camisetas o avatares, manda la sala, salvo que enciendas «Mostrar mis skins siempre».
 
 La imagen se recorta por el centro y se guarda reducida como `skin.png` junto a los ajustes. La original no se toca.
+
+## Música
+
+Se abre desde **Música**, en los dos menús. Maneja lo que ya suena en tu PC, sin cuentas ni contraseñas, y pone canciones tuyas.
+
+- **Suena ahora:** la canción de Spotify, el navegador u otro programa que use los controles multimedia de Windows, con su portada, su tiempo, los botones y el volumen de ese programa. Si suenan varios a la vez, sigue con el que ya estaba.
+- **Tu carpeta:** MP3, OGG, FLAC y WAV, hasta 2000 canciones. Un archivo que no se puede leer se salta. Al poner una canción tuya se pausa lo demás, y al revés.
+- **En la partida:** al cambiar de canción sale un aviso al lado del chat. Se puede dejar siempre o quitar. Con Esc salen los botones.
+- **En los goles** baja el programa que suena, y después vuelve a como estaba. Si el cliente se cierra mal en ese momento, lo devuelve al abrirse. Se apaga en Música → En la partida.
+- **Teclas:** se cambian en Música → Teclas. Si ya usabas alguna para jugar, la conserva el juego.
 
 ## Análisis
 

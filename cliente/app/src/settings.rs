@@ -12,6 +12,7 @@ use crate::{
     keys::{ACTIONS, Controls},
     library::Sources,
     look::{Look, MODES, Mode},
+    music::{Press, Taste},
     skin::Wardrobe,
 };
 
@@ -55,6 +56,9 @@ pub enum Order {
 
 const ORDERS: [(Order, &str); 3] =
     [(Order::Distance, "distancia"), (Order::Players, "jugadores"), (Order::Name, "nombre")];
+
+const PRESSES: [(Press, &str); 3] =
+    [(Press::Previous, "anterior"), (Press::Pause, "pausa"), (Press::Next, "siguiente")];
 
 /// Cómo es la pantalla de inicio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +110,7 @@ pub struct Settings {
     pub looks: [Look; MODES.len()],
     pub board: Board,
     pub wardrobe: Wardrobe,
+    pub music: Taste,
     pub extrapolation: i32,
     /// Se adelanta sola, sin contar lo de arriba.
     pub automatic: bool,
@@ -151,6 +156,7 @@ impl Default for Settings {
             looks: MODES.map(|(mode, ..)| Look::new(mode)),
             board: Board::default(),
             wardrobe: Wardrobe::default(),
+            music: Taste::default(),
             extrapolation: 0,
             automatic: false,
             pilot: true,
@@ -293,6 +299,7 @@ impl Settings {
         s.looks = MODES.map(|(mode, name, _)| Look::read(mode, &value["aspecto"][name]));
         s.board = Board::read(&value["marcador"]);
         s.wardrobe = Wardrobe::read(&value["skins"]);
+        s.music = Taste::read(&value["musica"]);
         flag(&value["pantalla_completa"], &mut s.fullscreen);
         flag(&value["sonido_chat"], &mut s.chat_sound);
         flag(&value["sonido_mencion"], &mut s.mention_sound);
@@ -340,6 +347,17 @@ impl Settings {
                 s.controls.assign_message(key, limited(text, nucleo::event::MAX_CHAT));
             }
         }
+        // Sin guardar todavía, se quedan las iniciales que no se usaran ya para otra cosa.
+        if let Some(saved) = value["teclas_musica"].as_array() {
+            s.controls.music.clear();
+            for pair in saved.iter().take(PRESSES.len()) {
+                if let (Some(key), Some((press, _))) =
+                    (key(&pair[0]), PRESSES.iter().find(|(_, name)| pair[1] == *name))
+                {
+                    s.controls.assign_press(key, *press);
+                }
+            }
+        }
         s
     }
 
@@ -368,6 +386,7 @@ impl Settings {
         put("aspecto", Value::Object(looks.collect()));
         put("marcador", self.board.write());
         put("skins", self.wardrobe.write());
+        put("musica", self.music.write());
         put("pantalla_completa", self.fullscreen.into());
         put("sonido_chat", self.chat_sound.into());
         put("sonido_mencion", self.mention_sound.into());
@@ -399,6 +418,9 @@ impl Settings {
         put("favoritas", self.favorites.clone().into());
         put("teclas", json!(self.controls.game));
         put("mensajes", json!(self.controls.messages));
+        let name = |press: Press| PRESSES.iter().find(|(p, _)| *p == press).map(|(_, name)| *name);
+        let music: Vec<_> = self.controls.music.iter().map(|(key, press)| json!([key, name(*press)])).collect();
+        put("teclas_musica", music.into());
         serde_json::to_string_pretty(&all).unwrap_or_default()
     }
 
@@ -603,5 +625,18 @@ mod tests {
         forget(second).unwrap();
         assert_ne!(first, second);
         assert_eq!(read, [a.public(), b.public()]);
+    }
+
+    #[test]
+    fn las_teclas_de_musica_no_quitan_las_que_ya_se_usaban() {
+        let old = r#"{ "mensajes": [["F6", "gg"]], "teclas": [["F5", 16]] }"#;
+        let s = Settings::parse(old);
+        assert_eq!(s.controls.music, [(KeyCode::F7, Press::Next)]);
+        assert_eq!(s.controls.message(KeyCode::F6), Some("gg"));
+        let mut s = Settings::default();
+        assert!(s.controls.assign_press(KeyCode::KeyM, Press::Pause));
+        assert!(!s.controls.assign_press(KeyCode::F9, Press::Pause));
+        s.controls.music.retain(|(_, press)| *press != Press::Next);
+        assert_eq!(Settings::parse(&s.text()).controls, s.controls);
     }
 }

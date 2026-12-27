@@ -3,7 +3,7 @@
 
 use std::{
     fs::{self, File},
-    io::BufReader,
+    io::{BufRead, BufReader, Cursor, Seek},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -584,14 +584,19 @@ fn stored(folder: &Path) -> PathBuf {
     folder.join("skin.png")
 }
 
-/// Abre una imagen PNG o JPG sin fiarse de lo que diga que mide.
+/// Abre una imagen PNG o JPG sin fiarse de lo que diga que pesa.
 fn open(path: &Path) -> Result<DynamicImage, &'static str> {
-    const BAD: &str = "Ese archivo no es una imagen PNG o JPG que se pueda leer";
     let file = File::open(path).map_err(|_| "No se pudo abrir el archivo")?;
     if file.metadata().map_or(u64::MAX, |data| data.len()) > MAX_FILE {
         return Err("La imagen pesa demasiado. Como mucho, 25 MB");
     }
-    let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format().map_err(|_| BAD)?;
+    decode(BufReader::new(file))
+}
+
+/// Ni de lo que diga que mide.
+fn decode(source: impl BufRead + Seek) -> Result<DynamicImage, &'static str> {
+    const BAD: &str = "Ese archivo no es una imagen PNG o JPG que se pueda leer";
+    let mut reader = ImageReader::new(source).with_guessed_format().map_err(|_| BAD)?;
     if !matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg)) {
         return Err(BAD);
     }
@@ -634,14 +639,24 @@ pub fn has_picture(context: &egui::Context) -> bool {
 }
 
 fn read(path: &Path) -> Option<ColorImage> {
-    let image = reduce(&open(path).ok()?);
+    Some(disc_image(&open(path).ok()?))
+}
+
+/// La imagen, reducida a un círculo.
+fn disc_image(image: &DynamicImage) -> ColorImage {
+    let image = reduce(image);
     let pixel = |(x, y, color): (u32, u32, &image::Rgba<u8>)| {
         // Lo transparente deja ver un fondo claro, no el color del equipo.
         let [r, g, b, alpha] = color.0;
         let tone = mix([236.0; 3], [r, g, b].map(f32::from), f32::from(alpha) / 255.0);
         round(tone, x as f32, y as f32)
     };
-    Some(ColorImage::new([SIDE, SIDE], image.enumerate_pixels().map(pixel).collect()))
+    ColorImage::new([SIDE, SIDE], image.enumerate_pixels().map(pixel).collect())
+}
+
+/// La portada de una canción, redonda. La da otro programa o un archivo: no es de fiar.
+pub fn cover(bytes: &[u8]) -> Option<ColorImage> {
+    decode(Cursor::new(bytes)).ok().map(|image| disc_image(&image))
 }
 
 #[cfg(test)]

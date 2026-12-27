@@ -3,6 +3,8 @@
 use nucleo::room::input;
 use winit::keyboard::KeyCode;
 
+use crate::music::Press;
+
 /// Lo que se puede hacer jugando, con el nombre que se enseña.
 pub const ACTIONS: [(i32, &str); 5] = [
     (input::UP, "Arriba"),
@@ -20,6 +22,7 @@ pub struct Controls {
     pub game: Vec<(KeyCode, i32)>,
     /// Mensajes que se mandan al chat con una tecla.
     pub messages: Vec<(KeyCode, String)>,
+    pub music: Vec<(KeyCode, Press)>,
 }
 
 impl Default for Controls {
@@ -42,7 +45,8 @@ impl Default for Controls {
             (ShiftRight, input::KICK),
             (Numpad0, input::KICK),
         ];
-        Self { game: game.into(), messages: Vec::new() }
+        let music = vec![(F5, Press::Previous), (F6, Press::Pause), (F7, Press::Next)];
+        Self { game: game.into(), messages: Vec::new(), music }
     }
 }
 
@@ -55,9 +59,14 @@ impl Controls {
         self.messages.iter().find(|(k, text)| *k == key && !text.trim().is_empty()).map(|(_, text)| text.as_str())
     }
 
+    /// Lo que hace con la música.
+    pub fn press(&self, key: KeyCode) -> Option<Press> {
+        self.music.iter().find(|(k, _)| *k == key).map(|(_, press)| *press)
+    }
+
     /// Si no tiene ningún uso.
     pub fn is_free(&self, key: KeyCode) -> bool {
-        self.action(key) == 0 && self.message(key).is_none()
+        self.action(key) == 0 && self.message(key).is_none() && self.press(key).is_none()
     }
 
     fn free(&mut self, key: KeyCode) -> bool {
@@ -67,6 +76,7 @@ impl Controls {
         // Una tecla sirve para una sola cosa: manda la última elección.
         self.game.retain(|(k, _)| *k != key);
         self.messages.retain(|(k, _)| *k != key);
+        self.music.retain(|(k, _)| *k != key);
         true
     }
 
@@ -79,6 +89,16 @@ impl Controls {
         free
     }
 
+    /// Una sola tecla para cada cosa de la música.
+    pub fn assign_press(&mut self, key: KeyCode, press: Press) -> bool {
+        let free = self.free(key);
+        if free {
+            self.music.retain(|(_, p)| *p != press);
+            self.music.push((key, press));
+        }
+        free
+    }
+
     pub fn assign_message(&mut self, key: KeyCode, text: String) -> bool {
         let free = self.free(key);
         if free {
@@ -86,6 +106,12 @@ impl Controls {
         }
         free
     }
+}
+
+/// Las de la fila de arriba, que nunca escriben nada.
+pub fn is_function(key: KeyCode) -> bool {
+    use KeyCode::*;
+    matches!(key, F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12)
 }
 
 /// Nombre corto de una tecla, por su posición en un teclado inglés.
@@ -136,7 +162,7 @@ impl Keys {
     /// Suelta todo. Al perder la ventana el foco ya no avisan de que se levanta una tecla.
     pub fn release_all(&mut self) -> Option<i32> {
         self.held.clear();
-        self.update(&Controls { game: Vec::new(), messages: Vec::new() })
+        self.update(&Controls { game: Vec::new(), messages: Vec::new(), music: Vec::new() })
     }
 
     fn update(&mut self, controls: &Controls) -> Option<i32> {

@@ -529,6 +529,7 @@ fn sound(ui: &mut Ui, settings: &mut Settings) {
     toggle(ui, &mut settings.chat_sound, "Mensajes del chat", "");
     toggle(ui, &mut settings.mention_sound, "Cuando te nombran con @", "");
     toggle(ui, &mut settings.crowd_sound, "Público", "Según lo cerca que esté la pelota de una portería");
+    crate::music::view::choices(ui, &mut settings.music);
 }
 
 fn screen(ui: &mut Ui, settings: &mut Settings) {

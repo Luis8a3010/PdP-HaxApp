@@ -33,6 +33,10 @@ use crate::{
     keys,
     look::Mode,
     monitor,
+    music::{
+        Music, Song,
+        view::{self, Toast},
+    },
     options::Options,
     pilot::Pilot,
     recordings::{self, Saving},
@@ -59,6 +63,8 @@ pub struct Playing {
     banner: Option<Banner>,
     /// El gol que anuncia el marcador.
     cheer: Option<Cheer>,
+    music: Arc<Music>,
+    toast: Toast,
     /// Hasta dónde baja el marcador.
     covered: f32,
     effects: Effects,
@@ -74,7 +80,14 @@ pub struct Playing {
 }
 
 impl Playing {
-    pub fn new(session: Arc<Session>, room: Option<RoomId>, name: String, maps: PathBuf, settings: &Settings) -> Self {
+    pub fn new(
+        session: Arc<Session>,
+        room: Option<RoomId>,
+        name: String,
+        maps: PathBuf,
+        settings: &Settings,
+        music: Arc<Music>,
+    ) -> Self {
         let mut chat = Chat::default();
         for line in help(settings) {
             chat.say(line);
@@ -93,6 +106,8 @@ impl Playing {
             confirm_exit: false,
             banner: None,
             cheer: None,
+            music,
+            toast: Toast::default(),
             covered: 0.0,
             effects: Effects::default(),
             time: 0.0,
@@ -250,7 +265,17 @@ impl Playing {
         } else {
             self.admin.cancel();
         }
-        let leave = (self.menu || room.game.is_none()) && self.show_menu(ui, &room, me, clear, shared);
+        let open = self.menu || room.game.is_none();
+        let now = self.music.now();
+        // En una ventana baja la sala lo tapa todo, también ese hueco.
+        let corner = view::corner(full, chat).filter(|_| clear.height() >= LOW);
+        match (&now.song, corner) {
+            (Some(song), Some(corner)) if open => view::panel(ui, corner, song, &self.music),
+            _ if open => {}
+            _ => self.toast.show(ui, &now, settings.music.show, full, chat),
+        }
+        let song = now.song.as_ref().filter(|_| corner.is_none());
+        let leave = open && self.show_menu(ui, &room, me, clear, shared, song);
         if let Some(news) = self.admin.windows(ui, &room, &self.session) {
             self.chat.say(news);
         }
@@ -478,15 +503,26 @@ impl Playing {
         done
     }
 
-    fn show_menu(&mut self, ui: &mut Ui, room: &Room, me: i32, clear: Rect, shared: &Shared) -> bool {
+    fn show_menu(
+        &mut self,
+        ui: &mut Ui,
+        room: &Room,
+        me: i32,
+        clear: Rect,
+        shared: &Shared,
+        song: Option<&Song>,
+    ) -> bool {
         let mut leave = false;
         let admin = room.player(me).is_some_and(|p| p.admin);
         let own = self.session.hosted();
         // Deja ver el chat, menos en una ventana tan pequeña que no cabría.
         let screen = ui.max_rect();
-        let area = if clear.height() < 380.0 { screen } else { clear }.shrink(6.0);
+        let area = if clear.height() < LOW { screen } else { clear }.shrink(6.0);
         let width = area.width().min(900.0) - 24.0;
-        let below = 216.0 + if admin { 34.0 } else { 0.0 } + if own.is_some() { 32.0 } else { 0.0 };
+        let below = 216.0
+            + if admin { 34.0 } else { 0.0 }
+            + if own.is_some() { 32.0 } else { 0.0 }
+            + if song.is_some() { 40.0 } else { 0.0 };
         let list = (area.height() - below).clamp(70.0, 330.0);
         egui::Window::new("Sala")
             .title_bar(false)
@@ -502,6 +538,9 @@ impl Playing {
                 ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
                     leave = self.header(ui, own.is_some(), shared);
                     theme::line(ui);
+                    if let Some(song) = song {
+                        view::strip(ui, song, &self.music);
+                    }
                     self.teams(ui, room, me, admin, list);
                     ui.add_space(4.0);
                     let mut save = false;
@@ -663,6 +702,9 @@ impl Playing {
             Notice::Kick => self.effects.kick(),
             Notice::Goal { team, author } => {
                 self.effects.goal(*team);
+                if settings.music.duck {
+                    self.music.goal();
+                }
                 let board = &settings.board;
                 self.cheer =
                     (board.announce && board.style != BoardStyle::Original).then(|| Cheer::new(*team, author.clone()));
@@ -684,6 +726,9 @@ fn address(room: &RoomId) -> String {
 
 /// Milisegundos sin datos a partir de los que se avisa. Un corte corto no se nota.
 const LONG_WAIT: f64 = 1000.0;
+
+/// Alto de cancha con el que la sala cabe sin tapar el chat.
+const LOW: f32 = 380.0;
 
 /// Lo que ocupan las medidas de la conexión a cada lado del chat.
 const SIDE: f32 = 116.0;

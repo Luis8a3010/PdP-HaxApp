@@ -90,6 +90,7 @@ impl Screen {
         let folder = if trial { std::env::temp_dir().join("haxball-prueba") } else { recordings::folder() };
         let cache = settings::folder().filter(|_| !trial).map(|folder| folder.join("analisis.json"));
         *lock(&shared.controls) = settings.controls.clone();
+        shared.music.start(context, &settings.music, settings::folder().filter(|_| !trial));
         let mut screen = Self {
             shared,
             settings,
@@ -217,7 +218,7 @@ impl Screen {
         self.last = Some(target);
         self.entered = false;
         let maps = self.saving.folder().join("Mapas");
-        self.game.insert(Playing::new(session, room, name, maps, &self.settings))
+        self.game.insert(Playing::new(session, room, name, maps, &self.settings, Arc::clone(&self.shared.music)))
     }
 
     fn host(&mut self, password: String) {
@@ -584,6 +585,7 @@ impl Screen {
             Choice::Analysis => self.menu.open_analysis(),
             Choice::Skins => self.menu.open_skins(),
             Choice::Board => self.menu.open_board(),
+            Choice::Music => self.menu.open_music(),
             Choice::Create => {
                 self.settings.name_room();
                 self.create = Some(Create::default());

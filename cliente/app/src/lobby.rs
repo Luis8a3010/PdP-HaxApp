@@ -52,6 +52,7 @@ pub enum Choice {
     Analysis,
     Skins,
     Board,
+    Music,
     Quit,
 }
 
@@ -247,6 +248,9 @@ impl Lobby {
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                 if button(ui, true, "Cambiar nick") {
                     choice = Some(Choice::Nick);
+                }
+                if button(ui, true, "Música") {
+                    choice = Some(Choice::Music);
                 }
                 if button(ui, true, "Marcador") {
                     choice = Some(Choice::Board);

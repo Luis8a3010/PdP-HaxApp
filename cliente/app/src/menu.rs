@@ -14,14 +14,19 @@ use crate::{
     clean::{self, Plan, QUIET, row, slider, strong, tapped, text, toggle},
     create::MAX_PASSWORD,
     dresser::{self, Dresser},
+    keys::label,
     lobby::{Choice, Lobby},
     look::MODES,
+    music::{
+        Press,
+        view::{self, View},
+    },
     options::{self, Options},
     settings::{FrameRate, MAX_ROOM_NAME, ROOM_PLAYERS, Settings},
     skin,
 };
 
-const HOME: [&str; 6] = ["Jugar", "Análisis", "Skins", "Marcador", "Ajustes", "Salir"];
+const HOME: [&str; 7] = ["Jugar", "Análisis", "Skins", "Marcador", "Música", "Ajustes", "Salir"];
 const PLAY: [&str; 4] = ["Salas", "Favoritas", "Crear sala", "Con enlace"];
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -32,6 +37,7 @@ enum Page {
     Analysis,
     Skins,
     Board,
+    Music,
     Options,
 }
 
@@ -52,6 +58,7 @@ pub struct Menu {
     page: Page,
     pub analysis: Analysis,
     dresser: Dresser,
+    music: View,
     at: usize,
     play: usize,
     password: String,
@@ -104,6 +111,10 @@ impl Menu {
         self.page = Page::Board;
     }
 
+    pub fn open_music(&mut self) {
+        self.page = Page::Music;
+    }
+
     pub fn open_options(&mut self) {
         self.page = Page::Options;
     }
@@ -120,6 +131,7 @@ impl Menu {
             Page::Play => self.play(ui, &mut around, keys),
             Page::Analysis => self.analyze(ui, &mut around, keys),
             Page::Skins | Page::Board => self.dress(ui, &mut around, keys),
+            Page::Music => self.music(ui, &mut around, keys),
             Page::Options => self.options(ui, &mut around, keys),
         };
         self.busy = ui.memory(|m| m.focused().is_some());
@@ -163,7 +175,8 @@ impl Menu {
                 1 => self.open_analysis(),
                 2 => self.open_skins(),
                 3 => self.open_board(),
-                4 => self.page = Page::Options,
+                4 => self.open_music(),
+                5 => self.page = Page::Options,
                 _ => choice = Some(Choice::Quit),
             }
         }
@@ -201,7 +214,17 @@ impl Menu {
                 detail: "El diseño, los nombres, los colores y el aviso de gol.".into(),
                 button: None,
             },
-            4 => Showcase {
+            4 => {
+                let song = around.shared.music.now().song.clone();
+                Showcase {
+                    title: song.as_ref().map_or("No suena nada".into(), |song| song.title.clone()),
+                    detail: song.as_ref().map(view::credits).filter(|text| !text.is_empty()).unwrap_or_else(|| {
+                        "Lo que suene en Spotify, en el navegador o en otro programa, y tus canciones.".into()
+                    }),
+                    button: None,
+                }
+            }
+            5 => Showcase {
                 title: "Personalizado".into(),
                 detail: "Gráficos, teclas, sonido, conexión y tu perfil.".into(),
                 button: None,
@@ -239,7 +262,13 @@ impl Menu {
                 self.page = Page::Analysis;
             }
         } else if free.height() > 130.0 && free.width() > 230.0 {
-            draw(ui.painter(), free, self.at, around.settings);
+            if self.at == 4 {
+                let radius = (free.height() * 0.46).min(130.0);
+                let center = pos2(free.left() + free.width() * 0.4, free.top() + radius * 1.05);
+                view::draw_cover(ui.painter(), center, radius, around.shared.music.now().song.as_ref(), 1.0);
+            } else {
+                draw(ui.painter(), free, self.at, around.settings);
+            }
         }
         choice
     }
@@ -423,6 +452,32 @@ impl Menu {
         choice
     }
 
+    fn music(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
+        let mut choice = None;
+        self.backdrop.inside(ui.painter(), ui.max_rect());
+        let keys = keys && !around.shared.capturing.load(Ordering::Relaxed);
+        let tab = self.music.tab;
+        let (plan, clicked, back) = frame(ui, around.settings, "Música", &view::TABS, tab, &mut choice);
+        let wanted = clicked.unwrap_or(if keys { moved(ui, tab, view::TABS.len()) } else { tab });
+        if wanted != tab {
+            self.music.choose(wanted, around.shared);
+        }
+        if self.music.show(ui, &plan, around.settings, around.shared) {
+            choice = Some(Choice::Keep);
+        }
+        let used = |press| around.settings.controls.music.iter().find(|(_, p)| *p == press).map(|(k, _)| label(*k));
+        let named = [(used(Press::Pause), "Pausar"), (used(Press::Next), "Siguiente")];
+        let mut foot: Vec<_> = named.iter().filter_map(|(key, name)| Some((key.as_deref()?, *name))).collect();
+        foot.push(("Esc", "Volver"));
+        clean::foot(ui, plan.foot, &foot);
+        if back || keys && tapped(ui, Key::Escape) {
+            self.page = Page::Home;
+            self.music.close(around.shared);
+            choice = Some(Choice::Keep);
+        }
+        choice
+    }
+
     fn options(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
         let mut choice = None;
         let mask = self.backdrop.inside(ui.painter(), ui.max_rect());
@@ -536,7 +591,7 @@ fn draw(painter: &Painter, free: Rect, at: usize, settings: &Settings) {
             let place = free.with_max_y(free.top() + free.height().min(170.0));
             dresser::draw_board(painter, place, settings.board.style, settings, 1.3);
         }
-        4 => {
+        5 => {
             let rate = match settings.frame_rate {
                 FrameRate::Screen => "Por defecto".into(),
                 FrameRate::Limit(limit) => format!("Hasta {limit}"),

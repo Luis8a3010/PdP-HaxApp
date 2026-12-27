@@ -1,7 +1,7 @@
 # Diseño: la app completa (menú, análisis, skins, marcadores, música y rendimiento)
 
 - Fecha: 2026-12-27
-- Estado: aprobado por Luis, con el aspecto de los [bocetos del menú limpio](../bocetos/2026-12-27-menu-limpio.html). Hechos los pasos 5, 6, [7](../plans/2026-12-27-cliente-7-pantallas-analisis.md), [8](../plans/2026-12-27-cliente-8-marcadores-y-skins.md) y [9](../plans/2026-12-27-cliente-9-rendimiento-y-conexion.md).
+- Estado: aprobado por Luis, con el aspecto de los [bocetos del menú limpio](../bocetos/2026-12-27-menu-limpio.html). Hechos los pasos 5, 6, [7](../plans/2026-12-27-cliente-7-pantallas-analisis.md), [8](../plans/2026-12-27-cliente-8-marcadores-y-skins.md), [9](../plans/2026-12-27-cliente-9-rendimiento-y-conexion.md) y [10](../plans/2026-12-27-cliente-10-musica.md).
 - Continúa a: [cliente en Rust](2026-12-27-cliente-rust-design.md). Sustituye sus pasos 5 y 6, y mete la música, que allí quedaba fuera.
 
 ## Intención
@@ -51,7 +51,7 @@ Los datos de los bocetos son de ejemplo. Al compararlos con el código salió es
 | Música | Lo que suena en Windows y una carpeta propia |
 | Ajustes | Rendimiento, Conexión, Gráficos, Pantalla, Chat, Sonido, Teclas, Partida y Perfil |
 
-La partida con marcador y skins se enseñó en boceto antes del paso 8: Luis eligió llevar puesta solo la suya, y vestir a los dos equipos como ajuste apagado. Falta el boceto de la música. El chat sigue siendo sencillo, como el del HaxBall original.
+La partida con marcador y skins se enseñó en boceto antes del paso 8: Luis eligió llevar puesta solo la suya, y vestir a los dos equipos como ajuste apagado. La música en la partida también se enseñó antes de programarla: eligió ver solo el aviso al cambiar de canción, y que baje en los goles. El chat sigue siendo sencillo, como el del HaxBall original.
 
 ## Decisiones por zona (propuesta)
 

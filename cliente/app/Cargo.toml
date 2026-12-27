@@ -22,7 +22,7 @@ keyring = { version = "3.6", default-features = false, features = ["windows-nati
 serde_json = "1"
 sha2 = "0.11"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media_Control", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Media_Audio", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 windows-numerics = "0.3"
 dirs = "6"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
@@ -30,7 +30,8 @@ rfd = { version = "0.18", default-features = false }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "serde"] }
 webview2-com = "0.39"
 cpal = "0.18"
+symphonia = { version = "0.6", default-features = false, features = ["flac", "id3v1", "id3v2", "mp3", "ogg", "opt-simd-sse", "pcm", "vorbis", "wav"] }
 
-# Hablar con OpenGL y con Windows exige `unsafe`. Solo se permite en `gl.rs`, `captcha.rs`, `emoji.rs` y `system.rs`.
+# Hablar con OpenGL y con Windows exige `unsafe`. Solo se permite en `gl.rs`, `captcha.rs`, `emoji.rs`, `system.rs` y `music/programs.rs`.
 [lints.rust]
 unsafe_code = "deny"

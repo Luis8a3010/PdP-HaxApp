@@ -27,6 +27,7 @@ mod look;
 mod maps;
 mod menu;
 mod monitor;
+mod music;
 mod options;
 mod pilot;
 mod playing;
@@ -63,6 +64,7 @@ use winit::{
 };
 
 use keys::{Controls, Keys};
+use music::Music;
 use render::{Message, Meter, percentile};
 
 /// Entrar directamente en una sala de este PC, sin leer ni guardar nada. Solo para pruebas:
@@ -118,6 +120,7 @@ pub struct Shared {
     written: Mutex<String>,
     pub drawing: Mutex<Drawing>,
     pub boost: Mutex<Boost>,
+    pub music: Arc<Music>,
     meter: Mutex<Meter>,
 }
 
@@ -207,6 +210,15 @@ impl App {
         if matches!(code, KeyCode::F11 | KeyCode::F9) {
             if !repeat {
                 self.tell(if code == KeyCode::F11 { Message::Fullscreen } else { Message::Record });
+            }
+            return false;
+        }
+        // Una letra solo vale jugando: en los demás sitios puede estar escribiéndose.
+        if let Some(press) = lock(&shared.controls).press(code)
+            && (keys::is_function(code) || playing && !typing)
+        {
+            if !repeat {
+                shared.music.press(press);
             }
             return false;
         }
@@ -393,6 +405,7 @@ fn main() {
         written: Mutex::default(),
         drawing: Mutex::default(),
         boost: Mutex::default(),
+        music: Arc::default(),
         meter: Mutex::default(),
     });
     if let Some(folder) = settings::folder() {
@@ -424,6 +437,7 @@ fn main() {
         };
         event_loop.run_app(&mut app)
     });
+    boosted.music.close();
     lock(&boosted.boost).stop();
     let problem = lock(&problem).take().or(result.err().map(|e| e.to_string()));
     if let Some(problem) = problem {
