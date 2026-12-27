@@ -1,12 +1,12 @@
 # Cliente de HaxBall en Rust
 
-En construcción. Ya sirve para jugar y para crear salas propias. Faltan las pantallas del análisis y el instalador. Los replays todavía se ven con la app anterior. El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
+En construcción. Ya sirve para jugar, crear salas propias, ver replays y analizarlos. Falta el instalador. El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
 
 - `nucleo`: física, mapas `.hbs`, reglas y estado de la sala.
 - `replays`: lectura y escritura de `.hbr2`, y el programa `reproducir`.
-- `analisis`: estadísticas, consejos y evolución a partir de los replays, y el programa `analizar`. Aún no tiene pantallas.
+- `analisis`: estadísticas, consejos y evolución a partir de los replays, y el programa `analizar`.
 - `red`: lista de salas, conexión, salas propias, sincronización y grabación de la partida. No sabe nada de la ventana.
-- `app`: ventana, dibujo, teclas, sonido y captcha.
+- `app`: ventana, dibujo, teclas, sonido, captcha y pantallas de análisis.
 - `arbitro`: programas de Node que calculan lo mismo con node-haxball para comparar. No forman parte del cliente.
 - `pruebas`: partidas y mapas inventados, sus huellas y sus cifras.
 
@@ -45,6 +45,23 @@ Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cos
 - **Claves:** cada perfil tiene la suya, que es lo que las salas usan para reconocerte. Las guarda cifradas el Administrador de credenciales de Windows, con el nombre `haxball-cliente`. Para usar la de la web, crea un perfil nuevo y pégala.
 - **Grabaciones:** en `Documentos\HaxBall`. Se puede grabar a mano o todas las partidas; las automáticas de menos de 30 segundos se descartan.
 - **Captcha:** si una sala lo pide, se abre la página oficial en una ventana aparte. Lo resuelve el jugador; el programa solo recoge el permiso que da la página. Hace falta WebView2, que ya viene con Windows 11.
+
+## Análisis
+
+Se abre desde **Análisis**, en los dos menús. Los replays se leen donde están, sin copiarlos, y nada sale de tu PC.
+
+- **Partidas:** las tuyas o todas, con buscador por mapa, sala o jugador. Al abrir una se ve la repetición, con los goles marcados en la barra del tiempo, y las cifras, el mapa de calor y los consejos de cada jugador. Pulsar una jugada lleva a cinco segundos antes.
+- **Evolución y Consejos:** comparan partidas del mismo mapa y tamaño, de 3 minutos o más. Solo hablan de tendencia a partir de 5 partidas.
+- **Abrir replay:** archivos o carpetas (sin subcarpetas), también arrastrándolos a la ventana. Tus grabaciones se miran siempre. Aquí se añaden los otros nicks con los que juegas.
+- **Incompletas:** si a un replay le falta el principio o el final de la partida, no se dice quién ganó.
+- **Lo calculado** se guarda en `%APPDATA%\haxball-cliente\analisis.json`. Si lo borras, se vuelve a calcular. Mientras juegas, el cálculo espera.
+
+| Tecla en la repetición | Acción |
+|---|---|
+| Espacio o clic | Pausar o seguir |
+| ← → | Saltar 5 segundos |
+| Rueda | Acercar o alejar |
+| Doble clic | Ampliar a toda la ventana, o reducir |
 
 ## Crear una sala
 

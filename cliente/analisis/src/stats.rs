@@ -519,6 +519,24 @@ fn crossing(goal: &GoalLine, from: (f64, f64), path: (f64, f64)) -> Option<f64> 
     (0.0..=1.0).contains(&travelled).then(|| (dx * path.1 - dy * path.0) / det)
 }
 
+/// Lo que corrió un jugador con el balón en juego, en largos de cancha. `None` si el mapa no dice cuánto mide.
+pub fn run(game: &Match, player: &PlayerStats) -> Option<f64> {
+    let (ground, whole) = (game.stadium.background.width, game.stadium.width);
+    let length = 2.0 * if ground > 0.0 { ground } else { whole };
+    let mut total = 0.0;
+    for track in game.tracks.iter().filter(|track| player.ids.contains(&track.id)) {
+        for (frame, pair) in (track.first + 1..).zip(track.spots.windows(2)) {
+            let same = pair.iter().all(|spot| spot.team == player.team);
+            let step = distance(pair[0].pos(), pair[1].pos());
+            // Un salto es una recolocación, no una carrera.
+            if same && game.frame(frame).pace == Pace::Playing && step < JUMP_DISTANCE {
+                total += step;
+            }
+        }
+    }
+    (length.is_finite() && length > 0.0).then(|| total / length)
+}
+
 /// Parte del tiempo en juego que un jugador pasó en cada zona, de izquierda a derecha y de arriba abajo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Heatmap {

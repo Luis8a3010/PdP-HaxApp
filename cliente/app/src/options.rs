@@ -387,7 +387,7 @@ fn heading(ui: &mut Ui, text: &str) {
 }
 
 /// Un botón a la derecha de su explicación.
-fn action(ui: &mut Ui, name: &str, help: &str, button: &str) -> bool {
+pub fn action(ui: &mut Ui, name: &str, help: &str, button: &str) -> bool {
     let mut clicked = false;
     row(ui, name, help, 130.0, |ui| clicked = ui.button(button).clicked());
     clicked

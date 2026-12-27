@@ -3,7 +3,7 @@
 
 mod escena;
 
-use analisis::stats::{Kind, PlayerStats, Stats, heatmap};
+use analisis::stats::{Kind, PlayerStats, Stats, heatmap, run};
 use escena::*;
 
 fn stats(scene: Scene) -> Stats {
@@ -284,4 +284,23 @@ fn un_mapa_sin_tamano_o_imposible_no_pide_una_tabla_infinita() {
         let map = heatmap(&odd, player);
         assert!(map.rows >= 1 && map.cells.len() <= 24 * 240, "{width} x {height}");
     }
+}
+
+#[test]
+fn el_recorrido_va_en_largos_de_cancha_y_no_cuenta_saltos_ni_pausas() {
+    // 200 unidades corriendo, un salto al otro lado y 100 más en pausa. La cancha mide 800.
+    let place = |frame: u32| match frame {
+        0..=100 => (frame, f64::from(frame) * 2.0, 0.0),
+        _ => (frame, -300.0, f64::from(frame - 101) * 2.0),
+    };
+    let at = vec![(1, (0..160).map(place).collect())];
+    let paused = vec![101..160];
+    let game = Scene { length: 160, players: vec![player(1, "ana", Red)], at, paused, ..Scene::default() }.build();
+    let ana = &Stats::of(&game).unwrap().players[0];
+    assert!((run(&game, ana).unwrap() - 0.25).abs() < 1e-6, "{:?}", run(&game, ana));
+    let mut odd = game.clone();
+    let mut stadium = (*odd.stadium).clone();
+    (stadium.width, stadium.background.width) = (0.0, f64::NAN);
+    odd.stadium = stadium.into();
+    assert_eq!(run(&odd, ana), None);
 }

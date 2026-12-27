@@ -52,6 +52,21 @@ pub struct Replay {
     room: Room,
 }
 
+/// Un punto del replay al que se puede volver.
+#[derive(Clone)]
+pub struct Mark {
+    position: usize,
+    next_frame: Option<u32>,
+    frame: u32,
+    room: Room,
+}
+
+impl Mark {
+    pub fn frame(&self) -> u32 {
+        self.frame
+    }
+}
+
 /// Las sumas que mandó el anfitrión, comparadas con las de aquí.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Checks {
@@ -147,6 +162,18 @@ impl Replay {
         self.next_frame = if r.is_empty() { None } else { Some(next_frame(&mut r, current)?) };
         self.position = self.content.len() - r.remaining();
         Ok(())
+    }
+
+    pub fn mark(&self) -> Mark {
+        Mark { position: self.position, next_frame: self.next_frame, frame: self.frame, room: self.room.clone() }
+    }
+
+    /// Vuelve a un punto de este mismo replay.
+    pub fn go_to(&mut self, mark: &Mark) {
+        let Mark { position, next_frame, frame, room } = mark.clone();
+        // Un punto de otro replay no debe leer fuera de este.
+        self.position = position.min(self.content.len());
+        (self.next_frame, self.frame, self.room) = (next_frame, frame, room);
     }
 
     pub fn frame(&self) -> u32 {

@@ -56,11 +56,27 @@ impl Rule {
         ["ahead", "dangerousLoss", "blockedShot", "crowding", "freeTeammate"][self as usize]
     }
 
+    /// De qué trata, para enseñar casos sumados de varias partidas.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ahead => "Goles recibidos estando por delante del balón",
+            Self::DangerousLoss => "Pérdidas cerca de tu portería que acabaron en tiro o gol",
+            Self::BlockedShot => "Tiros con la portería tapada",
+            Self::Crowding => "Ataques rivales pegado a un compañero",
+            Self::FreeTeammate => "Pérdidas con un compañero libre",
+        }
+    }
+
+    /// Pasa lo bastante como para dar un consejo.
+    pub fn is_common(self, cases: usize, chances: usize) -> bool {
+        cases >= MIN_CASES && cases as f64 / chances as f64 >= self.min_share()
+    }
+
     fn min_share(self) -> f64 {
         [0.65, 0.25, 0.2, 0.05, 0.35][self as usize]
     }
 
-    fn title(self, cases: usize, chances: usize) -> String {
+    pub fn title(self, cases: usize, chances: usize) -> String {
         let (n, m) = (cases, chances);
         match self {
             Self::Ahead => format!("Quedaste por delante del balón en {n} de {m} goles recibidos"),
@@ -190,8 +206,7 @@ pub fn checks(game: &Match, stats: &Stats, player: usize) -> Vec<Check> {
 
 /// Los consejos que merece la pena dar, primero los que más goles costaron.
 pub fn tips(checks: &[Check]) -> Vec<&Check> {
-    let mut tips: Vec<_> =
-        checks.iter().filter(|c| c.cases() >= MIN_CASES && c.share() >= c.rule.min_share()).collect();
+    let mut tips: Vec<_> = checks.iter().filter(|c| c.rule.is_common(c.cases(), c.chances)).collect();
     tips.sort_by(|a, b| b.conceded.cmp(&a.conceded).then(b.share().total_cmp(&a.share())));
     tips.truncate(MAX_TIPS);
     tips

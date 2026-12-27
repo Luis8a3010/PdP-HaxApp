@@ -365,10 +365,10 @@ pub fn me(ui: &mut Ui, right: egui::Pos2, nick: &str, letters: &str) -> Response
 
 /// La flecha y el nombre del apartado, arriba a la izquierda.
 pub fn back(ui: &mut Ui, left: egui::Pos2, name: &str) -> bool {
-    let label = ui.painter().layout_no_wrap(name.to_owned(), strong(17.0), Color32::WHITE);
+    let label = clipped(ui, name, strong(17.0), Color32::WHITE, ui.max_rect().width() * 0.45);
     let rect = Rect::from_min_max(left - size(0.0, 18.0), left + size(label.size().x + 46.0, 18.0));
     let response = ui.interact(rect, Id::unique("volver"), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Volver al menú"));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Volver"));
     let center = pos2(left.x + 16.0, left.y);
     ui.painter().circle_filled(center, 16.0, if response.hovered() { GLASS_HOVER } else { GLASS });
     let arrow = [size(2.5, -7.0), size(-4.5, 0.0), size(2.5, 7.0)].map(|p| center + p);

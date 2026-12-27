@@ -130,6 +130,7 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "analisis",
  "cpal",
  "dirs",
  "egui",
@@ -140,8 +141,10 @@ dependencies = [
  "keyring",
  "nucleo",
  "red",
+ "replays",
  "rfd",
  "serde_json",
+ "sha2",
  "webview2-com",
  "windows",
  "windows-sys 0.61.2",

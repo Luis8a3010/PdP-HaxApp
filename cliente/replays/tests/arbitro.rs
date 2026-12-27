@@ -79,3 +79,24 @@ fn un_replay_danado_no_cierra_el_programa() {
     }
     assert!(opened > 100, "solo se abrieron {opened}: la prueba no ejercita la simulación");
 }
+
+#[test]
+fn volver_a_un_punto_y_seguir_da_lo_mismo_que_no_haber_vuelto() {
+    for file in scenes() {
+        let mut replay = Replay::open(&fs::read(&file).unwrap()).unwrap();
+        let half = replay.total_frames() / 2;
+        while replay.frame() < half {
+            replay.step(&mut ());
+        }
+        let mark = replay.mark();
+        assert_eq!(mark.frame(), half);
+        let finish = |replay: &mut Replay| {
+            while replay.step(&mut ()) {}
+            replay.room().checksum()
+        };
+        let first = finish(&mut replay);
+        replay.go_to(&mark);
+        assert_eq!(replay.frame(), half);
+        assert_eq!(finish(&mut replay), first, "{}", file.display());
+    }
+}

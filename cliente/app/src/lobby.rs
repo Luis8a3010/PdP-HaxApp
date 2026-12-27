@@ -46,8 +46,10 @@ pub enum Choice {
     Options,
     /// Se ha salido de los ajustes: toca guardarlos.
     Saved,
+    /// Ha cambiado un ajuste fuera de ellos.
+    Keep,
     Nick,
-    Recordings,
+    Analysis,
     Quit,
 }
 
@@ -243,6 +245,9 @@ impl Lobby {
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                 if button(ui, true, "Cambiar nick") {
                     choice = Some(Choice::Nick);
+                }
+                if button(ui, true, "Análisis") {
+                    choice = Some(Choice::Analysis);
                 }
                 if button(ui, true, "Ajustes") {
                     choice = Some(Choice::Options);

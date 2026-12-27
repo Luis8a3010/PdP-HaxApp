@@ -1,5 +1,5 @@
 use analisis::{
-    evolution::{Entry, Metric, MyMatch, Trend, modes, my_matches, total_checks, trend},
+    evolution::{Entry, Metric, MyMatch, Trend, modes, my_match, my_matches, total_checks, trend},
     summary::{MatchSummary, PlayerSummary, Summary},
 };
 use nucleo::stadium::Team::{Blue, Red};
@@ -158,4 +158,18 @@ fn un_resumen_antiguo_o_danado_se_descarta() {
     for odd in [json!(null), json!([]), json!("texto"), json!({ "version": 1 })] {
         assert_eq!(Summary::from_json(&odd), None);
     }
+}
+
+#[test]
+fn una_partida_corta_se_reconoce_pero_no_se_compara() {
+    let short = game(vec![PlayerSummary { minutes: 1.0, ..player("ana") }]);
+    let summary = Summary { stadium: "RS".into(), matches: vec![short.clone()] };
+    let entry = Entry { id: "a", date: 1, summary: &summary };
+    let found = my_match(&entry, 0, &short, &["ANA "]).unwrap();
+    assert_eq!((found.own, found.counts[0], found.values[0]), (1, Some(1), Some(10.0)));
+    assert!(!found.is_comparable() && my_matches(&[entry], &["ana"]).is_empty());
+    assert!((found.accuracy().unwrap() - 2.0 / 3.0).abs() < 1e-9);
+    assert!(my_match(&entry, 0, &game(vec![player("ana"), player("Ana")]), &["ana"]).is_none(), "dos candidatos");
+    let still = my_match(&entry, 0, &game(vec![PlayerSummary { passes: 0, losses: 0, ..player("ana") }]), &["ana"]);
+    assert_eq!(still.unwrap().accuracy(), None);
 }

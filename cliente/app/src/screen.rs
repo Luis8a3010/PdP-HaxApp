@@ -15,6 +15,7 @@ use red::{
 
 use crate::{
     Shared,
+    analysis::Analysis,
     backdrop::Scene,
     captcha::{Captcha, Outcome},
     clean,
@@ -86,13 +87,14 @@ impl Screen {
         let settings = if trial { Settings::default() } else { Settings::load() };
         // Las pruebas no se mezclan con las partidas del jugador.
         let folder = if trial { std::env::temp_dir().join("haxball-prueba") } else { recordings::folder() };
+        let cache = settings::folder().filter(|_| !trial).map(|folder| folder.join("analisis.json"));
         *lock(&shared.controls) = settings.controls.clone();
         let mut screen = Self {
             shared,
             settings,
             naming: false,
             lobby: Lobby::default(),
-            menu: Menu::default(),
+            menu: Menu::new(Analysis::new(cache)),
             closing: false,
             options: Options::default(),
             problem: None,
@@ -123,7 +125,7 @@ impl Screen {
 
     /// Si la partida se mueve y hay que dibujar sin parar.
     pub fn animated(&self) -> bool {
-        self.game.is_some()
+        self.game.is_some() || self.menu.is_playing()
     }
 
     pub fn fullscreen(&self) -> bool {
@@ -158,6 +160,7 @@ impl Screen {
     /// Antes de cerrar el programa: nada se queda a medias.
     pub fn quit(&mut self) {
         self.leave(None);
+        self.menu.analysis.library.close();
         self.saving.wait();
     }
 
@@ -255,7 +258,7 @@ impl Screen {
             {
                 self.menu.backdrop().set(scene);
             }
-            self.menu.refresh();
+            self.menu.analysis.refresh();
             game.update(&self.settings, &mut self.saving, true);
         }
         self.shared.set_session(None);
@@ -301,6 +304,22 @@ impl Screen {
 
     /// Lo que pasa sin que nadie mire, también con la ventana minimizada.
     pub fn update(&mut self, context: &egui::Context) {
+        self.menu.analysis.library.hold(self.game.is_some());
+        if self.game.is_none() && self.shared.trial.is_none() {
+            // Lo último que se grabó puede acabar de guardarse ya fuera de la sala.
+            for saved in self.saving.finished() {
+                match saved {
+                    Ok(_) => self.menu.analysis.refresh(),
+                    Err(error) => {
+                        let text = format!("No se pudo guardar la grabación: {error}");
+                        self.problem = Some(Problem { text, retry: false });
+                    }
+                }
+            }
+            if self.menu.analysis.update(context, &mut self.settings, self.saving.folder()) {
+                self.save();
+            }
+        }
         if let Some(game) = &mut self.game {
             game.update(&self.settings, &mut self.saving, false);
             if std::mem::take(&mut game.admin.wants_token) && self.captcha.is_none() {
@@ -440,9 +459,9 @@ impl Screen {
         self.ask_nick(ui);
     }
 
-    /// El menú limpio, o los ajustes, que son los mismos con los dos menús.
+    /// El menú limpio, o los ajustes y el análisis, que son los mismos con los dos menús.
     fn is_clean(&self) -> bool {
-        self.settings.menu == settings::Menu::Clean || self.menu.in_options()
+        self.settings.menu == settings::Menu::Clean || self.menu.is_shared()
     }
 
     /// Cuánto se agranda todo en ventanas grandes. La partida y el menú clásico se quedan como están.
@@ -537,10 +556,11 @@ impl Screen {
                 self.save();
                 self.lobby.refresh(context);
             }
+            Choice::Keep => self.save(),
             Choice::Quit => self.closing = true,
             Choice::Host(password) => self.host(password),
             Choice::Nick => self.naming = true,
-            Choice::Recordings => recordings::show_folder(self.saving.folder()),
+            Choice::Analysis => self.menu.open_analysis(),
             Choice::Create => {
                 self.settings.name_room();
                 self.create = Some(Create::default());

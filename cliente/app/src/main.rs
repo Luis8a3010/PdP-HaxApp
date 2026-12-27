@@ -3,6 +3,7 @@
 #![windows_subsystem = "windows"]
 
 mod admin;
+mod analysis;
 mod backdrop;
 mod brush;
 mod camera;
@@ -10,10 +11,13 @@ mod captcha;
 mod chat;
 mod clean;
 mod create;
+mod dates;
 mod field;
+mod film;
 mod gl;
 mod hud;
 mod keys;
+mod library;
 mod lobby;
 mod look;
 mod maps;

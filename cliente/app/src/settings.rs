@@ -2,12 +2,14 @@
 
 use std::{fs, path::PathBuf};
 
+use analisis::evolution::same_nick;
 use red::{identity::Identity, session::RoomId, sync::EXTRAPOLATION};
 use serde_json::{Map, Value, json};
 use winit::keyboard::KeyCode;
 
 use crate::{
     keys::{ACTIONS, Controls},
+    library::Sources,
     look::{Look, MODES, Mode},
 };
 
@@ -22,6 +24,10 @@ pub const MAX_ROOM_NAME: usize = 40;
 pub const ROOM_PLAYERS: std::ops::RangeInclusive<u8> = 2..=20;
 const MAX_PROFILES: usize = 30;
 const MAX_FAVORITES: usize = 500;
+const MAX_NICKS: usize = 30;
+/// Hay salas que cambian los nicks por otros más largos.
+const MAX_OTHER_NICK: usize = 64;
+const MAX_SOURCES: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Profile {
@@ -98,6 +104,10 @@ pub struct Settings {
     pub looks: [Look; MODES.len()],
     pub extrapolation: i32,
     pub record_matches: bool,
+    /// Otros nicks con los que ha jugado, para encontrarle en los replays.
+    pub nicks: Vec<String>,
+    /// Dónde más hay replays, además de la carpeta de grabaciones.
+    pub replays: Sources,
     /// Nombres de sala: el identificador cambia cada vez que se abre.
     pub favorites: Vec<String>,
     pub last_room: Option<LastRoom>,
@@ -134,6 +144,8 @@ impl Default for Settings {
             looks: MODES.map(|(mode, ..)| Look::new(mode)),
             extrapolation: 0,
             record_matches: false,
+            nicks: Vec::new(),
+            replays: Sources::default(),
             favorites: Vec::new(),
             last_room: None,
             order: Order::Distance,
@@ -184,6 +196,24 @@ impl Settings {
 
     pub fn profile_mut(&mut self) -> &mut Profile {
         &mut self.profiles[self.current]
+    }
+
+    /// Todos los nicks del jugador: los de sus perfiles y los que ha dicho que son suyos.
+    pub fn my_nicks(&self) -> Vec<String> {
+        let own = self.profiles.iter().map(|profile| &profile.nick).filter(|nick| !nick.trim().is_empty());
+        own.chain(&self.nicks).cloned().collect()
+    }
+
+    pub fn is_me(&self, name: &str) -> bool {
+        self.my_nicks().iter().any(|nick| same_nick(nick, name))
+    }
+
+    /// Apunta un nick como suyo.
+    pub fn add_nick(&mut self, nick: &str) {
+        let nick = limited(nick.trim(), MAX_OTHER_NICK);
+        if !nick.is_empty() && self.nicks.len() < MAX_NICKS && !self.is_me(&nick) {
+            self.nicks.push(nick);
+        }
     }
 
     pub fn look(&self) -> &Look {
@@ -273,6 +303,11 @@ impl Settings {
         if let Some((order, _)) = ORDERS.iter().find(|(_, name)| value["orden"] == *name) {
             s.order = *order;
         }
+        let texts = |name: &str| value[name].as_array().into_iter().flatten().filter_map(Value::as_str);
+        let nicks = texts("otros_nicks").map(|nick| limited(nick, MAX_OTHER_NICK));
+        s.nicks = nicks.filter(|nick| !nick.trim().is_empty()).take(MAX_NICKS).collect();
+        let paths = |name| texts(name).map(PathBuf::from).filter(|path| path.is_absolute()).take(MAX_SOURCES).collect();
+        s.replays = Sources { folders: paths("carpetas_replays"), files: paths("replays") };
         let favorites = value["favoritas"].as_array().into_iter().flatten().filter_map(Value::as_str);
         s.favorites = favorites.take(MAX_FAVORITES).map(|name| limited(name, 40)).collect();
         if let Some(saved) = value["teclas"].as_array() {
@@ -321,6 +356,12 @@ impl Settings {
         put("sonido_mencion", self.mention_sound.into());
         put("sonido_publico", self.crowd_sound.into());
         put("grabar_partidas", self.record_matches.into());
+        put("otros_nicks", self.nicks.clone().into());
+        // Una ruta con letras imposibles no se puede escribir aquí.
+        let paths =
+            |list: &[PathBuf]| list.iter().filter_map(|path| path.to_str().map(Value::from)).collect::<Vec<_>>();
+        put("carpetas_replays", paths(&self.replays.folders).into());
+        put("replays", paths(&self.replays.files).into());
         put("con_sitio", self.only_free.into());
         put("sin_clave", self.only_open.into());
         put("sala_nombre", self.room_name.clone().into());
@@ -428,6 +469,8 @@ mod tests {
             crowd_sound: true,
             extrapolation: 40,
             record_matches: true,
+            nicks: vec!["Otro nick".into()],
+            replays: Sources { folders: vec!["C:\\ñ".into()], files: vec![r"D:\a.hbr2".into()] },
             favorites: vec!["Real Soccer".into()],
             order: Order::Players,
             only_free: true,
@@ -458,6 +501,17 @@ mod tests {
         assert_eq!(Settings::parse(&settings.text()), settings);
         settings.frame_rate = FrameRate::Unlimited;
         assert_eq!(Settings::parse(&settings.text()), settings);
+    }
+
+    #[test]
+    fn mis_nicks_son_los_de_los_perfiles_y_los_apuntados() {
+        let mut settings = Settings::parse(r#"{"nick":"Luih","otros_nicks":["", " ", 3, "Ana"],"replays":["a.hbr2"]}"#);
+        assert_eq!((settings.my_nicks(), &settings.replays), (vec!["Luih".into(), "Ana".into()], &Sources::default()));
+        for nick in ["luih ", "  ", "ANA", "Beto\n"] {
+            settings.add_nick(nick);
+        }
+        assert_eq!(settings.nicks, ["Ana", "Beto"]);
+        assert!(settings.is_me("beto") && !settings.is_me("Bet"));
     }
 
     #[test]

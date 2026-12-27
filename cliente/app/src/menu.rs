@@ -1,6 +1,6 @@
 //! El menú limpio: los apartados como texto grande sobre la cancha, y lo de dentro de cada uno.
 
-use std::{fs, path::Path, sync::atomic::Ordering};
+use std::{path::Path, sync::atomic::Ordering};
 
 use egui::{
     Color32, Key, Margin, Painter, Rect, Role, Slider, Stroke, TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2 as size,
@@ -8,6 +8,7 @@ use egui::{
 
 use crate::{
     Shared,
+    analysis::{self, Analysis, Story},
     backdrop::Backdrop,
     clean::{self, Plan, QUIET, row, slider, strong, tapped, text, toggle},
     create::MAX_PASSWORD,
@@ -17,7 +18,7 @@ use crate::{
     settings::{FrameRate, MAX_ROOM_NAME, ROOM_PLAYERS, Settings},
 };
 
-const HOME: [&str; 4] = ["Jugar", "Grabaciones", "Ajustes", "Salir"];
+const HOME: [&str; 4] = ["Jugar", "Análisis", "Ajustes", "Salir"];
 const PLAY: [&str; 4] = ["Salas", "Favoritas", "Crear sala", "Con enlace"];
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -25,6 +26,7 @@ enum Page {
     #[default]
     Home,
     Play,
+    Analysis,
     Options,
 }
 
@@ -40,30 +42,14 @@ pub struct Around<'a> {
     pub covered: bool,
 }
 
-/// Lo que hay en la carpeta de grabaciones.
-struct Tapes {
-    count: usize,
-    last: Option<String>,
-}
-
-impl Tapes {
-    fn read(folder: &Path) -> Self {
-        let files = fs::read_dir(folder).into_iter().flatten().flatten();
-        let names = files.filter_map(|file| file.file_name().into_string().ok());
-        let names: Vec<_> = names.filter_map(|name| name.strip_suffix(".hbr2").map(str::to_owned)).collect();
-        // Los nombres empiezan por la fecha, así que el último en orden es el más nuevo.
-        Self { count: names.len(), last: names.into_iter().max() }
-    }
-}
-
 #[derive(Default)]
 pub struct Menu {
     page: Page,
+    pub analysis: Analysis,
     at: usize,
     play: usize,
     password: String,
     backdrop: Backdrop,
-    tapes: Option<Tapes>,
     /// Al acabar la imagen anterior se escribía o el teclado estaba en un botón.
     busy: bool,
 }
@@ -77,12 +63,31 @@ struct Showcase {
 
 enum Action {
     Go(Choice),
-    RecordAll,
+    /// La última partida.
+    Watch,
+    /// De dónde salen los replays y qué nicks usa.
+    Sources,
 }
 
 impl Menu {
-    pub fn in_options(&self) -> bool {
-        self.page == Page::Options
+    pub fn new(analysis: Analysis) -> Self {
+        Self { analysis, ..Self::default() }
+    }
+
+    /// Los ajustes y el análisis son los mismos con los dos menús.
+    pub fn is_shared(&self) -> bool {
+        matches!(self.page, Page::Options | Page::Analysis)
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.page == Page::Analysis && self.analysis.is_playing()
+    }
+
+    pub fn open_analysis(&mut self) {
+        self.page = Page::Analysis;
+        self.analysis.close_viewer();
+        self.analysis.go(0);
+        self.analysis.refresh();
     }
 
     pub fn open_options(&mut self) {
@@ -93,17 +98,13 @@ impl Menu {
         &mut self.backdrop
     }
 
-    /// Al volver de una sala puede haber grabaciones nuevas.
-    pub fn refresh(&mut self) {
-        self.tapes = None;
-    }
-
     pub fn show(&mut self, ui: &mut Ui, mut around: Around) -> Option<Choice> {
         // Esc suelta la caja donde se escribía. No debe además salir del apartado.
         let keys = !self.busy && !around.covered;
         let choice = match self.page {
             Page::Home => self.home(ui, &mut around, keys),
             Page::Play => self.play(ui, &mut around, keys),
+            Page::Analysis => self.analyze(ui, &mut around, keys),
             Page::Options => self.options(ui, &mut around, keys),
         };
         self.busy = ui.memory(|m| m.focused().is_some());
@@ -144,7 +145,7 @@ impl Menu {
                     self.page = Page::Play;
                     around.lobby.refresh(ui.ctx());
                 }
-                1 => choice = Some(Choice::Recordings),
+                1 => self.open_analysis(),
                 2 => self.page = Page::Options,
                 _ => choice = Some(Choice::Quit),
             }
@@ -169,20 +170,9 @@ impl Menu {
                 Showcase { title: featured.title, detail: featured.detail, button }
             }
             1 => {
-                let tapes = self.tapes.get_or_insert_with(|| Tapes::read(around.folder));
-                let title = match tapes.count {
-                    0 => "Aún no hay grabaciones".into(),
-                    1 => "Tienes una partida".into(),
-                    count => format!("Tienes {count} partidas"),
-                };
-                let last = tapes.last.as_ref().map(|name| format!("La última es {name}.\n")).unwrap_or_default();
-                let how = if around.settings.record_matches {
-                    "Se guardan solas al jugar."
-                } else {
-                    "Ahora solo se guarda lo que grabas con F9."
-                };
-                let button = (!around.settings.record_matches).then_some(("Grabar todas", Action::RecordAll));
-                Showcase { title, detail: format!("{last}{how}"), button }
+                let Story { title, detail, game } = self.analysis.story(around.settings);
+                let button = if game { ("Ver la partida", Action::Watch) } else { ("Abrir replays", Action::Sources) };
+                Showcase { title, detail, button: Some(button) }
             }
             2 => Showcase {
                 title: "A tu manera".into(),
@@ -204,48 +194,33 @@ impl Menu {
             if clean::primary(ui, text).clicked() {
                 match action {
                     Action::Go(go) => choice = Some(go),
-                    Action::RecordAll => around.settings.record_matches = true,
+                    Action::Watch => {
+                        self.page = Page::Analysis;
+                        self.analysis.open_last(ui.ctx());
+                    }
+                    Action::Sources => {
+                        self.open_analysis();
+                        self.analysis.go(3);
+                    }
                 }
             }
         }
         ui.add_space(18.0);
         let free = ui.available_rect_before_wrap();
-        if free.height() > 130.0 && free.width() > 230.0 {
+        if self.at == 0 && self.analysis.has_recent() {
+            if self.analysis.recent(ui) {
+                self.page = Page::Analysis;
+            }
+        } else if free.height() > 130.0 && free.width() > 230.0 {
             draw(ui.painter(), free, self.at, around.settings);
         }
         choice
     }
 
-    /// La primera línea y las opciones de un apartado. Devuelve la opción que se pulsa y si se quiere volver.
-    fn frame(
-        &mut self,
-        ui: &mut Ui,
-        around: &Around,
-        name: &str,
-        items: &[&str],
-        chosen: usize,
-        choice: &mut Option<Choice>,
-    ) -> (Plan, Option<usize>, bool) {
-        let area = ui.max_rect();
-        let plan = Plan::new(area, if items.len() > 5 { 2.0 } else { 1.0 });
-        let back = clean::back(ui, plan.left, name);
-        let profile = around.settings.profile();
-        if clean::me(ui, plan.right, &profile.nick, &profile.avatar).clicked() {
-            *choice = Some(Choice::Nick);
-        }
-        let clicked = if plan.narrow {
-            ui.scope_builder(UiBuilder::new().max_rect(plan.nav), |ui| clean::nav_row(ui, items, chosen)).inner
-        } else {
-            let step = (plan.nav.height() / items.len() as f32).min(54.0);
-            clean::nav(ui, plan.nav, items, chosen, [18.0, 25.0], step)
-        };
-        (plan, clicked, back)
-    }
-
     fn play(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
         let mut choice = None;
         self.backdrop.inside(ui.painter(), ui.max_rect());
-        let (plan, clicked, back) = self.frame(ui, around, "Jugar", &PLAY, self.play, &mut choice);
+        let (plan, clicked, back) = frame(ui, around.settings, "Jugar", &PLAY, self.play, &mut choice);
         let mut wanted = clicked;
         if keys {
             // Arriba y abajo son para la lista, así que los apartados cambian a los lados.
@@ -328,12 +303,67 @@ impl Menu {
             .inner
     }
 
+    fn analyze(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
+        let mut choice = None;
+        if let Some(viewer) = self.analysis.viewer().filter(|viewer| viewer.is_big()) {
+            viewer.show_big(ui, around.settings, keys);
+            return None;
+        }
+        let mask = self.backdrop.inside(ui.painter(), ui.max_rect());
+        // Con una lista desplegada, Esc y las flechas son suyas.
+        let keys = keys && !egui::Popup::is_any_open(ui.ctx());
+        let escape = keys && tapped(ui, Key::Escape);
+        let settings = &mut *around.settings;
+        if let Some(viewer) = self.analysis.viewer() {
+            let title = viewer.title.clone();
+            let (plan, clicked, back) = frame(ui, settings, &title, &analysis::GAME_TABS, viewer.tab, &mut choice);
+            if let Some(at) = clicked {
+                viewer.tab = at;
+            } else if keys {
+                viewer.tab = moved(ui, viewer.tab, analysis::GAME_TABS.len());
+            }
+            if viewer.show(ui, &plan, settings, mask, keys) {
+                choice = Some(Choice::Keep);
+            }
+            let watch = [("Espacio", "Pausar"), ("← →", "Saltar 5 segundos"), ("Rueda", "Acercar"), ("Esc", "Volver")];
+            let read = [("↑ ↓", "Cambiar de apartado"), ("Esc", "Volver")];
+            clean::foot(ui, plan.foot, if viewer.tab == 0 { &watch } else { &read });
+            if back || escape {
+                self.analysis.close_viewer();
+            }
+            return choice;
+        }
+        let tab = self.analysis.tab;
+        let (plan, clicked, back) = frame(ui, settings, "Análisis", &analysis::TABS, tab, &mut choice);
+        let pressed = |key| keys && ui.input(|i| i.key_pressed(key));
+        let step = if pressed(Key::ArrowRight) {
+            (tab + 1).min(analysis::TABS.len() - 1)
+        } else {
+            tab.saturating_sub(usize::from(pressed(Key::ArrowLeft)))
+        };
+        if let Some(at) = clicked.or(Some(step)).filter(|at| *at != tab) {
+            self.analysis.go(at);
+        }
+        if self.analysis.show(ui, &plan, settings, around.folder, keys) {
+            choice = Some(Choice::Keep);
+        }
+        let mut foot = vec![("← →", "Cambiar de apartado"), ("Esc", "Volver")];
+        if tab == 0 {
+            foot.insert(0, ("Enter", "Ver la partida"));
+        }
+        clean::foot(ui, plan.foot, &foot);
+        if back || escape {
+            self.page = Page::Home;
+        }
+        choice
+    }
+
     fn options(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
         let mut choice = None;
         let mask = self.backdrop.inside(ui.painter(), ui.max_rect());
         let waiting = around.shared.capturing.load(Ordering::Relaxed);
         let chosen = around.options.chosen();
-        let (plan, clicked, back) = self.frame(ui, around, "Ajustes", &options::NAMES, chosen, &mut choice);
+        let (plan, clicked, back) = frame(ui, around.settings, "Ajustes", &options::NAMES, chosen, &mut choice);
         if let Some(at) = clicked {
             around.options.choose(at);
         } else if keys && !waiting {
@@ -355,6 +385,37 @@ impl Menu {
         }
         choice
     }
+}
+
+/// La opción de al lado, con las flechas de arriba y abajo.
+fn moved(ui: &Ui, at: usize, count: usize) -> usize {
+    let pressed = |key| usize::from(ui.input(|i| i.key_pressed(key)));
+    (at + pressed(Key::ArrowDown)).min(count - 1).saturating_sub(pressed(Key::ArrowUp))
+}
+
+/// La primera línea y las opciones de un apartado. Devuelve la opción que se pulsa y si se quiere volver.
+fn frame(
+    ui: &mut Ui,
+    settings: &Settings,
+    name: &str,
+    items: &[&str],
+    chosen: usize,
+    choice: &mut Option<Choice>,
+) -> (Plan, Option<usize>, bool) {
+    let area = ui.max_rect();
+    let plan = Plan::new(area, if items.len() > 5 { 2.0 } else { 1.0 });
+    let back = clean::back(ui, plan.left, name);
+    let profile = settings.profile();
+    if clean::me(ui, plan.right, &profile.nick, &profile.avatar).clicked() {
+        *choice = Some(Choice::Nick);
+    }
+    let clicked = if plan.narrow {
+        ui.scope_builder(UiBuilder::new().max_rect(plan.nav), |ui| clean::nav_row(ui, items, chosen)).inner
+    } else {
+        let step = (plan.nav.height() / items.len() as f32).min(54.0);
+        clean::nav(ui, plan.nav, items, chosen, [18.0, 25.0], step)
+    };
+    (plan, clicked, back)
 }
 
 /// El dibujo de cada apartado, en el hueco que queda.
