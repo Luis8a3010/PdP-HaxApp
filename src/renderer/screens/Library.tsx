@@ -2,13 +2,15 @@ import { useState, type DragEvent } from 'react'
 import type { ReplayEntry, ReplaySummary } from '../../shared/library'
 import type { useLibrary } from '../useLibrary'
 
+const DATE = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' })
+
 interface Props {
   library: ReturnType<typeof useLibrary>
   onOpen(entry: ReplayEntry): void
 }
 
 export function Library({ library, onOpen }: Props) {
-  const { entries, importing, errors, importFiles, dismissErrors } = library
+  const { entries, importing, errors, notes, importFiles, dismissErrors, dismissNotes } = library
   const [dragging, setDragging] = useState(false)
 
   function onDrop(event: DragEvent): void {
@@ -45,6 +47,17 @@ export function Library({ library, onOpen }: Props) {
         </div>
       )}
 
+      {notes.length > 0 && (
+        <div className="notice" role="note">
+          <ul>
+            {notes.length > 3
+              ? <li>{notes.length} replays ya estaban en la biblioteca</li>
+              : notes.map((note, i) => <li key={i}>{note}</li>)}
+          </ul>
+          <button onClick={dismissNotes}>Cerrar aviso</button>
+        </div>
+      )}
+
       {entries?.length === 0 && !importing && (
         <div className="empty">
           <h2>Arrastra aquí tus archivos .hbr2</h2>
@@ -57,6 +70,7 @@ export function Library({ library, onOpen }: Props) {
             <li key={entry.id}>
               <button onClick={() => onOpen(entry)}>
                 <span className="name">{entry.name}</span>
+                <time dateTime={entry.recordedAt}>{DATE.format(new Date(entry.recordedAt))}</time>
                 <span className="stadium">{entry.summary?.stadium}</span>
                 <Result summary={entry.summary} />
               </button>

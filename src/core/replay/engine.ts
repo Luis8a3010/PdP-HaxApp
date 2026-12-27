@@ -91,6 +91,34 @@ function checkHeader(bytes: Uint8Array): void {
   if (version !== SUPPORTED_VERSION) throw new ReplayError('version')
 }
 
+const MAX_INFLATED_BYTES = 100 * 1024 * 1024
+
+/** Descomprime por partes y se detiene si un archivo pequeño se expande demasiado. */
+function inflateRaw(bytes: Uint8Array): Uint8Array {
+  const inflator = new pako.Inflate({ raw: true })
+  const chunks: Uint8Array[] = []
+  let size = 0
+  inflator.onData = (chunk: Uint8Array) => {
+    size += chunk.length
+    if (size > MAX_INFLATED_BYTES) throw new ReplayError('tooLong')
+    chunks.push(chunk)
+  }
+  inflator.push(bytes, true)
+  if (inflator.err || !inflator.ended) throw new ReplayError('invalid')
+  const result = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    result.set(chunk, at)
+    at += chunk.length
+  }
+  return result
+}
+
+/** node-haxball envuelve algunos errores: se recupera el nuestro si lo hay. */
+function asReplayError(error: unknown, known: ReplayError | null): ReplayError {
+  return error instanceof ReplayError ? error : known ?? new ReplayError('invalid', error)
+}
+
 class Unavailable {
   constructor() { throw new Error('Sin acceso a la red') }
 }
@@ -101,6 +129,7 @@ export function openReplay(bytes: Uint8Array, callbacks: EngineCallbacks): Repla
   let now = 0
   let nextId = 0
   let ended = false
+  let inflateError: ReplayError | null = null
   const frames = new Map<number, () => void>()
 
   const api = abcHaxballAPI({
@@ -112,14 +141,25 @@ export function openReplay(bytes: Uint8Array, callbacks: EngineCallbacks): Repla
     RTCPeerConnection: Unavailable, RTCIceCandidate: Unavailable, RTCSessionDescription: Unavailable,
     WebSocket: Unavailable,
     fetch: () => { throw new Error('Sin acceso a la red') },
-    JSON5, pako
+    JSON5,
+    pako: {
+      ...pako,
+      inflateRaw: (data: Uint8Array) => {
+        try {
+          return inflateRaw(data)
+        } catch (error) {
+          if (error instanceof ReplayError) inflateError = error
+          throw error
+        }
+      }
+    }
   }, {})
 
   let reader: ReplayReader
   try {
     reader = api.Replay.read(bytes, callbacks)
   } catch (error) {
-    throw new ReplayError('invalid', error)
+    throw asReplayError(error, inflateError)
   }
   reader.onEnd = () => { ended = true }
   reader.setSpeed(1) // El lector empieza en pausa.
@@ -134,7 +174,7 @@ export function openReplay(bytes: Uint8Array, callbacks: EngineCallbacks): Repla
       try {
         for (const callback of pending) callback()
       } catch (error) {
-        throw new ReplayError('invalid', error)
+        throw asReplayError(error, inflateError)
       }
       return !ended && frames.size > 0
     },

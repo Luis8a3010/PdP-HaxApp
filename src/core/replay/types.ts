@@ -47,6 +47,8 @@ export interface Match {
   goals: Goal[]
   red: number
   blue: number
+  /** Fotogramas en juego, sin contar las pausas. */
+  activeFrames: number
   /** Falta el principio o el final de la partida. */
   partial: boolean
   stadium: StadiumShape

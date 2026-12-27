@@ -54,7 +54,7 @@ function drawStadium(ctx: CanvasRenderingContext2D, stadium: StadiumShape): void
     ctx.strokeStyle = theme.line
     ctx.lineWidth = 3
     ctx.beginPath()
-    ctx.roundRect(-bg.width, -bg.height, bg.width * 2, bg.height * 2, bg.cornerRadius)
+    ctx.roundRect(-bg.width, -bg.height, bg.width * 2, bg.height * 2, Math.max(bg.cornerRadius, 0))
     ctx.fillStyle = 'rgba(0, 0, 0, 0.07)'
     ctx.fill()
     ctx.moveTo(0, -bg.height)
@@ -73,7 +73,7 @@ function drawStadium(ctx: CanvasRenderingContext2D, stadium: StadiumShape): void
     ctx.beginPath()
     if (s.arc) {
       const { x, y, radius } = s.arc
-      ctx.arc(x, y, radius, Math.atan2(s.y0 - y, s.x0 - x), Math.atan2(s.y1 - y, s.x1 - x))
+      ctx.arc(x, y, Math.max(radius, 0), Math.atan2(s.y0 - y, s.x0 - x), Math.atan2(s.y1 - y, s.x1 - x))
     } else {
       ctx.moveTo(s.x0, s.y0)
       ctx.lineTo(s.x1, s.y1)
@@ -105,7 +105,7 @@ function drawDiscs(ctx: CanvasRenderingContext2D, match: Match, frame: number): 
     const at = start + i * DISC_STRIDE
     const color = match.discs[at + 3]!
     ctx.beginPath()
-    ctx.arc(match.discs[at]!, match.discs[at + 1]!, match.discs[at + 2]!, 0, Math.PI * 2)
+    ctx.arc(match.discs[at]!, match.discs[at + 1]!, Math.max(match.discs[at + 2]!, 0), 0, Math.PI * 2)
     if (color !== TRANSPARENT) {
       ctx.fillStyle = css(color)
       ctx.fill()
@@ -125,7 +125,7 @@ function drawPlayers(ctx: CanvasRenderingContext2D, data: ReplayData, frame: num
     if (team !== 1 && team !== 2) continue
     const x = player.pos[frame * 2]!
     const y = player.pos[frame * 2 + 1]!
-    const radius = player.radius[frame]!
+    const radius = Math.max(player.radius[frame]!, 0)
     const kit = kitAt(data, team, frame)
 
     ctx.save()

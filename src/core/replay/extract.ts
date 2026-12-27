@@ -5,7 +5,8 @@ import {
 } from './types'
 
 const MAX_FRAMES = 6 * 60 * 60 * FPS
-const STEP_MS = 100
+// De fotograma en fotograma: en pausa no hay ticks, y aun así entran y salen jugadores.
+const STEP_MS = 1000 / FPS
 
 interface OpenMatch extends Match {
   sawStart: boolean
@@ -46,7 +47,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
     const startFrame = frameNow()
     const discCount = game.physicsState.discs.length - reader.state.players.filter((p) => p.disc).length
     match = {
-      startFrame, endFrame: startFrame, goals: [], pendingGoals: [],
+      startFrame, endFrame: startFrame, goals: [], pendingGoals: [], activeFrames: 0,
       red: game.redScore, blue: game.blueScore,
       partial: !sawStart, sawStart, lastFrame: startFrame - 1,
       stadium: shapeOf(game.stadium), discCount,
@@ -81,7 +82,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
     if (endFrame <= last.startFrame) matches.pop()
   }
 
-  /** En pausa no hay ticks: se repite el último fotograma conocido. */
+  /** Los fotogramas sin tick repiten el último conocido. */
   function fillPause(m: OpenMatch, until: number): void {
     const from = m.lastFrame
     if (from < m.startFrame) return
@@ -178,6 +179,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
   if (reader.gameState) openMatch(false)
   let reported = 0
   while (engine.advance(STEP_MS)) {
+    if (reader.gameState?.paused) sample()
     const ratio = Math.floor((reader.getCurrentFrameNo() / frameCount) * 100) / 100
     if (ratio > reported && ratio < 1) {
       reported = ratio
@@ -186,6 +188,9 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
   }
   closeMatch(true)
   engine.destroy()
+  for (const m of matches) {
+    for (let f = m.startFrame; f <= m.endFrame; f++) if (!paused[f]) m.activeFrames++
+  }
   opts.onProgress?.(1)
 
   return { frameCount, players: [...tracks.values()], clock, paused, kits, matches }

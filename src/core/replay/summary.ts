@@ -1,8 +1,9 @@
 import type { ReplaySummary } from '../../shared/library'
 import { FPS, type Match, type ReplayData } from './types'
 
-export function matchMinutes(match: Pick<Match, 'startFrame' | 'endFrame'>): number {
-  return (match.endFrame - match.startFrame) / (FPS * 60)
+/** Minutos jugados, sin pausas. */
+export function matchMinutes(match: Pick<Match, 'activeFrames'>): number {
+  return match.activeFrames / (FPS * 60)
 }
 
 /** Quita los calentamientos: menos de un minuto y sin goles. */

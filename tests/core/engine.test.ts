@@ -1,3 +1,4 @@
+import pako from 'pako'
 import { expect, it } from 'vitest'
 import { openReplay, ReplayError } from '../../src/core/replay/engine'
 import { realReplay } from '../helpers/replays'
@@ -28,4 +29,12 @@ it.skipIf(!real)('llega al final sin esperar en tiempo real', () => {
   while (engine.advance(100)) { /* sigue hasta el final */ }
   engine.destroy()
   expect(ticks).toBe(12732)
+})
+
+it('rechaza un archivo pequeño que se expande sin límite', () => {
+  const zeros = pako.deflateRaw(new Uint8Array(150 * 1024 * 1024), { level: 1 })
+  const bomb = new Uint8Array(12 + zeros.length)
+  bomb.set([0x48, 0x42, 0x52, 0x32, 0, 0, 0, 3, 0, 0, 1, 0])
+  bomb.set(zeros, 12)
+  expect(() => openReplay(bomb, {})).toThrow(expect.objectContaining({ code: 'tooLong' }))
 })

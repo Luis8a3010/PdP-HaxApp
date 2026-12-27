@@ -4,9 +4,9 @@ import { createLibrary } from './library'
 
 function registerLibrary(): void {
   const library = createLibrary(join(app.getPath('userData'), 'biblioteca'))
-  ipcMain.handle('library:add', (_event, name: unknown, bytes: unknown) => {
+  ipcMain.handle('library:add', (_event, name: unknown, bytes: unknown, modifiedAt: unknown) => {
     if (typeof name !== 'string' || !(bytes instanceof Uint8Array)) throw new Error('Archivo no válido')
-    return library.add(name, bytes)
+    return library.add(name, bytes, Number(modifiedAt))
   })
   ipcMain.handle('library:list', () => library.list())
   ipcMain.handle('library:read', (_event, id: unknown) => library.read(String(id)))

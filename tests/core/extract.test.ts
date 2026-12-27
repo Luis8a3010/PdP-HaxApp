@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { openReplay } from '../../src/core/replay/engine'
 import { extractReplay } from '../../src/core/replay/extract'
-import { DISC_STRIDE, type ReplayData } from '../../src/core/replay/types'
+import { DISC_STRIDE, FPS, type ReplayData } from '../../src/core/replay/types'
 import { realReplay } from '../helpers/replays'
 
 const cases = [
@@ -111,4 +112,37 @@ for (const { file, goals, maxPlayers } of cases) {
 const empty = realReplay('HBReplay-2024-03-23-21h14m.hbr2')
 it.skipIf(!empty)('un replay sin partidas da una lista vacía', () => {
   expect(extractReplay(empty!).matches).toEqual([])
+})
+
+const substitutions = realReplay('HBReplay-2024-03-29-20h50m.hbr2')
+describe.skipIf(!substitutions)('cambios durante una pausa', () => {
+  it('muestra en cada fotograma a quienes están en la cancha', () => {
+    const data = extractReplay(substitutions!)
+    const live = new Map<number, string>()
+    const engine = openReplay(substitutions!, {})
+    const { reader } = engine
+    do {
+      if (!reader.gameState) continue
+      const ids = reader.state.players.filter((p) => p.disc).map((p) => p.id).sort((a, b) => a - b)
+      live.set(reader.getCurrentFrameNo(), ids.join())
+    } while (engine.advance(1000 / FPS))
+    let wrong = 0
+    for (const m of data.matches) {
+      for (let f = m.startFrame; f <= m.endFrame; f++) {
+        if (!data.paused[f] || !live.has(f)) continue
+        const shown = data.players.filter((p) => p.team[f]).map((p) => p.id).sort((a, b) => a - b).join()
+        if (shown !== live.get(f)) wrong++
+      }
+    }
+    // El fotograma exacto del cambio puede caer a un lado u otro.
+    expect(wrong).toBeLessThan(20)
+  })
+
+  it('no cuenta las pausas como tiempo jugado', () => {
+    for (const m of extractReplay(substitutions!).matches) {
+      expect(m.activeFrames).toBeLessThanOrEqual(m.endFrame - m.startFrame + 1)
+    }
+    const longest = Math.max(...extractReplay(substitutions!).matches.map((m) => m.activeFrames))
+    expect(longest / 3600).toBeLessThan(15)
+  })
 })

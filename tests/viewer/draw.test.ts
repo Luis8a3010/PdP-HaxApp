@@ -12,7 +12,8 @@ function fakeContext() {
     fillText: (text: string) => texts.push(text),
     rotate: (angle: number) => angles.push(angle),
     lineTo: (...args: number[]) => lines.push(args),
-    arc: (...args: number[]) => circles.push(args),
+    // Como en Chromium, un radio negativo lanza un error.
+    arc: (...args: number[]) => { if (args[2]! < 0) throw new RangeError('radio'); circles.push(args) },
     canvas: { width: 800, height: 600 }
   }
   const ctx = new Proxy(target, { get: (t, key) => t[key as string] ?? (() => undefined) })
@@ -27,7 +28,7 @@ const player = (name: string, x: number, team: number): PlayerTrack => ({
 })
 
 const match: Match = {
-  startFrame: 0, endFrame: 0, goals: [], red: 0, blue: 0, partial: false,
+  startFrame: 0, endFrame: 0, goals: [], red: 0, blue: 0, partial: false, activeFrames: 1,
   stadium: {
     name: 'Prueba', width: 400, height: 200, segments: [], goals: [], joints: [{ from: 0, to: 1, color: 0xffffff }],
     background: { type: 0, color: 0, width: 0, height: 0, kickOffRadius: 0, cornerRadius: 0 }
@@ -84,4 +85,11 @@ it('dibuja el balón debajo de los discos que lo decoran', () => {
   drawFrame(ctx, data, match, 0, { scale: 1, x: 0, y: 0 })
   const at = (radius: number) => circles.findIndex(([, , r]) => r === radius)
   expect(at(10)).toBeLessThan(at(3))
+})
+
+it('no falla con radios negativos en un archivo extraño', () => {
+  const { ctx } = fakeContext()
+  const odd = { ...match, discs: new Float32Array([0, 0, -5, 0, 0, 0, -3, 0]) }
+  const players = [{ ...player('x', 0, 1), radius: new Float32Array([-15]) }]
+  expect(() => drawFrame(ctx, { ...data, players }, odd, 0, { scale: 1, x: 0, y: 0 })).not.toThrow()
 })

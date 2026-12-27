@@ -44,13 +44,13 @@ progress { width: 280px; accent-color: var(--accent); }
 
 .replays li { border-bottom: 1px solid var(--line); }
 .replays button {
-  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 2fr) 100px minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; align-items: center;
   width: 100%; text-align: left; background: none; border: 0; border-radius: 0; padding: 13px 10px;
 }
 .replays button:hover { background: var(--panel); }
 .name { font-weight: 600; }
 .name, .stadium { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stadium { color: var(--muted); }
+.stadium, time { color: var(--muted); }
 .result { display: flex; flex-wrap: wrap; justify-content: end; gap: 4px 18px; font-variant-numeric: tabular-nums; }
 .score { white-space: nowrap; }
 .drop-hint {
@@ -66,6 +66,7 @@ progress { width: 280px; accent-color: var(--accent); }
 .scoreboard { display: flex; justify-content: center; align-items: baseline; gap: 22px; font-variant-numeric: tabular-nums; }
 .scoreboard b { font-size: 28px; line-height: 1; }
 .scoreboard span { font-size: 18px; }
+.scoreboard .paused { font-size: 14px; color: var(--accent); }
 canvas { flex: 1; min-height: 0; width: 100%; border-radius: 6px; }
 .timeline { position: relative; padding-top: 18px; }
 .timeline input { display: block; width: 100%; margin: 0; accent-color: var(--accent); }

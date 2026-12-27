@@ -67,3 +67,10 @@ it('muestra el error del análisis', async () => {
   w.reply({ type: 'error', message: 'No es un replay válido' })
   await waitFor(() => expect(result.current).toMatchObject({ status: 'error', error: 'No es un replay válido' }))
 })
+
+it('explica en español que falta el archivo guardado', async () => {
+  window.api.read = async () => { throw new Error("Error invoking remote method 'library:read': ENOENT C:\\x") }
+  const { result } = renderHook(() => useReplay('a'))
+  await waitFor(() => expect(result.current.status).toBe('error'))
+  expect(result.current.error).toBe('No se encontró el archivo guardado. Vuelve a importarlo.')
+})

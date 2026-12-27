@@ -21,7 +21,9 @@ export function useReplay(id: string | null): ReplayState {
     async function load(replayId: string): Promise<void> {
       update({ status: 'loading', progress: 0 })
       try {
-        const bytes = await window.api.read(replayId)
+        const bytes = await window.api.read(replayId).catch(() => {
+          throw new Error('No se encontró el archivo guardado. Vuelve a importarlo.')
+        })
         const { data, summary } = await analyze({ bytes }, {
           signal, onProgress: (progress) => update({ status: 'loading', progress })
         })

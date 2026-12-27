@@ -3,7 +3,7 @@ import { longestMatch, summarize, withoutWarmups } from '../../src/core/replay/s
 import type { Match, ReplayData } from '../../src/core/replay/types'
 
 const match = (minutes: number, red = 0, blue = 0) =>
-  ({ startFrame: 0, endFrame: minutes * 3600, red, blue, stadium: { name: 'Classic' } }) as Match
+  ({ activeFrames: minutes * 3600, red, blue, stadium: { name: 'Classic' } }) as Match
 
 it('resume el mapa y el marcador de cada partida', () => {
   const data = { matches: [match(5, 2, 1)] } as ReplayData

@@ -81,6 +81,8 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
     let request = 0
 
     function loop(now: number): void {
+      // Primero se pide el siguiente: un fallo al dibujar no congela el visor.
+      request = requestAnimationFrame(loop)
       // Tras una pausa larga del sistema no se salta media partida.
       playback.tick(Math.min(now - last, 250))
       last = now
@@ -98,7 +100,6 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
         drawFrame(ctx, data, match, frame, camera)
       }
       setView((v) => (v.frame === frame && v.playing === playing && v.speed === speed ? v : { frame, playing, speed }))
-      request = requestAnimationFrame(loop)
     }
     request = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(request)
@@ -108,21 +109,22 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
     function onKey(event: KeyboardEvent): void {
       const target = event.target as HTMLElement
       if (target.tagName === 'SELECT') return
+      if (event.key === ' ' && (target.tagName === 'BUTTON' || event.repeat)) return
       if (event.key === 'ArrowLeft') playback.skip(-5)
       else if (event.key === 'ArrowRight') playback.skip(5)
       else if (event.key === ' ') playback.playing ? playback.pause() : playback.play()
       else return
       event.preventDefault()
     }
-    // El espacio en un botón enfocado también lo pulsaría al soltarlo.
-    function onKeyUp(event: KeyboardEvent): void {
-      if (event.key === ' ' && (event.target as HTMLElement).tagName === 'BUTTON') event.preventDefault()
+    // Tras un clic, el botón suelta el foco para que el espacio siga siendo la pausa.
+    function onClick(event: MouseEvent): void {
+      if (event.detail > 0) (document.activeElement as HTMLElement | null)?.blur()
     }
     window.addEventListener('keydown', onKey)
-    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('click', onClick)
     return () => {
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('click', onClick)
     }
   }, [playback])
 
@@ -138,6 +140,7 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
         <div className="scoreboard">
           <b className="red" aria-label="Rojo">{score.red}</b>
           <span role="timer">{clock}</span>
+          {data.paused[view.frame] === 1 && <span className="paused">Pausa</span>}
           <b className="blue" aria-label="Azul">{score.blue}</b>
         </div>
         <canvas ref={canvas} aria-label={`Cancha de ${match.stadium.name}`} role="img" />

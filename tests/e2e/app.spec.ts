@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -88,4 +88,26 @@ test('recuerda la biblioteca al reiniciar', async () => {
   await app.close()
   await launch()
   await expect(page.getByRole('button', { name: /HBReplay-2026-05-02-21h32m/ })).toBeVisible()
+})
+
+test('avisa si un replay ya estaba en la biblioteca', async () => {
+  await importFiles(replay)
+  await expect(page.getByRole('button', { name: /HBReplay-2026-05-02-21h32m/ })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('2 may 2026')).toBeVisible()
+  await importFiles({ name: 'otro.hbr2', mimeType: '', buffer: readFileSync(replay) })
+  await expect(page.getByText('otro.hbr2 ya estaba como HBReplay-2026-05-02-21h32m')).toBeVisible({ timeout: 20_000 })
+})
+
+test('la barra espaciadora pausa, salvo en un botón enfocado con el teclado', async () => {
+  await importFiles(replay)
+  await page.getByRole('button', { name: /HBReplay-2026-05-02-21h32m/ }).click()
+  await page.getByRole('list', { name: 'Goles' }).getByRole('button').first().click({ timeout: 20_000 })
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: 'Reproducir' })).toBeVisible()
+
+  const follow = page.getByRole('button', { name: 'Seguir el balón' })
+  await follow.focus()
+  await page.keyboard.press('Space')
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Reproducir' })).toBeVisible()
 })
