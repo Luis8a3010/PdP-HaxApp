@@ -62,38 +62,36 @@
   .mclasico .lado button:hover { background: #2f5d83; }
   .mclasico .hueco { flex: 1; }
 
-  .mejorado { background: #0c1115; display: grid; grid-template-rows: 60px 1fr; }
-  .mejorado canvas.fondo { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .mejorado .velo { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,12,15,.86), rgba(8,12,15,.3) 40%, rgba(8,12,15,.6)); }
-  .mejorado header { position: relative; display: flex; align-items: center; gap: 26px; padding: 0 26px; }
-  .mejorado header b { font: 800 21px "Bahnschrift", "Segoe UI", sans-serif; }
-  .mejorado nav { display: flex; gap: 4px; }
-  .mejorado nav a { color: #a9b6c2; padding: 8px 13px; border-radius: 6px; }
-  .mejorado nav a.activa { color: #fff; box-shadow: inset 0 -3px 0 var(--verde); border-radius: 0; }
-  .mejorado .perfil { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-  .ficha { width: 34px; height: 34px; border-radius: 50%; background: #e56e56; border: 3px solid #05080a; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
-  .mejorado .cuerpo { position: relative; display: grid; grid-template-columns: 300px 1fr; gap: 30px; padding: 22px 26px 24px; min-height: 0; }
-  .mejorado .izquierda { display: flex; flex-direction: column; gap: 10px; }
-  .mejorado .grande { border: 0; border-radius: 10px; text-align: left; padding: 15px 18px; font: 700 21px "Bahnschrift", "Segoe UI", sans-serif; cursor: pointer; background: #202a33; color: #fff; }
-  .mejorado .grande small { display: block; font: 400 13px "Segoe UI", sans-serif; color: #b7c3ce; margin-top: 2px; }
-  .mejorado .grande.primero { background: var(--verde); color: #06150c; } .mejorado .grande.primero small { color: #0d3a20; }
-  .mejorado .grande:hover { filter: brightness(1.1); }
-  .mejorado .ultima { margin-top: auto; background: rgba(13,18,23,.86); border-radius: 10px; padding: 12px 18px; }
-  .mejorado .ultima p { color: #93a0b0; font-size: 13px; }
-  .mejorado .ultima strong { font: 700 30px "Bahnschrift", "Segoe UI", sans-serif; }
-  .mejorado .salas { background: rgba(13,18,23,.86); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-  .mejorado .buscar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
-  .mejorado .buscar span { flex: 1; background: #0b1014; border-radius: 7px; padding: 8px 12px; color: #7f8d9b; }
-  .mejorado .buscar em { font-style: normal; border: 1px solid #33404c; border-radius: 99px; padding: 5px 12px; font-size: 13px; }
-  .mejorado .buscar em.si { background: #1d3b2a; border-color: #2f7a4d; }
-  .mejorado td { padding: 9px 10px; border-top: 1px solid #202931; }
-  .mejorado td:first-child { font-weight: 600; } .mejorado td small { display: block; font-weight: 400; color: #8b99a7; }
-  .mejorado tr.elegida td { background: #1b2630; }
-  .cupo { width: 110px; height: 6px; border-radius: 3px; background: #2a353f; overflow: hidden; margin-top: 4px; }
-  .cupo i { display: block; height: 100%; background: #7d93a8; }
-  .cupo.lleno i { background: #e0a13d; }
-  .ping { font-variant-numeric: tabular-nums; }
-  @media (max-width: 860px) { .mejorado .cuerpo { grid-template-columns: 1fr; } .menu { height: auto; min-height: 690px; padding-bottom: 16px; } .mejorado nav { display: none; } .mclasico .partes { grid-template-columns: 1fr; } }
+  /* La cancha manda: portada con la última sala, acciones con dibujo y salas con sus fichas. */
+  .mejorado { --rojo: #e56e56; --azul: #5689e5; background: #101a26; display: flex; flex-direction: column; font-family: "Segoe UI", sans-serif; }
+  .mejorado .titulo, .mejorado h2, .mejorado h3 { font-family: "Bahnschrift", "Segoe UI", sans-serif; font-weight: 700; line-height: 1.1; }
+  .mejorado .portada { position: relative; height: 268px; flex: none; overflow: hidden; }
+  .mejorado canvas.fondo { position: absolute; inset: 0 0 auto auto; width: 74%; height: 268px; }
+  .mejorado .velo { position: absolute; inset: 0; background: linear-gradient(90deg, #101a26 27%, rgba(16,26,38,.75) 44%, rgba(16,26,38,0) 68%), linear-gradient(0deg, #101a26, rgba(16,26,38,0) 26%); }
+  .mejorado header { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 14px 28px; }
+  .mejorado header a { padding: 7px 14px; border-radius: 99px; color: #d7e0ea; font-weight: 600; }
+  .mejorado header a.activa { background: #fff; color: #101a26; }
+  .mejorado .yo { margin-left: auto; display: flex; align-items: center; gap: 10px; background: rgba(12,19,28,.82); border-radius: 99px; padding: 5px 6px 5px 16px; font-weight: 600; }
+  .mejorado .ficha { width: 34px; height: 34px; border-radius: 50%; background: var(--rojo); border: 2.5px solid #000; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; }
+  .mejorado .ultima { position: absolute; left: 28px; bottom: 20px; }
+  .mejorado .ultima p { color: #b9c6d4; margin-top: 6px; }
+  .mejorado .titulo { font-size: 38px; }
+  .mejorado .entrar { margin-top: 14px; border: 0; border-radius: 8px; background: var(--rojo); color: #1d0803; font: 700 18px "Bahnschrift", "Segoe UI", sans-serif; padding: 11px 26px; cursor: pointer; }
+  .mejorado .entrar:hover, .mejorado .accion:hover { filter: brightness(1.12); }
+  .mejorado .abajo { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 268px; gap: 24px; padding: 12px 28px 22px; }
+  .mejorado .cabeza { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .mejorado .cabeza h2 { font-size: 20px; margin-right: auto; }
+  .mejorado .cabeza span { background: #1b2938; color: #a9b8c7; border-radius: 99px; padding: 5px 13px; font-size: 13px; } .mejorado .cabeza span.si { background: #dfe8f1; color: #101a26; font-weight: 600; }
+  .mejorado .salas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mejorado .sala { background: #182534; border-radius: 9px; padding: 11px 14px; display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; border: 1.5px solid transparent; cursor: pointer; }
+  .mejorado .sala:hover { background: #1e2e40; } .mejorado .sala.elegida { border-color: #dfe8f1; }
+  .mejorado .sala b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mejorado .sala i { font-style: normal; color: #a9b8c7; font-size: 13px; text-align: right; }
+  .mejorado .fichas { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; min-height: 14px; } .mejorado .fichas u { width: 9px; height: 9px; border-radius: 50%; background: #2b3c4e; } .mejorado .fichas u.r { background: var(--rojo); } .mejorado .fichas u.a { background: var(--azul); }
+  .mejorado .acciones { display: flex; flex-direction: column; gap: 10px; }
+  .mejorado .accion { flex: 1; border: 0; border-radius: 9px; color: #fff; text-align: left; padding: 0 0 0 18px; display: flex; align-items: center; justify-content: space-between; overflow: hidden; cursor: pointer; background: #182534; }
+  .mejorado .accion svg { stroke: #6fc08d; } .mejorado .accion:nth-child(2) svg { stroke: var(--azul); } .mejorado .accion:nth-child(3) svg { stroke: var(--rojo); }
+  .mejorado .accion h3 { font-size: 19px; } .mejorado .accion small { color: rgba(255,255,255,.8); font-size: 13px; } .mejorado .accion svg { width: 96px; height: 100%; flex: none; }
+  @media (max-width: 860px) { .mejorado .abajo, .mejorado .salas { grid-template-columns: 1fr; } .mejorado .accion { min-height: 84px; } .menu { height: auto; min-height: 690px; padding-bottom: 16px; } .mejorado header a:not(.activa) { display: none; } .mclasico .partes { grid-template-columns: 1fr; } }
 </style>
 
 <div class="hoja">
@@ -127,20 +125,20 @@
       </div>
     </div>
     <div id="mejorado" class="menu mejorado">
-      <canvas class="fondo" data-modo="experimental"></canvas><div class="velo"></div>
-      <header><b>Cliente de Luih</b><nav><a class="activa">Jugar</a><a>Replays</a><a>Evolución</a><a>Ajustes</a></nav>
-        <div class="perfil"><span>Luih</span><span class="ficha">10</span></div></header>
-      <div class="cuerpo">
-        <div class="izquierda">
-          <button class="grande primero">Volver a la última sala<small>Futsal nocturno x4, 9 de 14</small></button>
-          <button class="grande">Crear sala<small>Con tus mapas y tus reglas</small></button>
-          <button class="grande">Entrar por enlace<small>Pega la dirección de la sala</small></button>
-          <button class="grande">Entrenar<small>Sin conexión</small></button>
-          <div class="ultima"><p>Tu última partida</p><strong>3 – 2</strong><p>1 gol, 2 asistencias</p></div>
+      <div class="portada">
+        <canvas class="fondo" data-modo="experimental"></canvas><div class="velo"></div>
+        <header><a class="activa">Jugar</a><a>Replays</a><a>Evolución</a><a>Ajustes</a><div class="yo">Luih<span class="ficha">10</span></div></header>
+        <div class="ultima"><div class="titulo">Futsal nocturno x4</div><p>La última sala donde jugaste. Hay 9 de 14 dentro, a 45 km.</p><button class="entrar">Volver a entrar</button></div>
+      </div>
+      <div class="abajo">
+        <div>
+          <div class="cabeza"><h2>Salas abiertas</h2><span>Buscar</span><span class="si">Con sitio</span><span>Sin clave</span><span>Favoritas</span></div>
+          <div class="salas" id="filasm"></div>
         </div>
-        <div class="salas">
-          <div class="buscar"><span>Buscar sala</span><em class="si">Con sitio</em><em>Sin clave</em><em>Favoritas</em></div>
-          <table><tbody id="filasm"></tbody></table>
+        <div class="acciones">
+          <button class="accion"><div><h3>Crear sala</h3><small>Tus mapas y reglas</small></div><svg viewBox="0 0 96 100" preserveAspectRatio="xMaxYMid slice" fill="none" stroke-width="3"><rect x="22" y="18" width="110" height="64"/><circle cx="77" cy="50" r="17"/><path d="M77 18v64"/></svg></button>
+          <button class="accion"><div><h3>Entrar por enlace</h3><small>Pega la dirección</small></div><svg viewBox="0 0 96 100" preserveAspectRatio="xMaxYMid slice" stroke-width="3" fill="none"><circle cx="44" cy="50" r="17"/><circle cx="82" cy="50" r="17"/><path d="M52 50h22"/></svg></button>
+          <button class="accion"><div><h3>Entrenar</h3><small>Tú solo, sin conexión</small></div><svg viewBox="0 0 96 100" preserveAspectRatio="xMaxYMid slice" stroke-width="3" fill="none"><path d="M96 22H78a14 14 0 0 0-14 14v28a14 14 0 0 0 14 14h18"/><circle cx="36" cy="50" r="9" fill="#fff" fill-opacity=".85"/><path d="M4 50h16"/></svg></button>
         </div>
       </div>
     </div>
@@ -319,13 +317,13 @@ function experimental(g, t, vista, a) {
 }
 
 function pintar(c, modo, t, a = ajustes) {
-  const r = c.parentElement.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1)
+  const portada = c.matches('.fondo'), r = (portada ? c : c.parentElement).getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1)
   if (!r.width) return
   const w = Math.round(r.width * d), h = Math.round(r.height * d)
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
   const inclinada = modo === 'experimental' && !c.matches('.fondo, #tres canvas') ? a.camara / 100 : 0
   // Comparando, se acerca a la jugada para apreciar los detalles.
-  const cerca = !!c.closest('#tres'), centro = cerca ? 270 : 0
+  const cerca = portada || !!c.closest('#tres'), centro = portada ? 190 : cerca ? 270 : 0
   const g = c.getContext('2d'), z = cerca ? h / 400 : Math.min(w / 980, h / 500) * (1 - inclinada * .3), vista = [w / z / 2 + centro, h / z / 2]
   g.setTransform(z, 0, 0, z, w / 2 - centro * z, h / 2)
   modo === 'experimental' ? experimental(g, t, vista, a) : sencillo(g, t, modo, vista)
@@ -349,7 +347,7 @@ const NOTAS = {
   experimental: 'Experimental: mueve los controles y mira cómo cambia. La jugada es la misma y lo que se ve no cambia dónde está nadie. Con la cámara inclinada las distancias engañan, por eso empieza en cero.',
   tres: 'La misma jugada, en el mismo instante, en los tres modos.',
   mclasico: 'Menú clásico: misma distribución que la lista de salas de HaxBall, en español.',
-  mejorado: 'Menú mejorado: lo que más se usa a la izquierda, las salas a la derecha y una jugada en movimiento detrás. Replays, Evolución y Entrenar todavía no existen en el cliente. Las salas y los datos son inventados.'
+  mejorado: 'Menú mejorado: arriba tu última sala con una jugada en movimiento; debajo las salas, donde cada ficha es una plaza y las de color están ocupadas. Replays, Evolución y Entrenar todavía no existen en el cliente. Las salas son inventadas.'
 }
 function mostrar() {
   const { parte, modo, menu } = estado
@@ -361,7 +359,7 @@ function mostrar() {
   $('#nota').textContent = NOTAS[parte === 'menu' ? menu : modo]
 }
 for (const [id, clave] of [['partes', 'parte'], ['modos', 'modo'], ['menus', 'menu']]) $('#' + id).onclick = (e) => { if (e.target.dataset.v) { estado[clave] = e.target.dataset.v; mostrar() } }
-$('#mandos').innerHTML = '<div class="estilos"><span>Estilos</span>' + Object.keys(ESTILOS).map((e) => `<button>${e}</button>`).join('') + '</div>' +
+$('#mandos').innerHTML = '<div class="estilos"><strong>Esto va en Ajustes; en la partida no aparece.</strong><span>Estilos</span>' + Object.keys(ESTILOS).map((e) => `<button>${e}</button>`).join('') + '</div>' +
   Object.entries(NOMBRES).map(([k, n]) => `<label>${n}<output></output><input type="range" min="0" max="100" data-k="${k}"></label>`).join('')
 const pasar = () => $$('#mandos input').forEach((i) => { i.value = ajustes[i.dataset.k]; i.previousElementSibling.textContent = i.value + ' %' })
 $('#mandos').oninput = (e) => { ajustes[e.target.dataset.k] = +e.target.value; pasar() }
@@ -369,7 +367,7 @@ $('.estilos').onclick = (e) => { if (e.target.tagName === 'BUTTON') { Object.ass
 
 const SALAS = [['Futsal nocturno x4', 9, 14, 0, 45, 'EC'], ['Real Soccer | Entrenamiento', 7, 12, 1, 141, 'EC'], ['La canchita de Tato', 6, 8, 0, 278, 'EC'], ['x3 clásico, buen rollo', 5, 10, 0, 1003, 'PE'], ['Big x5 todos bienvenidos', 14, 14, 0, 1180, 'CO'], ['Penales y ya', 3, 16, 0, 2440, 'VE'], ['Copa de los jueves', 11, 24, 1, 3790, 'AR'], ['Hockey rápido', 4, 10, 0, 4210, 'AR']]
 $('#filasc').innerHTML = SALAS.map(([n, j, m, c, d], i) => `<tr class="${i ? '' : 'elegida'}"><td>${n}</td><td>${j}/${m}</td><td>${c ? 'Sí' : 'No'}</td><td>${d} km</td></tr>`).join('')
-$('#filasm').innerHTML = SALAS.map(([n, j, m, c, d, p], i) => `<tr class="${i ? '' : 'elegida'}"><td>${i < 2 ? '★ ' : ''}${n}<small>${p}${c ? ', con clave' : ''}</small></td><td>${j} de ${m}<div class="cupo ${j === m ? 'lleno' : ''}"><i style="width:${100 * j / m}%"></i></div></td><td class="ping">${d} km</td></tr>`).join('')
+$('#filasm').innerHTML = SALAS.map(([n, j, m, c, d, p], i) => `<div class="sala ${i === 1 ? 'elegida' : ''}"><b>${i < 2 ? '★ ' : ''}${n}</b><i>${d} km</i><div class="fichas">${Array.from({ length: m }, (_, k) => `<u class="${k < j ? (k % 2 ? 'a' : 'r') : ''}"></u>`).join('')}</div><i>${c ? 'Con clave, ' : ''}${p}</i></div>`).join('')
 
 // ?t=5.4 deja la jugada quieta en ese instante.
 const fijo = new URLSearchParams(location.search).get('t'), quieto = matchMedia('(prefers-reduced-motion: reduce)').matches ? 4.6 : null
