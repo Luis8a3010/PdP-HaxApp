@@ -17,9 +17,12 @@ const pako = require('pako')
 export const ROOM = 'salalocal01'
 export const say = (data) => console.log(JSON.stringify(data))
 
-export async function startServer({ puerto = '0', retraso = '0', perdida = '0', captcha = false, permiso = false }) {
+export async function startServer({ puerto = '0', retraso = '0', perdida = '0', cortes = '0', captcha = false, permiso = false }) {
   const delay = Number(retraso)
   const loss = Number(perdida)
+  // Cada 5 segundos no pasa nada durante este tiempo, como un wifi que se cae y vuelve.
+  const cut = Number(cortes)
+  const down = () => Date.now() % 5000 < cut
 
   let host = null
   let nextClient = 1
@@ -104,7 +107,7 @@ export async function startServer({ puerto = '0', retraso = '0', perdida = '0', 
   })
 
   /** Sin sus direcciones, el jugador solo puede hablar con el anfitrión por el intermediario. */
-  const through = delay || loss
+  const through = delay || loss || cut
   function withoutCandidates(message) {
     if (message[0] === 4) return null
     const content = Buffer.from(pako.inflateRaw(message.subarray(1)))
@@ -136,7 +139,7 @@ export async function startServer({ puerto = '0', retraso = '0', perdida = '0', 
       return
     }
     let body = message.subarray(5)
-    if (delay || loss) body = await throughRelay(body)
+    if (through) body = await throughRelay(body)
     client.send(Buffer.concat([Buffer.from([type]), body]))
     // node-haxball no hace caso a las direcciones que vienen con la respuesta: se repiten sueltas.
     if (type === 1 && through) {
@@ -181,7 +184,7 @@ export async function startServer({ puerto = '0', retraso = '0', perdida = '0', 
       relays.set(key, new Promise((resolve) => {
         const outside = dgram.createSocket('udp4')
         const inside = new Map()
-        const later = (send) => { if (Math.random() >= loss) setTimeout(send, delay * (0.8 + Math.random() * 0.4)) }
+        const later = (send) => { if (Math.random() >= loss && !down()) setTimeout(send, delay * (0.8 + Math.random() * 0.4)) }
         outside.on('message', (packet, from) => {
           const client = `${from.address}:${from.port}`
           if (!inside.has(client)) {
@@ -211,7 +214,7 @@ export async function startServer({ puerto = '0', retraso = '0', perdida = '0', 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({
     options: {
-      puerto: { type: 'string' }, retraso: { type: 'string' }, perdida: { type: 'string' },
+      puerto: { type: 'string' }, retraso: { type: 'string' }, perdida: { type: 'string' }, cortes: { type: 'string' },
       captcha: { type: 'boolean' }, permiso: { type: 'boolean' }
     }
   })

@@ -26,6 +26,8 @@ const MAX_NOTICES: usize = 500;
 const MAX_WAITING: usize = 10_000;
 const MAX_STATE_BYTES: usize = 4 << 20;
 const PING_EVERY_MS: f64 = 1000.0;
+/// El anfitrión comprueba cada pocos segundos: de sobra para lo que cabe entre dos comprobaciones.
+const MAX_TRACE: usize = 2000;
 
 /// Canales, según lo que garantizan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,6 +274,15 @@ impl Recording {
 }
 
 /// Tras el aviso del protocolo, nadie espera una extrapolación mayor de un segundo.
+/// Lo que ha pasado desde la última vez que la partida coincidía, para saber qué la separó.
+#[derive(Default)]
+struct Trace {
+    good: Option<u32>,
+    /// Fotograma y tipo de cada mensaje, sin su contenido: ahí van nombres y chat.
+    events: Vec<(u32, u8)>,
+    report: Option<String>,
+}
+
 pub const EXTRAPOLATION: std::ops::RangeInclusive<i32> = -200..=1000;
 
 pub struct Timeline {
@@ -293,6 +304,9 @@ pub struct Timeline {
     next_sequence: u32,
     desynced: bool,
     checks: u32,
+    trace: Trace,
+    /// Cuándo avanzó por última vez la partida confirmada.
+    advanced: Option<f64>,
     /// Milisegundos que el jugador quiere adelantar, además del retraso medido.
     extrapolation: i32,
     recorder: Option<(Recorder, bool)>,
@@ -324,6 +338,8 @@ impl Timeline {
             next_sequence: 1,
             desynced: false,
             checks: 0,
+            trace: Trace::default(),
+            advanced: None,
             extrapolation: 0,
             recorder: None,
             record_matches: false,
@@ -339,6 +355,15 @@ impl Timeline {
     }
 
     pub fn receive(&mut self, message: &[u8], now: f64) -> Result<(), Failure> {
+        let before = self.frame;
+        let result = self.read(message, now);
+        if self.frame != before || self.advanced.is_none() {
+            self.advanced = Some(now);
+        }
+        result
+    }
+
+    fn read(&mut self, message: &[u8], now: f64) -> Result<(), Failure> {
         let unread = self.notices.len().saturating_sub(MAX_NOTICES - 1);
         self.notices.drain(..unread);
         let mut r = Reader::new(message);
@@ -444,6 +469,10 @@ impl Timeline {
         if let Some((recorder, _)) = &mut self.recorder {
             recorder.event(self.frame, scheduled.event.by, &scheduled.bytes);
         }
+        let kind = scheduled.bytes.first().copied().unwrap_or_default();
+        if !matches!(scheduled.event.action, Action::ConsistencyCheck(_)) && self.trace.events.len() < MAX_TRACE {
+            self.trace.events.push((self.frame, kind));
+        }
         let playing = self.room.game.is_some();
         self.apply(scheduled.event);
         self.match_changed(playing);
@@ -521,7 +550,15 @@ impl Timeline {
             }
             &Action::ConsistencyCheck(expected) if by == 0 => {
                 self.checks += 1;
-                let desynced = self.room.checksum() != expected;
+                let sum = self.room.checksum();
+                let desynced = sum != expected;
+                if desynced && !self.desynced {
+                    self.trace.report = Some(self.describe(sum, expected));
+                }
+                self.trace.events.clear();
+                if !desynced {
+                    self.trace.good = Some(self.frame);
+                }
                 if desynced != self.desynced {
                     self.desynced = desynced;
                     self.notices.push(Notice::Desynced(desynced));
@@ -624,6 +661,34 @@ impl Timeline {
         self.ping.get()
     }
 
+    fn describe(&self, sum: i32, expected: i32) -> String {
+        let room = &self.room;
+        let good = self.trace.good.map_or_else(|| "ninguna".into(), |frame| format!("fotograma {frame}"));
+        let events: Vec<_> = self.trace.events.iter().map(|(frame, kind)| format!("{frame}:{kind}")).collect();
+        format!(
+            "fotograma {}, suma propia {sum:08x}, del anfitrión {expected:08x}\n\
+             comprobaciones: {}, última comprobación buena: {good}\n\
+             mapa: {}, jugadores: {}, en partida: {}\n\
+             mensajes desde entonces: {}\n",
+            self.frame,
+            self.checks,
+            room.stadium.name.as_ref().map(ToString::to_string).unwrap_or_default(),
+            room.players.len(),
+            room.game.is_some(),
+            events.join(" "),
+        )
+    }
+
+    /// Qué pasó antes de separarse, una sola vez.
+    pub fn take_report(&mut self) -> Option<String> {
+        self.trace.report.take()
+    }
+
+    /// Milisegundos desde que la partida confirmada no avanza.
+    pub fn waited(&self, now: f64) -> f64 {
+        self.advanced.map_or(0.0, |at| (now - at).max(0.0))
+    }
+
     pub fn desynced(&self) -> bool {
         self.desynced
     }
@@ -659,6 +724,11 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// El fotograma confirmado del que parte.
+    pub fn frame(&self) -> u32 {
+        self.frame
+    }
+
     /// Adelanta la copia hasta el presente.
     pub fn simulate(self) -> Room {
         let Self { mut room, frame, ahead, inputs } = self;
@@ -919,6 +989,39 @@ mod tests {
         let check = host.check();
         client.receive(&check, 0.0).unwrap();
         assert_eq!(client.take_notices(), [Notice::Desynced(false)]);
+    }
+
+    #[test]
+    fn al_separarse_queda_apuntado_lo_que_paso_justo_antes() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        let good = host.check();
+        client.receive(&good, 0.0).unwrap();
+        assert_eq!(client.take_report(), None);
+        let long = host.command(1, 1, &Action::SetAvatar(Some("🙂🙂".into())));
+        client.receive(&long, 0.0).unwrap();
+        client.room.score_limit = 9;
+        let bad = host.check();
+        client.receive(&bad, 0.0).unwrap();
+        let report = client.take_report().unwrap();
+        assert!(report.contains(&format!("última comprobación buena: fotograma {}", client.frame())), "{report}");
+        assert!(report.contains(&format!("mensajes desde entonces: {}:18", client.frame())), "{report}");
+        assert_eq!(client.take_report(), None);
+    }
+
+    #[test]
+    fn se_sabe_cuanto_hace_que_la_partida_no_avanza() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        host.step();
+        client.receive(&host.mark(), 100.0).unwrap();
+        assert_eq!(client.waited(100.0), 0.0);
+        // Una respuesta al ping no es un avance.
+        client.receive(&host.pong(1.0, 1500.0), 1600.0).unwrap();
+        assert_eq!(client.waited(1600.0), 1500.0);
+        host.step();
+        client.receive(&host.mark(), 1700.0).unwrap();
+        assert_eq!(client.waited(1700.0), 0.0);
     }
 
     /// Reproduce una grabación entera y devuelve la sala en la que acaba.

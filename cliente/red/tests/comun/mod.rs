@@ -120,15 +120,23 @@ pub fn ended(session: &Session) -> End {
 pub fn play(session: &Session, time: Duration) -> u32 {
     let start = Instant::now();
     let mut seed = 11u32;
+    let (mut last, mut moved, mut stalls) = (0, Instant::now(), Vec::new());
     while start.elapsed() < time {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         session.set_input((seed >> 8) as i32 & 31);
         for notice in session.take_notices() {
             assert!(!matches!(notice, Notice::Desynced(_)), "se desincronizó a los {:?}", start.elapsed());
         }
-        session.snapshot().unwrap().1.simulate();
+        let snapshot = session.snapshot().unwrap().1;
+        if snapshot.frame() != last {
+            stalls.extend(Some(moved.elapsed().as_millis()).filter(|&ms| ms > 250));
+            (last, moved) = (snapshot.frame(), Instant::now());
+        }
+        snapshot.simulate();
         assert_eq!(session.status(), Status::Playing);
         thread::sleep(Duration::from_millis(40));
     }
+    println!("atascos en ms: {stalls:?}");
+    assert!(moved.elapsed() < Duration::from_secs(3), "la partida se quedó parada");
     session.health().checks
 }

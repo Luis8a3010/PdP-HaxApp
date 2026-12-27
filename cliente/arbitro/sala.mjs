@@ -1,10 +1,14 @@
 // Una sala de verdad, con node-haxball de anfitrión, sin salir de este PC:
-//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha]
+//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n|archivo.hbs] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha] [--agitada carpeta [--trucos a,b]] [--cortes ms]
 // Hace también de servidor de conexión. Con --retraso o --perdida, los paquetes pasan por un
 // intermediario que los atrasa y descarta. Con --captcha la sala pide un permiso, que da una
-// página local con la misma forma que la de HaxBall. Escribe un objeto JSON por línea: primero el puerto
+// página local con la misma forma que la de HaxBall. Con --agitada pasa de todo a la vez, como en las
+// salas llevadas por un bot: gente que entra y sale, cambios de discos, camisetas, avatares, tiros y
+// los mapas .hbs de esa carpeta. Escribe un objeto JSON por línea: primero el puerto
 // y la sala, y después lo que ve el anfitrión.
+import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { customStadium } from './mapa.mjs'
 import { ROOM, say, startServer } from './servidor.mjs'
@@ -14,8 +18,8 @@ const require = createRequire(import.meta.url)
 const { values: options } = parseArgs({
   options: {
     clave: { type: 'string' }, mapa: { type: 'string', default: '0' }, retraso: { type: 'string', default: '0' },
-    perdida: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' },
-    captcha: { type: 'boolean' }
+    perdida: { type: 'string', default: '0' }, cortes: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' },
+    captcha: { type: 'boolean' }, agitada: { type: 'string' }, trucos: { type: 'string' }
   }
 })
 // --- Anfitrión.
@@ -23,9 +27,11 @@ const { port } = await startServer(options)
 const { Room, Utils } = require('node-haxball')(undefined, {
   backend: { hostname: `127.0.0.1:${port}`, hostnameWs: `127.0.0.1:${port}`, secure: false }
 })
-const stadium = options.mapa === 'propio' ? Utils.parseStadium(customStadium('full')) : Utils.getDefaultStadiums()[Number(options.mapa)]
+const stadium = options.mapa.endsWith('.hbs')
+  ? Utils.parseStadium(readFileSync(options.mapa, 'utf8'))
+  : options.mapa === 'propio' ? Utils.parseStadium(customStadium('full')) : Utils.getDefaultStadiums()[Number(options.mapa)]
 
-Room.create({ name: 'Sala local ñ', password: options.clave ?? null, showInRoomList: false, noPlayer: true, maxPlayerCount: 12, token: 'local', geo: { lat: 0, lon: 0, flag: 'co' } }, {
+Room.create({ name: 'Sala local ñ', password: options.clave ?? null, showInRoomList: false, noPlayer: true, maxPlayerCount: 30, token: 'local', geo: { lat: 0, lon: 0, flag: 'co' } }, {
   storage: { player_name: 'anfitrión', avatar: null },
   onOpen: (room) => {
     room.onPlayerJoin = (player) => {
@@ -64,6 +70,62 @@ Room.create({ name: 'Sala local ñ', password: options.clave ?? null, showInRoom
         room.fakeSendPlayerInput(input, player.id)
       }
     }, 100)
+    if (options.agitada) shake(room, bots, options.agitada, options.trucos?.split(','))
   },
   onClose: (error) => say({ cerrada: String(error) })
 })
+
+/** Una sala en la que no para de pasar de todo. */
+function shake(room, bots, folder, wanted) {
+  const maps = readdirSync(folder).filter((name) => name.endsWith('.hbs')).flatMap((name) => {
+    try { return [Utils.parseStadium(readFileSync(join(folder, name), 'utf8'))] } catch { return [] }
+  })
+  const pick = (list) => list[Math.floor(Math.random() * list.length)]
+  const some = (from, to) => from + Math.random() * (to - from)
+  const whole = (from, to) => Math.floor(some(from, to + 1))
+  const names = ['🐢 ñ', '⚽'.repeat(12) + 'x', 'ㅤ', '𝓛𝓾𝓲𝓼', 'a'.repeat(25), '👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧', '']
+  let next = 200
+  const someone = () => pick(room.players)?.id ?? 0
+  const change = () => {
+    const all = {
+      x: some(-300, 300), y: some(-150, 150), xspeed: some(-8, 8), yspeed: some(-8, 8), xgravity: some(-0.05, 0.05), ygravity: some(-0.05, 0.05),
+      radius: some(4, 30), bCoeff: some(0, 1.5), invMass: some(0, 2), damping: some(0.9, 1), color: whole(-1, 0xffffff), cMask: whole(0, 63), cGroup: whole(0, 255)
+    }
+    return Object.fromEntries(Object.entries(all).filter(() => Math.random() < 0.3))
+  }
+  const tricks = {
+    entra: () => { if (room.players.length < 26) { bots.push(++next); room.fakePlayerJoin(next, pick(names), pick(['es', 'EC', '']), pick([null, '🙂', '10']), 'x', 'x'); room.setPlayerTeam(next, whole(0, 2)) } },
+    sale: () => { if (bots.length > 8) room.fakePlayerLeave(bots.splice(whole(0, bots.length - 1), 1)[0]) },
+    expulsa: () => { if (bots.length > 8) { const [id] = bots.splice(whole(0, bots.length - 1), 1); room.kickPlayer(id, 'x', false) } },
+    equipo: () => room.setPlayerTeam(someone(), whole(0, 2)),
+    disco: () => { if (room.gameState) room.setDiscProperties(whole(0, room.gameState.physicsState.discs.length - 1), change()) },
+    jugador: () => { if (room.gameState) room.setPlayerDiscProperties(someone(), change()) },
+    pelota: () => { if (room.gameState) room.setDiscProperties(0, { x: 0, y: 0, xspeed: 0, yspeed: -0, radius: some(5, 10), color: whole(0, 0xffffff) }) },
+    avatar: () => room.setPlayerAvatar(someone(), pick([null, '🙂', '1']), true),
+    suyo: () => room.fakeSetPlayerAvatar(pick(['', '🙂', 'xy']), pick(bots)),
+    camiseta: () => room.setTeamColors(whole(1, 2), whole(0, 255), whole(0, 0xffffff), ...Array.from({ length: whole(1, 3) }, () => whole(0, 0xffffff))),
+    tiros: () => room.setKickRateLimit(whole(-1, 20), whole(-1, 40), whole(-1, 12)),
+    orden: () => room.reorderPlayers([someone(), someone(), someone()], Math.random() < 0.5),
+    admin: () => room.setPlayerAdmin(someone(), Math.random() < 0.5),
+    cierra: () => room.lockTeams(),
+    reparte: () => room.autoTeams(),
+    pausa: () => { room.pauseGame(); setTimeout(() => room.pauseGame(), 300) },
+    aviso: () => room.sendAnnouncement('ñ 🙂 '.repeat(whole(1, 180)), pick([null, someone()]), whole(-1, 0xffffff), whole(0, 5), whole(0, 2)),
+    escribe: () => room.fakeSetPlayerChatIndicator(Math.random() < 0.5, pick(bots)),
+    habla: () => room.fakeSendPlayerChat(pick(names) + ' hola', pick(bots))
+  }
+  const often = wanted ?? [...Object.keys(tricks), 'mapa']
+  setInterval(() => {
+    const trick = pick(often)
+    try { tricks[trick]?.() } catch (error) { say({ truco: trick, error: String(error) }) }
+  }, 40)
+  setInterval(() => {
+    room.stopGame()
+    const map = often.includes('mapa') ? pick(maps) : null
+    if (map) room.setCurrentStadium(map)
+    room.setScoreLimit(whole(0, 5))
+    room.setTimeLimit(whole(0, 3))
+    room.startGame()
+    say({ mapa: map?.name, discos: map?.discs.length })
+  }, 9000)
+}

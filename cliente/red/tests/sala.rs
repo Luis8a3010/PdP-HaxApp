@@ -142,3 +142,56 @@ fn media_hora() {
     println!("mapa {map}: {minutes} minutos, {checks} comprobaciones, ping {:.0} ms", session.health().ping);
     assert!(u64::from(checks) >= minutes * 5);
 }
+
+/// Una sala con mucha gente y un bot que lo cambia todo: MAPAS=carpeta con .hbs cargo test … -- --ignored
+#[test]
+#[ignore = "necesita MAPAS, Node y npm install"]
+fn una_sala_agitada_no_se_desincroniza() {
+    let Ok(maps) = std::env::var("MAPAS") else { return };
+    let cuts = std::env::var("CORTES").unwrap_or_else(|_| "0".into());
+    let mut options =
+        vec!["--retraso", "40", "--perdida", "0.02", "--cortes", &cuts, "--bots", "16", "--agitada", &maps];
+    let tricks = std::env::var("TRUCOS");
+    if let Ok(tricks) = &tricks {
+        options.extend(["--trucos", tricks]);
+    }
+    let host = Host::start(&options);
+    let session = host.join("salalocal01", None, Identity::generate());
+    wait(&session, "jugar", |s| *s == Status::Playing);
+    let checks = play(&session, Duration::from_secs(std::env::var("SEGUNDOS").map_or(55, |s| s.parse().unwrap())));
+    assert!(checks >= 5, "{checks}");
+}
+
+/// Entrar con la partida a medias y todo ya cambiado tiene que dar lo mismo que verla desde el principio.
+#[test]
+#[ignore = "necesita MAPAS, Node y npm install"]
+fn se_puede_entrar_en_una_sala_agitada_en_cualquier_momento() {
+    let Ok(maps) = std::env::var("MAPAS") else { return };
+    let host = Host::start(&["--retraso", "20", "--bots", "14", "--agitada", &maps]);
+    let results: Vec<_> = thread::scope(|scope| {
+        let visits: Vec<_> = (0..12)
+            .map(|i| {
+                let port = host.port;
+                scope.spawn(move || {
+                    thread::sleep(Duration::from_millis(1500 + 2700 * i));
+                    let session = comun::join(port, comun::ROOM, None, Identity::generate());
+                    wait(&session, "jugar", |s| *s == Status::Playing);
+                    let start = Instant::now();
+                    while start.elapsed() < Duration::from_secs(16) {
+                        if session.take_notices().contains(&Notice::Desynced(true)) {
+                            return Err((i, start.elapsed()));
+                        }
+                        if !matches!(session.status(), Status::Playing) {
+                            return Err((i, start.elapsed()));
+                        }
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                    Ok(session.health().checks)
+                })
+            })
+            .collect();
+        visits.into_iter().map(|visit| visit.join().unwrap()).collect()
+    });
+    println!("{results:?}");
+    assert!(results.iter().all(|result| result.is_ok_and(|checks| checks > 0)), "{results:?}");
+}

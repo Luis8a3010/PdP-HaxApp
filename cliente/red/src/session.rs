@@ -6,6 +6,7 @@
 use std::{
     fmt,
     net::UdpSocket,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -138,6 +139,8 @@ pub enum End {
     Rejected(Rejection),
     Lost,
     Failed(Failure),
+    /// Un fallo de este programa.
+    Broken,
     Left,
 }
 
@@ -147,6 +150,7 @@ impl fmt::Display for End {
             Self::Rejected(rejection) => rejection.fmt(f),
             Self::Lost => f.write_str("Se perdió la conexión con la sala"),
             Self::Failed(failure) => failure.fmt(f),
+            Self::Broken => f.write_str("El programa falló al seguir la partida"),
             Self::Left => f.write_str("Has salido de la sala"),
         }
     }
@@ -218,6 +222,8 @@ pub struct Health {
     pub desynced: bool,
     pub checks: u32,
     pub recording: bool,
+    /// Milisegundos sin noticias de la partida.
+    pub waited: f64,
 }
 
 impl Session {
@@ -253,7 +259,7 @@ impl Session {
                     state.attend_hosting(&worker, now);
                 }
                 let network = Arc::clone(&worker);
-                thread::spawn(move || hosting::attend(&network, &socket));
+                thread::spawn(move || watched(&network, || hosting::attend(&network, &socket)));
                 hosting::announce(&worker, &servers, token.unwrap_or_default())
             });
             if let Err(rejection) = result {
@@ -366,6 +372,11 @@ impl Session {
         self.shared.lock().timeline.as_mut().map(Timeline::take_notices).unwrap_or_default()
     }
 
+    /// Lo que se sabe de una partida que acaba de separarse de la del anfitrión.
+    pub fn take_report(&self) -> Option<String> {
+        self.timeline(Timeline::take_report).flatten()
+    }
+
     pub fn health(&self) -> Health {
         let state = self.shared.lock();
         state.timeline.as_ref().map_or_else(Health::default, |t| Health {
@@ -373,6 +384,7 @@ impl Session {
             desynced: t.desynced(),
             checks: t.checks(),
             recording: t.recording(),
+            waited: t.waited(self.shared.now()),
         })
     }
 }
@@ -568,7 +580,7 @@ fn attempt(
     let mut signaling = Signaling::connect(servers, room, token, &offer)?;
     let network = Arc::clone(shared);
     let network_socket = Arc::clone(&socket);
-    thread::spawn(move || attend(&network, &network_socket));
+    thread::spawn(move || watched(&network, || attend(&network, &network_socket)));
 
     let mut deadline = Instant::now() + ANSWER_WAIT;
     let mut answered = false;
@@ -625,6 +637,13 @@ fn add_candidates(shared: &Shared, candidates: &[String]) {
     state.poll();
 }
 
+/// Si el trabajo falla, termina la sesión: una sala que nadie atiende parecería una partida congelada.
+fn watched(shared: &Shared, work: impl FnOnce()) {
+    if catch_unwind(AssertUnwindSafe(work)).is_err() {
+        shared.lock().end(End::Broken);
+    }
+}
+
 /// Atiende la red hasta que se cierre la conexión de este socket.
 fn attend(shared: &Shared, socket: &Arc<UdpSocket>) {
     let mut buffer = [0; 2048];
@@ -667,6 +686,16 @@ fn attend(shared: &Shared, socket: &Arc<UdpSocket>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_fallo_propio_termina_la_partida_en_vez_de_congelarla() {
+        let shared = Shared::new(None, false, 0);
+        watched(&shared, || {
+            let _state = shared.lock();
+            panic!("a propósito");
+        });
+        assert_eq!(shared.lock().status, Status::Ended(End::Broken));
+    }
 
     #[test]
     fn saca_la_sala_de_un_enlace() {
