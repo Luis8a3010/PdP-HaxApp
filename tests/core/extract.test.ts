@@ -74,6 +74,22 @@ for (const { file, goals, maxPlayers } of cases) {
       })
     })
 
+    it('todos los jugadores llevan avatar o número', () => {
+      for (const p of data.players) {
+        expect(p.avatar.length).toBeGreaterThan(0)
+        expect(p.avatar.every((a) => a.value !== '')).toBe(true)
+      }
+    })
+
+    it('las líneas móviles apuntan a discos del mapa', () => {
+      for (const m of data.matches) {
+        for (const j of m.stadium.joints) {
+          expect(j.from).toBeLessThan(m.discCount)
+          expect(j.to).toBeLessThan(m.discCount)
+        }
+      }
+    })
+
     it('informa del progreso sin retroceder', () => {
       expect(progress).toEqual([...progress].sort((a, b) => a - b))
       expect(progress.at(-1)).toBe(1)

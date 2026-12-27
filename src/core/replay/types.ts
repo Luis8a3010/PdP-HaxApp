@@ -36,6 +36,8 @@ export interface StadiumShape {
   }
   /** Con `arc`, el tramo va de (x0, y0) a (x1, y1) en sentido horario en pantalla. */
   segments: { x0: number; y0: number; x1: number; y1: number; color: number; arc: { x: number; y: number; radius: number } | null }[]
+  /** Líneas entre dos discos del mapa, que se mueven con ellos. */
+  joints: { from: number; to: number; color: number }[]
   goals: { x0: number; y0: number; x1: number; y1: number; team: number }[]
 }
 

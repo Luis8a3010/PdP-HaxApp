@@ -1,0 +1,68 @@
+import { expect, it } from 'vitest'
+import type { Match, PlayerTrack, ReplayData } from '../../src/core/replay/types'
+import { drawFrame } from '../../src/renderer/viewer/draw'
+
+function fakeContext() {
+  const texts: string[] = []
+  const circles: number[][] = []
+  const angles: number[] = []
+  const lines: number[][] = []
+  const target: Record<string, unknown> = {
+    fillText: (text: string) => texts.push(text),
+    rotate: (angle: number) => angles.push(angle),
+    lineTo: (...args: number[]) => lines.push(args),
+    arc: (...args: number[]) => circles.push(args),
+    canvas: { width: 800, height: 600 }
+  }
+  const ctx = new Proxy(target, { get: (t, key) => t[key as string] ?? (() => undefined) })
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, texts, circles, lines, angles }
+}
+
+const player = (name: string, x: number, team: number): PlayerTrack => ({
+  id: 1, name, avatar: [{ frame: 0, value: '7' }],
+  pos: new Float32Array([x, 0]), radius: new Float32Array([15]),
+  team: new Uint8Array([team]), kicking: new Uint8Array([0])
+})
+
+const match: Match = {
+  startFrame: 0, endFrame: 0, goals: [], red: 0, blue: 0, partial: false,
+  stadium: {
+    name: 'Prueba', width: 400, height: 200, segments: [], goals: [], joints: [{ from: 0, to: 1, color: 0xffffff }],
+    background: { type: 0, color: 0, width: 0, height: 0, kickOffRadius: 0, cornerRadius: 0 }
+  },
+  discCount: 2,
+  discs: new Float32Array([5, 6, 10, 0xffffff, 1, 1, 3, -1])
+}
+
+const data: ReplayData = {
+  frameCount: 1, clock: new Float32Array(1), paused: new Uint8Array(1), matches: [match],
+  kits: { red: [], blue: [] },
+  players: [player('dentro', 50, 1), player('fuera', NaN, 0)]
+}
+
+it('dibuja solo a los jugadores que están en la cancha', () => {
+  const { ctx, texts } = fakeContext()
+  drawFrame(ctx, data, match, 0, { scale: 1, x: 0, y: 0 })
+  expect(texts).toContain('dentro')
+  expect(texts).not.toContain('fuera')
+})
+
+it('dibuja el balón y omite los discos transparentes', () => {
+  const { ctx, circles } = fakeContext()
+  drawFrame(ctx, data, match, 0, { scale: 1, x: 0, y: 0 })
+  expect(circles.some(([x, y, r]) => x === 5 && y === 6 && r === 10)).toBe(true)
+  expect(circles.some(([x, y, r]) => x === 1 && y === 1 && r === 3)).toBe(false)
+})
+
+it('une los discos con las líneas móviles del mapa', () => {
+  const { ctx, lines } = fakeContext()
+  drawFrame(ctx, data, match, 0, { scale: 1, x: 0, y: 0 })
+  expect(lines).toContainEqual([1, 1])
+})
+
+it('gira las franjas de la camiseta como HaxBall, donde 256 es una vuelta', () => {
+  const { ctx, angles } = fakeContext()
+  const kits = { red: [{ frame: 0, value: { angle: 64, text: 0, stripes: [0, 1] } }], blue: [] }
+  drawFrame(ctx, { ...data, kits }, match, 0, { scale: 1, x: 0, y: 0 })
+  expect(angles[0]).toBeCloseTo(Math.PI / 2)
+})

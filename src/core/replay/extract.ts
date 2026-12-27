@@ -140,7 +140,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
       track.radius[frame] = player.disc.radius
       track.team[frame] = player.team.id
       track.kicking[frame] = player.isKicking ? 1 : 0
-      record(track.avatar, frame, player.headlessAvatar ?? player.avatar ?? '')
+      record(track.avatar, frame, player.headlessAvatar || player.avatar || String(player.avatarNumber))
     }
 
     reserve(m, frame)
@@ -217,6 +217,7 @@ function shapeOf(s: HaxStadium): StadiumShape {
         ? { x: g.arcCenter.x, y: g.arcCenter.y, radius: g.arcRadius }
         : null
     })),
+    joints: s.joints.filter((j) => j.color >= 0).map((j) => ({ from: j.d0, to: j.d1, color: j.color })),
     goals: s.goals.map((g) => ({ x0: g.p0.x, y0: g.p0.y, x1: g.p1.x, y1: g.p1.y, team: g.team.id }))
   }
 }

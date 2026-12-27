@@ -11,6 +11,7 @@ export interface HaxPlayer {
   name: string
   avatar: string | null
   headlessAvatar: string | null
+  avatarNumber: number
   team: { id: number }
   isKicking: boolean
   disc: HaxDisc | null
@@ -26,6 +27,7 @@ export interface HaxStadium {
   bgKickOffRadius: number
   bgCornerRadius: number
   segments: { v0: { pos: Point }; v1: { pos: Point }; arcCenter: Point | null; arcRadius: number; color: number; vis: boolean }[]
+  joints: { d0: number; d1: number; color: number }[]
   goals: { p0: Point; p1: Point; team: { id: number } }[]
 }
 export interface HaxGameState {
