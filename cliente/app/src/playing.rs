@@ -15,6 +15,7 @@ use nucleo::{
     stadium::{Team, vec2},
 };
 use red::{
+    link::Monitor,
     session::{RoomId, Session},
     sync::Notice,
 };
@@ -168,7 +169,9 @@ impl Playing {
         let chat = self.chat_rect(ui, full, typing, settings);
         let clear = Rect::from_min_max(full.min + size(0.0, hud::BAR), pos2(full.right(), chat.top()));
         self.draw_field(ui, &room, me, clear, chat, settings);
-        if self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0)) {
+        let link = self.session.monitor();
+        let health = self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0), &link);
+        if health.clicked() {
             settings.monitor = !settings.monitor;
             if shared.trial.is_none() {
                 settings.save();
@@ -177,8 +180,8 @@ impl Playing {
         if settings.monitor {
             // Al lado del chat si cabe; si no, encima, para no taparlo.
             let beside = !settings.chat_wide && chat.left() - full.left() > monitor::SIZE.x + 12.0;
-            let bottom = if beside { full.bottom() - 100.0 } else { chat.top() - 10.0 };
-            let (link, own) = (self.session.monitor(), self.session.hosted().is_some());
+            let bottom = if beside { health.rect.top() - 6.0 } else { chat.top() - 10.0 };
+            let own = self.session.hosted().is_some();
             monitor::show(ui, pos2(full.left() + 4.0, bottom), &link, self.session.health().ping, own);
         }
         self.offer_return(ui, clear);
@@ -367,12 +370,16 @@ impl Playing {
         }
     }
 
-    /// Ping, imágenes por segundo y si se graba, en la esquina de abajo. Devuelve si se ha pulsado.
-    fn draw_health(&self, ui: &Ui, corner: egui::Pos2) -> bool {
+    /// Ping, imágenes por segundo y si se graba, en la esquina de abajo. Pulsarlo abre el monitor.
+    fn draw_health(&self, ui: &Ui, corner: egui::Pos2, link: &Monitor) -> egui::Response {
         let health = self.session.health();
         let fps = 1.0 / ui.input(|i| i.stable_dt).max(0.001);
-        let mut lines =
-            vec![(format!("Ping: {:.0}", health.ping), Color32::WHITE), (format!("FPS: {fps:.0}"), Color32::WHITE)];
+        // El de siempre y el peor del último minuto.
+        let worst = link.worst().unwrap_or(health.ping).max(health.ping);
+        let mut lines = vec![
+            (format!("Ping: {:.0} - {worst:.0}", health.ping), Color32::WHITE),
+            (format!("FPS: {fps:.0}"), Color32::WHITE),
+        ];
         if health.recording {
             lines.insert(0, ("● Grabando".into(), Color32::from_rgb(255, 110, 100)));
         }
@@ -383,14 +390,16 @@ impl Playing {
         if health.desynced {
             lines.insert(0, ("Sin sincronía".into(), theme::BAD));
         }
-        let area = size(SIDE - 12.0, 8.0 + 19.0 * lines.len() as f32);
+        let area = size(SIDE - 12.0, 12.0 + 19.0 * lines.len() as f32 + monitor::BARS.y);
         let rect = Rect::from_min_size(corner - size(0.0, area.y), area);
         ui.painter().rect_filled(rect, 0.0, theme::BACKGROUND.gamma_multiply(0.45));
         for (i, (text, color)) in lines.into_iter().enumerate() {
             let at = rect.left_top() + size(6.0, 4.0 + 19.0 * i as f32);
             ui.painter().text(at, Align2::LEFT_TOP, text, egui::FontId::proportional(13.5), color);
         }
-        ui.interact(rect, ui.scope_id().with("medidas"), Sense::CLICK).on_hover_text("Monitor de conexión").clicked()
+        let bars = Rect::from_min_max(rect.max - monitor::BARS - size(6.0, 4.0), rect.max - size(6.0, 4.0));
+        monitor::bars(ui.painter(), bars, link);
+        ui.interact(rect, ui.scope_id().with("medidas"), Sense::CLICK).on_hover_text("Monitor de conexión")
     }
 
     /// Una partida que ya no coincide solo se arregla entrando de nuevo.

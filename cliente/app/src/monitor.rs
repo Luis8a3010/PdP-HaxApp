@@ -40,6 +40,28 @@ pub fn show(ui: &mut Ui, corner: egui::Pos2, monitor: &Monitor, ping: f64, own: 
     }
 }
 
+/// Lo que ocupan las barras de debajo del ping.
+pub const BARS: egui::Vec2 = size(40.0, 32.0);
+
+/// Una barra por medida, la última a la derecha. En rojo y enteras, las que no volvieron.
+pub fn bars(painter: &Painter, area: Rect, monitor: &Monitor) {
+    for (i, (_, probe)) in monitor.probes.iter().rev().take(BARS.x as usize).enumerate() {
+        let (height, color) = bar(*probe);
+        let corner = area.right_bottom() - size(i as f32, 0.0);
+        painter.rect_filled(Rect::from_min_max(corner - size(1.0, height), corner), 0.0, color);
+    }
+}
+
+/// Con 200 ms ya llega arriba.
+fn bar(probe: Probe) -> (f32, Color32) {
+    match probe {
+        Probe::Answered(delay) => {
+            (((delay / 200.0) as f32 * BARS.y).round().clamp(1.0, BARS.y), Color32::from_rgb(0x3d, 0xe8, 0x3d))
+        }
+        Probe::Lost => (BARS.y, Color32::from_rgb(0xff, 0x3b, 0x30)),
+    }
+}
+
 /// Las cifras hacen también de leyenda.
 fn summary(painter: &Painter, area: Rect, monitor: &Monitor, ping: f64) {
     let worst = monitor.worst().unwrap_or(ping);
@@ -163,6 +185,13 @@ mod tests {
         assert_eq!(nearest(&monitor, plot, 230.0), Some((200.0, "Hace 50 s: perdido".into())));
         assert_eq!(nearest(&monitor, plot, 690.0), Some((600.0, "Hace 10 s: 34 ms".into())));
         assert_eq!(nearest(&Monitor::default(), plot, 1.0), None);
+    }
+
+    #[test]
+    fn las_barras_crecen_con_el_ping_sin_salirse() {
+        assert_eq!([0.0, 50.0, 200.0, 9000.0].map(|ms| bar(Probe::Answered(ms)).0), [1.0, 8.0, 32.0, 32.0]);
+        assert_eq!(bar(Probe::Lost).0, 32.0);
+        assert_ne!(bar(Probe::Lost).1, bar(Probe::Answered(9000.0)).1);
     }
 
     #[test]
