@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Bocetos: gráficos y menús</title>
+<style>
+  :root { --fondo: #0e1217; --panel: #171d25; --linea: #2a3340; --texto: #e8edf3; --suave: #93a0b0; --verde: #59d98a; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--fondo); color: var(--texto); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  .hoja { max-width: 1240px; margin: 0 auto; padding: 20px; }
+  .barra { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; margin-bottom: 14px; }
+  .barra h1 { font-size: 18px; font-weight: 600; }
+  .grupo { display: flex; background: var(--panel); border-radius: 8px; padding: 3px; }
+  .grupo button { border: 0; background: none; color: var(--suave); font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  .grupo button[aria-pressed=true] { background: #2c3745; color: #fff; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .nota { color: var(--suave); margin: 12px 0; max-width: 75ch; min-height: 44px; }
+
+  .escena { position: relative; overflow: hidden; border-radius: 10px; aspect-ratio: 16 / 9; background: #10151a; }
+  .escena canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .tres .escena { aspect-ratio: 1; }
+  .tres h3 { font-size: 14px; font-weight: 600; margin-top: 6px; }
+  @media (max-width: 760px) { .tres { grid-template-columns: 1fr; } }
+  .marcador { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; color: #fff; font-weight: 700; white-space: nowrap; }
+  .marcador i { width: 18px; height: 18px; display: inline-block; }
+  .clasico .marcador { background: #1a2125; border-radius: 0 0 6px 6px; padding: 5px 16px; font-size: 19px; gap: 9px; }
+  .clasico .marcador i:first-child { background: #e56e56; } .clasico .marcador i.b { background: #5689e5; }
+  .ligero .marcador { background: rgba(16,21,26,.85); border-radius: 0 0 6px 6px; padding: 5px 16px; font-size: 18px; }
+  .ligero .marcador i:first-child { background: #e56e56; } .ligero .marcador i.b { background: #5689e5; }
+  .experimental .marcador { top: 14px; background: rgba(10,14,18,.78); border-radius: 8px; font-size: 22px; padding: 0; overflow: hidden; gap: 0; }
+  .experimental .marcador span, .experimental .marcador b { padding: 6px 14px; }
+  .experimental .marcador i:first-child { background: #ef5b45; width: 8px; height: 42px; } .experimental .marcador i.b { background: #3f86f5; width: 8px; height: 42px; }
+  .experimental .marcador time { padding: 6px 16px; font-weight: 400; background: rgba(255,255,255,.09); }
+  .tres .marcador { zoom: .55; }
+
+  .mandos { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 26px; background: var(--panel); border-radius: 10px; padding: 16px 18px; margin-top: 12px; }
+  .mandos label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 14px; }
+  .mandos output { color: var(--suave); font-variant-numeric: tabular-nums; }
+  .mandos input { grid-column: 1 / -1; width: 100%; accent-color: var(--verde); }
+  .estilos { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .estilos button { border: 1px solid var(--linea); background: none; color: var(--texto); font: inherit; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+
+  /* Menús */
+  .menu { position: relative; border-radius: 10px; overflow: hidden; height: 690px; }
+  .menu table { width: 100%; border-collapse: collapse; }
+
+  .mclasico { background: repeating-linear-gradient(135deg, #7b8a60 0 58px, #728059 58px 116px); font-family: "Open Sans", "Segoe UI", sans-serif; display: grid; place-items: center; }
+  .mclasico .dialogo { background: #1a2125; border-radius: 5px; padding: 10px 14px 14px; width: min(860px, 94%); }
+  .mclasico h2 { font-size: 20px; font-weight: 600; border-bottom: 3px solid #c13535; padding-bottom: 5px; }
+  .mclasico p { margin: 8px 0; font-size: 14px; }
+  .mclasico .partes { display: grid; grid-template-columns: 1fr 150px; gap: 12px; }
+  .mclasico .lista { background: #11161a; border-radius: 4px; min-height: 420px; display: flex; flex-direction: column; }
+  .mclasico th { text-align: left; font-weight: 600; font-size: 14px; padding: 6px 10px; border-bottom: 2px solid #244967; }
+  .mclasico td { padding: 4px 10px; font-size: 14px; }
+  .mclasico tr:nth-child(even) td { background: #161c21; }
+  .mclasico tr.elegida td { background: #244967; }
+  .mclasico .filtros { margin-top: auto; padding: 8px 10px; display: flex; gap: 18px; font-size: 13px; color: #bcc7d0; border-top: 1px solid #244967; }
+  .mclasico .lado { display: flex; flex-direction: column; gap: 6px; }
+  .mclasico .lado button { background: #244967; color: #fff; border: 0; border-radius: 4px; padding: 9px; font: 700 14px "Open Sans", "Segoe UI", sans-serif; cursor: pointer; }
+  .mclasico .lado button:hover { background: #2f5d83; }
+  .mclasico .hueco { flex: 1; }
+
+  .mejorado { background: #0c1115; display: grid; grid-template-rows: 60px 1fr; }
+  .mejorado canvas.fondo { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mejorado .velo { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,12,15,.86), rgba(8,12,15,.3) 40%, rgba(8,12,15,.6)); }
+  .mejorado header { position: relative; display: flex; align-items: center; gap: 26px; padding: 0 26px; }
+  .mejorado header b { font: 800 21px "Bahnschrift", "Segoe UI", sans-serif; }
+  .mejorado nav { display: flex; gap: 4px; }
+  .mejorado nav a { color: #a9b6c2; padding: 8px 13px; border-radius: 6px; }
+  .mejorado nav a.activa { color: #fff; box-shadow: inset 0 -3px 0 var(--verde); border-radius: 0; }
+  .mejorado .perfil { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .ficha { width: 34px; height: 34px; border-radius: 50%; background: #e56e56; border: 3px solid #05080a; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+  .mejorado .cuerpo { position: relative; display: grid; grid-template-columns: 300px 1fr; gap: 30px; padding: 22px 26px 24px; min-height: 0; }
+  .mejorado .izquierda { display: flex; flex-direction: column; gap: 10px; }
+  .mejorado .grande { border: 0; border-radius: 10px; text-align: left; padding: 15px 18px; font: 700 21px "Bahnschrift", "Segoe UI", sans-serif; cursor: pointer; background: #202a33; color: #fff; }
+  .mejorado .grande small { display: block; font: 400 13px "Segoe UI", sans-serif; color: #b7c3ce; margin-top: 2px; }
+  .mejorado .grande.primero { background: var(--verde); color: #06150c; } .mejorado .grande.primero small { color: #0d3a20; }
+  .mejorado .grande:hover { filter: brightness(1.1); }
+  .mejorado .ultima { margin-top: auto; background: rgba(13,18,23,.86); border-radius: 10px; padding: 12px 18px; }
+  .mejorado .ultima p { color: #93a0b0; font-size: 13px; }
+  .mejorado .ultima strong { font: 700 30px "Bahnschrift", "Segoe UI", sans-serif; }
+  .mejorado .salas { background: rgba(13,18,23,.86); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .mejorado .buscar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .mejorado .buscar span { flex: 1; background: #0b1014; border-radius: 7px; padding: 8px 12px; color: #7f8d9b; }
+  .mejorado .buscar em { font-style: normal; border: 1px solid #33404c; border-radius: 99px; padding: 5px 12px; font-size: 13px; }
+  .mejorado .buscar em.si { background: #1d3b2a; border-color: #2f7a4d; }
+  .mejorado td { padding: 9px 10px; border-top: 1px solid #202931; }
+  .mejorado td:first-child { font-weight: 600; } .mejorado td small { display: block; font-weight: 400; color: #8b99a7; }
+  .mejorado tr.elegida td { background: #1b2630; }
+  .cupo { width: 110px; height: 6px; border-radius: 3px; background: #2a353f; overflow: hidden; margin-top: 4px; }
+  .cupo i { display: block; height: 100%; background: #7d93a8; }
+  .cupo.lleno i { background: #e0a13d; }
+  .ping { font-variant-numeric: tabular-nums; }
+  @media (max-width: 860px) { .mejorado .cuerpo { grid-template-columns: 1fr; } .menu { height: auto; min-height: 690px; padding-bottom: 16px; } .mejorado nav { display: none; } .mclasico .partes { grid-template-columns: 1fr; } }
+</style>
+
+<div class="hoja">
+  <div class="barra">
+    <h1>Bocetos</h1>
+    <div class="grupo" id="partes"><button data-v="partida">Partida</button><button data-v="menu">Menú</button></div>
+    <div class="grupo" id="modos"><button data-v="clasico">Clásico</button><button data-v="ligero">Ligero</button><button data-v="experimental">Experimental</button><button data-v="tres">Los tres</button></div>
+    <div class="grupo" id="menus"><button data-v="mclasico">Clásico</button><button data-v="mejorado">Mejorado</button></div>
+  </div>
+
+  <section id="partida">
+    <div id="una" class="escena"><canvas></canvas><div class="marcador"></div></div>
+    <div id="tres" class="tres">
+      <div><div class="escena clasico"><canvas data-modo="clasico"></canvas><div class="marcador"></div></div><h3>Clásico</h3></div>
+      <div><div class="escena ligero"><canvas data-modo="ligero"></canvas><div class="marcador"></div></div><h3>Ligero</h3></div>
+      <div><div class="escena experimental"><canvas data-modo="experimental"></canvas><div class="marcador"></div></div><h3>Experimental</h3></div>
+    </div>
+    <div id="mandos" class="mandos"></div>
+  </section>
+
+  <section id="menu">
+    <div id="mclasico" class="menu mclasico">
+      <div class="dialogo">
+        <h2>Lista de salas</h2>
+        <p>Consejo: entra en salas cercanas para tener menos retraso.</p>
+        <div class="partes">
+          <div class="lista"><table><thead><tr><th>Nombre</th><th>Jugadores</th><th>Clave</th><th>Distancia</th></tr></thead><tbody id="filasc"></tbody></table>
+            <div class="filtros"><span>☑ Con clave</span><span>☑ Llenas</span><span>☐ Vacías</span></div></div>
+          <div class="lado"><button>Actualizar</button><button>Entrar</button><button>Crear sala</button><div class="hueco"></div><button>Replays</button><button>Ajustes</button><button>Cambiar nick</button></div>
+        </div>
+      </div>
+    </div>
+    <div id="mejorado" class="menu mejorado">
+      <canvas class="fondo" data-modo="experimental"></canvas><div class="velo"></div>
+      <header><b>Cliente de Luih</b><nav><a class="activa">Jugar</a><a>Replays</a><a>Evolución</a><a>Ajustes</a></nav>
+        <div class="perfil"><span>Luih</span><span class="ficha">10</span></div></header>
+      <div class="cuerpo">
+        <div class="izquierda">
+          <button class="grande primero">Volver a la última sala<small>Futsal nocturno x4, 9 de 14</small></button>
+          <button class="grande">Crear sala<small>Con tus mapas y tus reglas</small></button>
+          <button class="grande">Entrar por enlace<small>Pega la dirección de la sala</small></button>
+          <button class="grande">Entrenar<small>Sin conexión</small></button>
+          <div class="ultima"><p>Tu última partida</p><strong>3 – 2</strong><p>1 gol, 2 asistencias</p></div>
+        </div>
+        <div class="salas">
+          <div class="buscar"><span>Buscar sala</span><em class="si">Con sitio</em><em>Sin clave</em><em>Favoritas</em></div>
+          <table><tbody id="filasm"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+  <p class="nota" id="nota"></p>
+</div>
+
+<script>
+// Boceto: los movimientos son un guion, no la física del juego. Salas y nombres inventados.
+const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)]
+const estado = { parte: 'partida', modo: 'experimental', menu: 'mejorado' }
+const BASE = { cesped: 70, luz: 70, sombras: 70, relieve: 60, estela: 60, redes: 70, camara: 0 }
+const ajustes = { ...BASE }
+const NOMBRES = { cesped: 'Textura del césped', luz: 'Luz de los focos', sombras: 'Sombras', relieve: 'Relieve', estela: 'Estela y chispas', redes: 'Movimiento de la red', camara: 'Inclinar la cámara' }
+const ESTILOS = {
+  'De día': { cesped: 70, luz: 0, sombras: 45, relieve: 45, estela: 35, redes: 70, camara: 0 },
+  'Noche con focos': BASE,
+  'Cámara 3D': { cesped: 80, luz: 80, sombras: 85, relieve: 100, estela: 60, redes: 80, camara: 65 }
+}
+
+// --- La jugada ---
+const DURA = 9, W = 420, H = 200, POSTE = 64
+const suave = (t) => t * t * (3 - 2 * t)
+function en(puntos, t, curva = suave) {
+  if (t <= puntos[0][0]) return puntos[0].slice(1)
+  for (let i = 1; i < puntos.length; i++) {
+    const a = puntos[i - 1], b = puntos[i]
+    if (t <= b[0]) { const k = curva((t - a[0]) / (b[0] - a[0])); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k] }
+  }
+  return puntos.at(-1).slice(1)
+}
+const frenado = (t) => 1 - (1 - t) ** 1.7
+const PELOTA = [[0, -148, 62], [1.1, -98, 44], [2, 38, -92], [3, 112, -66], [3.8, 226, 64], [4.8, 288, 28], [5.25, 446, -34], [5.7, 452, -24], [9, 449, -20]]
+const JUGADORES = [
+  { rojo: 1, n: 'Luih', a: '10', yo: 1, p: [[0, -176, 72], [1.1, -124, 54], [3, 20, 60], [3.8, 200, 74], [4.8, 262, 34], [5.6, 300, 20], [7.5, 330, -70], [9, 330, -70]] },
+  { rojo: 1, n: 'Tato', a: '7', p: [[0, -40, -110], [2, 12, -98], [3, 86, -72], [5, 200, -110], [7.5, 300, -90], [9, 300, -90]] },
+  { rojo: 1, n: 'nico', a: 'N', p: [[0, -240, -40], [4, -60, -30], [7.5, 250, -40], [9, 250, -40]] },
+  { rojo: 1, n: 'Muro', a: '1', p: [[0, -392, 6], [5, -386, -8], [9, -350, 0]] },
+  { n: 'Kaiser', a: '5', p: [[0, -70, 20], [1.1, -58, 34], [3, 70, 10], [4.4, 236, 4], [5.5, 300, -26], [9, 290, 40]] },
+  { n: 'vega', a: '9', p: [[0, 90, -30], [2, 96, -96], [3.2, 158, -40], [5, 250, 80], [9, 200, 90]] },
+  { n: 'Rulo', a: 'R', p: [[0, 180, 80], [3.4, 196, 34], [4.8, 330, 58], [9, 250, 130]] },
+  { n: 'Gato', a: '1', p: [[0, 392, 4], [3.8, 394, 30], [4.9, 392, 34], [5.4, 398, 2], [9, 398, 2]] }
+]
+const PATADAS = [[1.1, 0], [3, 1], [4.8, 0]]
+const pelota = (t) => en(PELOTA, t, t > 1.1 && t < 2 || t > 3 && t < 3.8 || t > 4.8 ? frenado : suave)
+
+// --- Texturas propias ---
+function lienzo(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+let semilla = 7
+const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647
+const hierba = (() => {
+  const c = lienzo(256, 256), g = c.getContext('2d')
+  for (let i = 0; i < 9000; i++) {
+    g.strokeStyle = azar() < .5 ? `rgba(225,255,190,${azar() * .16})` : `rgba(8,30,8,${azar() * .22})`
+    const x = azar() * 256, y = azar() * 256, l = 2 + azar() * 4
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + azar() * 2 - 1, y - l); g.stroke()
+  }
+  return c
+})()
+
+function redondo(g, x, y, r, relleno, borde, grosor) {
+  g.beginPath(); g.arc(x, y, r, 0, 7); if (relleno) { g.fillStyle = relleno; g.fill() }
+  if (borde) { g.strokeStyle = borde; g.lineWidth = grosor; g.stroke() }
+}
+function lineas(g, color, grosor) {
+  g.strokeStyle = color; g.lineWidth = grosor
+  g.strokeRect(-W, -H, 2 * W, 2 * H)
+  g.beginPath(); g.moveTo(0, -H); g.lineTo(0, -75); g.moveTo(0, 75); g.lineTo(0, H); g.stroke()
+  redondo(g, 0, 0, 75, null, color, grosor)
+}
+function porteria(g, lado) {
+  g.beginPath(); g.moveTo(lado * W, -POSTE); g.lineTo(lado * (W + 8), -POSTE)
+  g.arcTo(lado * (W + 34), -POSTE, lado * (W + 34), -POSTE + 26, 24)
+  g.lineTo(lado * (W + 34), POSTE - 26); g.arcTo(lado * (W + 34), POSTE, lado * (W + 8), POSTE, 24); g.lineTo(lado * W, POSTE)
+}
+function texto(g, s, x, y, px, color, peso = 700) { g.font = `${peso} ${px}px "Segoe UI", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y) }
+
+function sencillo(g, t, modo, vista) {
+  const clasico = modo === 'clasico'
+  if (clasico) {
+    // Franjas en diagonal en todo el campo y un tono más claro dentro.
+    g.fillStyle = '#718c5a'; g.fillRect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1])
+    g.fillStyle = 'rgba(255,255,255,.055)'
+    for (let x = -1400; x < 1400; x += 92) { g.beginPath(); g.moveTo(x, -500); g.lineTo(x + 46, -500); g.lineTo(x - 954, 500); g.lineTo(x - 1000, 500); g.fill() }
+    g.fillStyle = 'rgba(0,0,0,.1)'; g.beginPath(); g.rect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1]); g.rect(-W, -H, 2 * W, 2 * H); g.fill('evenodd')
+  } else {
+    g.fillStyle = '#5d7a50'; g.fillRect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1])
+    g.fillStyle = '#688a59'; g.fillRect(-W, -H, 2 * W, 2 * H)
+  }
+  lineas(g, '#c7e6bd', 3)
+  for (const l of [-1, 1]) {
+    porteria(g, l); g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke()
+    for (const s of [-1, 1]) redondo(g, l * W, s * POSTE, 8, l < 0 ? '#fcc' : '#ccf', '#000', 2)
+  }
+  for (const [i, j] of JUGADORES.entries()) {
+    const [x, y] = en(j.p, t)
+    if (j.yo) redondo(g, x, y, 25, null, 'rgba(255,255,255,.35)', 3)
+    const patea = PATADAS.some(([m, k]) => k === i && Math.abs(t - m) < .13)
+    redondo(g, x, y, 15, j.rojo ? '#e56e56' : '#5689e5', patea ? '#fff' : '#000', 2.4)
+    texto(g, j.a, x, y + 1, 14, '#fff', clasico ? 900 : 600); texto(g, j.n, x, y + 29, 12.5, '#fff', 400)
+  }
+  redondo(g, ...pelota(t), 10, '#fff', '#000', 2.4)
+}
+
+function experimental(g, t, vista, a) {
+  const k = (n) => a[n] / 100, noche = k('luz')
+  const [bx, by] = pelota(t), [vx, vy] = pelota(Math.max(0, t - .05))
+  g.fillStyle = '#3c6f38'; g.fillRect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1])
+  for (let i = -8; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,190,.075)' : 'rgba(0,25,0,.09)'; g.fillRect(i * 70, -vista[1], 70, 2 * vista[1]) }
+  if (k('cesped')) { g.save(); g.globalAlpha = k('cesped'); g.scale(.5, .5); g.fillStyle = g.createPattern(hierba, 'repeat'); g.fillRect(-2 * vista[0], -2 * vista[1], 4 * vista[0], 4 * vista[1]); g.restore() }
+  g.fillStyle = 'rgba(0,18,8,.22)'; g.beginPath(); g.rect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1]); g.rect(-W - 3, -H - 3, 2 * W + 6, 2 * H + 6); g.fill('evenodd')
+  g.globalAlpha = .88; lineas(g, '#f3f8ee', 3.2); redondo(g, 0, 0, 4, '#f3f8ee'); g.globalAlpha = 1
+  if (noche) {
+    g.fillStyle = `rgba(5,12,34,${noche * .42})`; g.fillRect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1])
+    g.globalCompositeOperation = 'soft-light'
+    for (const [x, y] of [[-300, -190], [300, -190], [-300, 190], [300, 190]]) {
+      const luz = g.createRadialGradient(x, y, 0, x, y, 420); luz.addColorStop(0, `rgba(255,246,214,${noche * .62})`); luz.addColorStop(1, 'rgba(255,246,214,0)')
+      g.fillStyle = luz; g.fillRect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1])
+    }
+    g.globalCompositeOperation = 'source-over'
+  }
+  const alto = 11 * k('relieve'), focos = noche > .3 ? [[-1, -.6], [1, -.6], [-1, .7], [1, .7]] : [[.7, .8]]
+  const sombra = (x, y, r) => { for (const [sx, sy] of focos) { const l = 5 + alto * 1.3; g.save(); g.filter = 'none'; g.translate(x + sx * l, y + alto * .4 + sy * l); redondo(g, 0, 0, r * 1.02, `rgba(0,8,4,${k('sombras') * (focos.length > 1 ? .2 : .5)})`); g.restore() } }
+
+  // Red: se hunde donde entra la pelota y se calma.
+  for (const l of [-1, 1]) {
+    const golpe = l > 0 && t > 5.2 ? k('redes') * 17 * Math.exp(-(t - 5.2) * 1.4) * Math.cos((t - 5.2) * 9) + k('redes') * 7 : 0
+    g.save(); porteria(g, l); g.fillStyle = 'rgba(0,10,5,.22)'; g.fill(); g.strokeStyle = 'rgba(240,246,250,.5)'; g.lineWidth = .8
+    const empuje = (y, f) => golpe * f * Math.exp(-(((y + 28) / 26) ** 2))
+    g.beginPath()
+    for (let y = -POSTE + 6; y < POSTE; y += 8) { g.moveTo(l * W, y); g.quadraticCurveTo(l * (W + 18), y, l * (W + 33 - Math.max(0, Math.abs(y) - 48) * .7) + empuje(y, 1), y) }
+    for (let f = .2; f < 1.05; f += .2) for (let y = -POSTE + 4; y <= POSTE - 4; y += 4) { const x = l * (W + 33 * f) + empuje(y, f); y === -POSTE + 4 ? g.moveTo(x, y) : g.lineTo(x, y) }
+    g.stroke(); g.restore()
+    porteria(g, l); g.strokeStyle = '#eef2f5'; g.lineWidth = 3; g.stroke()
+    for (const s of [-1, 1]) { sombra(l * W, s * POSTE, 7); for (let h = 0; h <= alto; h++) redondo(g, l * W, s * POSTE - h, 7, '#aab4bd'); redondo(g, l * W, s * POSTE - alto, 7, l < 0 ? '#ffd9d2' : '#d5e2ff', '#fff', 1.6) }
+  }
+
+  if (k('estela')) for (let i = 14; i > 0; i--) { const [x, y] = pelota(Math.max(0, t - i * .016)); if (Math.hypot(bx - vx, by - vy) > 5) redondo(g, x, y - alto * .5, 9 * (1 - i / 16), `rgba(255,250,215,${.13 * k('estela')})`) }
+
+  const orden = JUGADORES.map((j, i) => ({ ...j, i, q: en(j.p, t), v: en(j.p, Math.max(0, t - .06)) })).sort((a, b) => a.q[1] - b.q[1])
+  for (const j of orden) sombra(...j.q, 15)
+  sombra(bx, by, 9)
+  for (const j of orden) {
+    const [x, y] = j.q, tono = j.rojo ? [232, 84, 62] : [58, 126, 240], c = (f) => `rgb(${tono.map((n) => Math.min(255, n * f | 0))})`
+    if (j.yo) redondo(g, x, y + 1, 23, null, 'rgba(255,255,255,.7)', 2)
+    for (let h = 0; h < alto; h++) redondo(g, x, y - h, 15, c(.5 + .15 * h / alto))
+    const cara = g.createLinearGradient(x, y - alto - 15, x, y - alto + 15); cara.addColorStop(0, c(1.17)); cara.addColorStop(1, c(.88))
+    redondo(g, x, y - alto, 15, cara, 'rgba(8,10,14,.85)', 1.8)
+    const patea = PATADAS.find(([m, n]) => n === j.i && t >= m - .05 && t - m < .35)
+    if (patea) { const f = Math.max(0, (t - patea[0]) / .35); redondo(g, x, y - alto, 15 + f * 16, null, `rgba(255,255,255,${(1 - f) * .85})`, 2.4) }
+    texto(g, j.a, x, y - alto + 1, 14, '#fff', 800)
+  }
+  // Los nombres, encima de todos los jugadores.
+  for (const { n, q: [x, y] } of orden) {
+    g.lineJoin = 'round'; g.strokeStyle = 'rgba(4,8,10,.75)'; g.lineWidth = 3; g.font = '600 12px "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.strokeText(n, x, y + 28); texto(g, n, x, y + 28, 12, '#fff', 600)
+  }
+
+  // La pelota rueda: los parches giran con lo recorrido.
+  const py = by - alto * .5
+  g.save(); g.beginPath(); g.arc(bx, py, 10, 0, 7); g.clip(); g.fillStyle = '#fbfbf7'; g.fillRect(bx - 11, py - 11, 22, 22)
+  for (const [u, v] of [[0, 0], [16, 8], [-14, 12], [6, -16], [-10, -12]]) {
+    const o = (n) => ((n + 16) % 32 + 32) % 32 - 16
+    redondo(g, bx + o(u + bx * .7), py + o(v + by * .7), 3.6, '#2a3038')
+  }
+  const brillo = g.createRadialGradient(bx - 3, py - 4, 1, bx, py, 11); brillo.addColorStop(0, 'rgba(255,255,255,.55)'); brillo.addColorStop(.5, 'rgba(255,255,255,0)'); brillo.addColorStop(1, 'rgba(0,0,20,.42)')
+  g.fillStyle = brillo; g.fillRect(bx - 11, py - 11, 22, 22); g.restore(); redondo(g, bx, py, 10, null, 'rgba(8,10,14,.8)', 1.4)
+
+  if (t > 5.2 && k('estela')) for (let i = 0; i < 70; i++) {
+    const s = t - 5.2, ang = i * 2.4, vel = 40 + (i * 37 % 90), vida = 1.2 + (i % 7) * .22; if (s > vida) continue
+    const f = 1 - Math.exp(-s * 2), x = 424 - Math.abs(Math.cos(ang)) * vel * f * 1.5, y = -30 + Math.sin(ang) * vel * f
+    g.save(); g.translate(x, y); g.rotate(ang + s * 6); g.globalAlpha = (1 - s / vida) * k('estela'); g.fillStyle = ['#ff7c62', '#fff1c4', '#fff'][i % 3]; g.fillRect(-3, -1.5, 6, 3); g.restore()
+  }
+  const borde = g.createRadialGradient(0, 0, 250, 0, 0, 760); borde.addColorStop(0, 'rgba(0,0,0,0)'); borde.addColorStop(1, `rgba(0,4,10,${.12 + noche * .4})`)
+  g.fillStyle = borde; g.fillRect(-vista[0], -vista[1], 2 * vista[0], 2 * vista[1])
+}
+
+function pintar(c, modo, t, a = ajustes) {
+  const r = c.parentElement.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1)
+  if (!r.width) return
+  const w = Math.round(r.width * d), h = Math.round(r.height * d)
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
+  const inclinada = modo === 'experimental' && !c.matches('.fondo, #tres canvas') ? a.camara / 100 : 0
+  // Comparando, se acerca a la jugada para apreciar los detalles.
+  const cerca = !!c.closest('#tres'), centro = cerca ? 270 : 0
+  const g = c.getContext('2d'), z = cerca ? h / 400 : Math.min(w / 980, h / 500) * (1 - inclinada * .3), vista = [w / z / 2 + centro, h / z / 2]
+  g.setTransform(z, 0, 0, z, w / 2 - centro * z, h / 2)
+  modo === 'experimental' ? experimental(g, t, vista, a) : sencillo(g, t, modo, vista)
+  if (t > 5.3 && t < 7.8) {
+    const px = modo === 'experimental' ? 74 : 54
+    g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.55)'; g.font = `900 ${px}px "Segoe UI", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.strokeText('GOL ROJO', centro, -118); texto(g, 'GOL ROJO', centro, -118, px, '#ff7f66', 900)
+  }
+  c.style.transform = inclinada ? `perspective(${r.width * 1.3}px) rotateX(${inclinada * 55}deg) scale(${1 + inclinada * .42})` : ''
+  const m = $('.marcador', c.parentElement)
+  if (m) {
+    const goles = t > 5.2 ? 3 : 2, reloj = '02:' + String(14 + Math.min(5, t | 0)).padStart(2, '0'), clave = modo + goles + reloj
+    if (m.dataset.clave !== clave) { m.dataset.clave = clave; m.innerHTML = modo === 'clasico' ? `<i></i><span>${goles} - 2</span><i class="b"></i><time>${reloj}</time>` : modo === 'ligero' ? `<i></i><span>${goles}</span><i class="b"></i><span>2</span><time>${reloj}</time>` : `<i></i><b>${goles}</b><time>${reloj}</time><b>2</b><i class="b"></i>` }
+  }
+}
+
+// --- Pantalla ---
+const NOTAS = {
+  clasico: 'Clásico: colores, franjas, porterías y marcador como en HaxBall. El césped está dibujado por mí, no copiado.',
+  ligero: 'Ligero: lo que tienes ahora. Colores lisos y nada que cueste dibujar.',
+  experimental: 'Experimental: mueve los controles y mira cómo cambia. La jugada es la misma y lo que se ve no cambia dónde está nadie. Con la cámara inclinada las distancias engañan, por eso empieza en cero.',
+  tres: 'La misma jugada, en el mismo instante, en los tres modos.',
+  mclasico: 'Menú clásico: misma distribución que la lista de salas de HaxBall, en español.',
+  mejorado: 'Menú mejorado: lo que más se usa a la izquierda, las salas a la derecha y una jugada en movimiento detrás. Replays, Evolución y Entrenar todavía no existen en el cliente. Las salas y los datos son inventados.'
+}
+function mostrar() {
+  const { parte, modo, menu } = estado
+  for (const [id, v] of [['partes', parte], ['modos', modo], ['menus', menu]]) $$('button', $('#' + id)).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v))
+  $('#partida').hidden = $('#modos').hidden = parte !== 'partida'; $('#menu').hidden = $('#menus').hidden = parte !== 'menu'
+  $('#una').hidden = modo === 'tres'; $('#tres').hidden = modo !== 'tres'; $('#una').className = 'escena ' + modo
+  $('#mandos').hidden = modo !== 'experimental'
+  $('#mclasico').hidden = menu !== 'mclasico'; $('#mejorado').hidden = menu !== 'mejorado'
+  $('#nota').textContent = NOTAS[parte === 'menu' ? menu : modo]
+}
+for (const [id, clave] of [['partes', 'parte'], ['modos', 'modo'], ['menus', 'menu']]) $('#' + id).onclick = (e) => { if (e.target.dataset.v) { estado[clave] = e.target.dataset.v; mostrar() } }
+$('#mandos').innerHTML = '<div class="estilos"><span>Estilos</span>' + Object.keys(ESTILOS).map((e) => `<button>${e}</button>`).join('') + '</div>' +
+  Object.entries(NOMBRES).map(([k, n]) => `<label>${n}<output></output><input type="range" min="0" max="100" data-k="${k}"></label>`).join('')
+const pasar = () => $$('#mandos input').forEach((i) => { i.value = ajustes[i.dataset.k]; i.previousElementSibling.textContent = i.value + ' %' })
+$('#mandos').oninput = (e) => { ajustes[e.target.dataset.k] = +e.target.value; pasar() }
+$('.estilos').onclick = (e) => { if (e.target.tagName === 'BUTTON') { Object.assign(ajustes, ESTILOS[e.target.textContent]); pasar() } }
+
+const SALAS = [['Futsal nocturno x4', 9, 14, 0, 45, 'EC'], ['Real Soccer | Entrenamiento', 7, 12, 1, 141, 'EC'], ['La canchita de Tato', 6, 8, 0, 278, 'EC'], ['x3 clásico, buen rollo', 5, 10, 0, 1003, 'PE'], ['Big x5 todos bienvenidos', 14, 14, 0, 1180, 'CO'], ['Penales y ya', 3, 16, 0, 2440, 'VE'], ['Copa de los jueves', 11, 24, 1, 3790, 'AR'], ['Hockey rápido', 4, 10, 0, 4210, 'AR']]
+$('#filasc').innerHTML = SALAS.map(([n, j, m, c, d], i) => `<tr class="${i ? '' : 'elegida'}"><td>${n}</td><td>${j}/${m}</td><td>${c ? 'Sí' : 'No'}</td><td>${d} km</td></tr>`).join('')
+$('#filasm').innerHTML = SALAS.map(([n, j, m, c, d, p], i) => `<tr class="${i ? '' : 'elegida'}"><td>${i < 2 ? '★ ' : ''}${n}<small>${p}${c ? ', con clave' : ''}</small></td><td>${j} de ${m}<div class="cupo ${j === m ? 'lleno' : ''}"><i style="width:${100 * j / m}%"></i></div></td><td class="ping">${d} km</td></tr>`).join('')
+
+// ?t=5.4 deja la jugada quieta en ese instante.
+const fijo = new URLSearchParams(location.search).get('t'), quieto = matchMedia('(prefers-reduced-motion: reduce)').matches ? 4.6 : null
+function cuadro(ms) {
+  const t = fijo !== null ? +fijo : quieto ?? ms / 1000 % DURA
+  if (estado.parte === 'menu') { if (estado.menu === 'mejorado') pintar($('.fondo'), 'experimental', t > 5.2 ? 5.2 : t, BASE) }
+  else if (estado.modo === 'tres') $$('#tres canvas').forEach((c) => pintar(c, c.dataset.modo, t))
+  else pintar($('#una canvas'), estado.modo, t)
+  requestAnimationFrame(cuadro)
+}
+pasar(); mostrar(); requestAnimationFrame(cuadro)
+</script>
+</html>
