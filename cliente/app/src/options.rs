@@ -396,12 +396,9 @@ pub fn action(ui: &mut Ui, name: &str, help: &str, button: &str) -> bool {
 fn speed(ui: &mut Ui, settings: &mut Settings) {
     let rate = &mut settings.frame_rate;
     let limit = if let FrameRate::Limit(limit) = rate { *limit } else { 144 };
-    let all = [
-        (FrameRate::Screen, "Las del monitor"),
-        (FrameRate::Limit(limit), "Límite"),
-        (FrameRate::Unlimited, "Sin límite"),
-    ];
-    let help = "Las del monitor es lo más suave. Sin límite responde antes, pero gasta más";
+    let all =
+        [(FrameRate::Screen, "Por defecto"), (FrameRate::Limit(limit), "Límite"), (FrameRate::Unlimited, "Sin límite")];
+    let help = "Por defecto van al ritmo de tu monitor, que es lo más suave. Sin límite responde antes, pero gasta más";
     choice(ui, rate, &all, "Imágenes por segundo", help);
     if let FrameRate::Limit(limit) = rate {
         slider(ui, Slider::new(limit, FPS).logarithmic(true), "Límite de imágenes", "");

@@ -175,7 +175,7 @@ impl Menu {
                 Showcase { title, detail, button: Some(button) }
             }
             2 => Showcase {
-                title: "A tu manera".into(),
+                title: "Personalizado".into(),
                 detail: "Gráficos, teclas, sonido, conexión y tu perfil.".into(),
                 button: None,
             },
@@ -463,7 +463,7 @@ fn draw(painter: &Painter, free: Rect, at: usize, settings: &Settings) {
         }
         2 => {
             let rate = match settings.frame_rate {
-                FrameRate::Screen => "Las del monitor".into(),
+                FrameRate::Screen => "Por defecto".into(),
                 FrameRate::Limit(limit) => format!("Hasta {limit}"),
                 FrameRate::Unlimited => "Sin límite".into(),
             };
