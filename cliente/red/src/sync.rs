@@ -14,6 +14,7 @@ use nucleo::{
     room::{Observer, Room},
     stadium::Team,
 };
+use replays::recorder::Recorder;
 
 const FRAMES_PER_MS: f64 = 0.06;
 /// Más allá de 2 segundos no se adivina la partida.
@@ -92,6 +93,9 @@ pub enum Notice {
     GameStopped,
     Goal(Team),
     Won(Team),
+    /// Alguien ha dado a la pelota.
+    Kick,
+    Paused(bool),
     /// La partida propia ya no es la del anfitrión, o ha vuelto a serlo.
     Desynced(bool),
 }
@@ -103,6 +107,8 @@ struct Scheduled {
     /// Número que le puso quien lo mandó.
     sequence: u32,
     event: Event,
+    /// La acción tal como llegó, para grabarla.
+    bytes: Box<[u8]>,
 }
 
 /// Mensajes ordenados por fotograma y, dentro de cada uno, por orden de llegada al anfitrión.
@@ -223,6 +229,27 @@ fn kicked(r: &mut Reader) -> Result<Failure, Failure> {
     Ok(Failure::Kicked { reason, ban, by })
 }
 
+/// Una grabación terminada. Convertirla en archivo lleva un rato: mejor fuera de la red.
+pub struct Recording {
+    recorder: Recorder,
+    end: u32,
+    /// La pidió el jugador; si no, es la automática de una partida.
+    pub by_hand: bool,
+}
+
+impl Recording {
+    pub fn seconds(&self) -> u32 {
+        self.recorder.frames(self.end) / 60
+    }
+
+    pub fn into_file(self) -> Vec<u8> {
+        self.recorder.finish(self.end)
+    }
+}
+
+/// Tras el aviso del protocolo, nadie espera una extrapolación mayor de un segundo.
+pub const EXTRAPOLATION: std::ops::RangeInclusive<i32> = -200..=1000;
+
 pub struct Timeline {
     room: Room,
     me: i32,
@@ -242,6 +269,11 @@ pub struct Timeline {
     next_sequence: u32,
     desynced: bool,
     checks: u32,
+    /// Milisegundos que el jugador quiere adelantar, además del retraso medido.
+    extrapolation: i32,
+    recorder: Option<(Recorder, bool)>,
+    record_matches: bool,
+    recordings: Vec<Recording>,
     notices: Vec<Notice>,
     outgoing: Vec<(Channel, Vec<u8>)>,
 }
@@ -268,6 +300,10 @@ impl Timeline {
             next_sequence: 1,
             desynced: false,
             checks: 0,
+            extrapolation: 0,
+            recorder: None,
+            record_matches: false,
+            recordings: Vec::new(),
             notices: Vec::new(),
             outgoing: Vec::new(),
         };
@@ -319,8 +355,7 @@ impl Timeline {
             return Err(Failure::Protocol);
         }
         if scheduled.frame == self.frame && scheduled.order <= self.applied {
-            self.applied += 1;
-            self.apply(scheduled.event);
+            self.apply_in_order(scheduled);
         } else {
             self.waiting.insert(scheduled);
         }
@@ -358,11 +393,20 @@ impl Timeline {
                 self.apply_next();
             }
             let mut notices = std::mem::take(&mut self.notices);
+            let (seen, playing) = (notices.len(), self.room.game.is_some());
             self.room.step(&mut Noted(&mut notices));
+            if let Some((recorder, _)) = &mut self.recorder {
+                for notice in &notices[seen..] {
+                    if let Notice::Goal(scorer) = notice {
+                        recorder.goal(self.frame + 1, *scorer);
+                    }
+                }
+            }
             self.notices = notices;
             self.closed = self.closed.wrapping_add(self.applied);
             self.applied = 0;
             self.frame += 1;
+            self.match_changed(playing);
         }
         while self.waiting.0.first().is_some_and(|e| e.frame == self.frame && e.order == self.applied) {
             self.apply_next();
@@ -372,8 +416,65 @@ impl Timeline {
 
     fn apply_next(&mut self) {
         let next = self.waiting.0.remove(0);
+        self.apply_in_order(next);
+    }
+
+    /// Aplica un mensaje que forma parte de la partida de todos.
+    fn apply_in_order(&mut self, scheduled: Scheduled) {
         self.applied += 1;
-        self.apply(next.event);
+        if let Some((recorder, _)) = &mut self.recorder {
+            recorder.event(self.frame, scheduled.event.by, &scheduled.bytes);
+        }
+        let playing = self.room.game.is_some();
+        self.apply(scheduled.event);
+        self.match_changed(playing);
+    }
+
+    /// Empieza y termina las grabaciones automáticas.
+    fn match_changed(&mut self, was_playing: bool) {
+        let playing = self.room.game.is_some();
+        if self.recorder.as_ref().is_some_and(|(recorder, by_hand)| recorder.full() || !by_hand && !playing) {
+            self.stop_recording();
+        }
+        if playing && !was_playing && self.record_matches && self.recorder.is_none() {
+            self.record(false);
+        }
+    }
+
+    fn record(&mut self, by_hand: bool) {
+        self.recorder = Some((Recorder::new(&self.room, self.frame), by_hand));
+    }
+
+    pub fn start_recording(&mut self) {
+        self.stop_recording();
+        self.record(true);
+    }
+
+    /// Termina la grabación en curso, si la hay.
+    pub fn stop_recording(&mut self) {
+        if let Some((recorder, by_hand)) = self.recorder.take() {
+            self.recordings.push(Recording { recorder, end: self.frame, by_hand });
+        }
+    }
+
+    pub fn recording(&self) -> bool {
+        self.recorder.is_some()
+    }
+
+    /// Graba sola cada partida, también la que ya esté en marcha.
+    pub fn record_matches(&mut self, wanted: bool) {
+        if wanted && !self.record_matches && self.recorder.is_none() && self.room.game.is_some() {
+            self.record(false);
+        }
+        self.record_matches = wanted;
+    }
+
+    pub fn take_recordings(&mut self) -> Vec<Recording> {
+        std::mem::take(&mut self.recordings)
+    }
+
+    pub fn set_extrapolation(&mut self, ms: i32) {
+        self.extrapolation = ms.clamp(*EXTRAPOLATION.start(), *EXTRAPOLATION.end());
     }
 
     fn apply(&mut self, event: Event) {
@@ -410,6 +511,8 @@ impl Timeline {
             }
             _ => {}
         }
+        let paused = |room: &Room| room.game.as_ref().is_some_and(|g| g.pause == 120);
+        let was_paused = paused(&self.room);
         let moved = match event.action {
             Action::SetTeam { player, .. } => self.room.player(player).map(|p| (player, p.team)),
             _ => None,
@@ -417,6 +520,9 @@ impl Timeline {
         let mut notices = std::mem::take(&mut self.notices);
         self.room.apply(event, &mut Noted(&mut notices));
         self.notices = notices;
+        if self.room.game.is_some() && paused(&self.room) != was_paused {
+            self.notices.push(Notice::Paused(!was_paused));
+        }
         if let Some((id, before)) = moved
             && let Some(player) = self.room.player(id)
             && player.team != before
@@ -432,7 +538,8 @@ impl Timeline {
         };
         let frame = self.frame + self.ahead(now) as u32;
         let event = Event { by: self.me, action: Action::Input(*input) };
-        self.predicted.insert(Scheduled { frame, order: 0, sequence: self.next_sequence, event });
+        let sequence = self.next_sequence;
+        self.predicted.insert(Scheduled { frame, order: 0, sequence, event, bytes: Box::default() });
         self.send(command, frame);
     }
 
@@ -474,10 +581,11 @@ impl Timeline {
             .into_iter()
             .flat_map(|queue| &queue.0)
             .filter(|e| matches!(e.event.action, Action::Input(_) | Action::Pause(_)))
-            .cloned()
+            .map(|e| (e.frame, e.event.clone()))
             .collect();
-        inputs.sort_by_key(|e| e.frame);
-        Snapshot { room: self.room.clone(), frame: self.frame, ahead: self.ahead(now), inputs }
+        inputs.sort_by_key(|(frame, _)| *frame);
+        let ahead = self.ahead(now + f64::from(self.extrapolation));
+        Snapshot { room: self.room.clone(), frame: self.frame, ahead, inputs }
     }
 
     pub fn room(&self) -> &Room {
@@ -510,14 +618,17 @@ impl Timeline {
 fn read_scheduled(r: &mut Reader) -> Result<Scheduled, Malformed> {
     let (frame, order) = (r.u32()?, r.varint()? as u32);
     let (by, sequence) = (r.u16()?.into(), r.u32()?);
-    Ok(Scheduled { frame, order, sequence, event: Event { by, action: Action::read(r)? } })
+    let before = r.rest();
+    let action = Action::read(r)?;
+    let bytes = before[..before.len() - r.remaining()].into();
+    Ok(Scheduled { frame, order, sequence, event: Event { by, action }, bytes })
 }
 
 pub struct Snapshot {
     room: Room,
     frame: u32,
     ahead: f64,
-    inputs: Vec<Scheduled>,
+    inputs: Vec<(u32, Event)>,
 }
 
 impl Snapshot {
@@ -527,8 +638,8 @@ impl Snapshot {
         let mut inputs = inputs.into_iter().peekable();
         let whole = ahead as u32;
         for step in 0..=whole {
-            while let Some(input) = inputs.next_if(|e| e.frame <= frame + step) {
-                room.apply(input.event, &mut ());
+            while let Some(input) = inputs.next_if(|(at, _)| *at <= frame + step) {
+                room.apply(input.1, &mut ());
             }
             if step < whole {
                 room.step(&mut ());
@@ -553,6 +664,9 @@ impl Observer for Noted<'_> {
     }
     fn game_won(&mut self, winner: Team) {
         self.0.push(Notice::Won(winner));
+    }
+    fn ball_kicked(&mut self, _player: i32) {
+        self.0.push(Notice::Kick);
     }
 }
 
@@ -782,6 +896,109 @@ mod tests {
         let check = host.check();
         client.receive(&check, 0.0).unwrap();
         assert_eq!(client.take_notices(), [Notice::Desynced(false)]);
+    }
+
+    /// Reproduce una grabación entera y devuelve la sala en la que acaba.
+    fn replay(recording: Recording) -> (Room, usize) {
+        let mut replay = replays::Replay::open(&recording.into_file()).unwrap();
+        while replay.step(&mut ()) {}
+        (replay.room().clone(), replay.goals().len())
+    }
+
+    #[test]
+    fn la_grabacion_acaba_igual_que_la_sala() {
+        let mut host = Host::new();
+        // La pelota ya va hacia la portería: habrá un gol grabado.
+        let game = host.room.game.as_mut().unwrap();
+        game.phase = nucleo::room::phase::PLAYING;
+        (game.discs[0].pos.x, game.discs[0].speed.x) = (0.0, 5.0);
+        let mut client = host.join(1);
+        let advance = |host: &mut Host, client: &mut Timeline, frames: u32, seed: i32| {
+            for frame in 0..frames {
+                if frame % 9 == 0 {
+                    let input = (frame as i32 * 7 + seed) % 32;
+                    let message = host.command(1 + (frame % 2) as u16, 0, &Command::Input(input));
+                    client.receive(&message, 0.0).unwrap();
+                }
+                host.step();
+            }
+            client.receive(&host.mark(), 0.0).unwrap();
+        };
+        advance(&mut host, &mut client, 10, 3);
+        client.start_recording();
+        assert!(client.recording());
+        advance(&mut host, &mut client, 1200, 5);
+        client.stop_recording();
+        let recording = client.take_recordings().pop().unwrap();
+        assert_eq!((recording.seconds(), recording.by_hand), (20, true));
+        let (room, goals) = replay(recording);
+        assert_eq!(room.checksum(), client.room().checksum());
+        let seen = client.take_notices().iter().filter(|n| matches!(n, Notice::Goal(_))).count();
+        assert_eq!((goals, seen > 0), (seen, true));
+        assert!(!client.recording() && client.take_recordings().is_empty());
+    }
+
+    #[test]
+    fn graba_sola_cada_partida() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        // La que ya estaba en marcha también cuenta.
+        client.record_matches(true);
+        assert!(client.recording());
+        let mut say = |client: &mut Timeline, kind: u8| {
+            for _ in 0..60 {
+                host.step();
+            }
+            client.receive(&host.mark(), 0.0).unwrap();
+            let message = host.event(0, 0, |w| w.u8(kind));
+            client.receive(&message, 0.0).unwrap();
+        };
+        say(&mut client, 8);
+        assert!(!client.recording());
+        say(&mut client, 7);
+        assert!(client.recording());
+        say(&mut client, 8);
+        let recordings = client.take_recordings();
+        assert_eq!(recordings.iter().map(|r| (r.seconds(), r.by_hand)).collect::<Vec<_>>(), [(1, false), (1, false)]);
+        recordings.into_iter().for_each(|recording| assert!(replay(recording).0.game.is_some()));
+        // La que pide el jugador no se corta al acabar la partida.
+        client.start_recording();
+        say(&mut client, 7);
+        say(&mut client, 8);
+        assert!(client.recording() && client.take_recordings().is_empty());
+    }
+
+    #[test]
+    fn la_extrapolacion_solo_adelanta_lo_que_se_ve() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        let run = host.command(2, 1, &Command::Input(input::LEFT));
+        client.receive(&run, 0.0).unwrap();
+        client.receive(&host.pong(500.0, 0.0), 0.0).unwrap();
+        let normal = position(&client.snapshot(100.0).simulate(), 2);
+        client.set_extrapolation(100);
+        assert!(position(&client.snapshot(100.0).simulate(), 2) < normal);
+        client.take_outgoing(0.0);
+        client.command(&Command::Input(input::RIGHT), 0.0);
+        let sent = client.take_outgoing(0.0).pop().unwrap().1;
+        assert_eq!(sent[1..5], 500u32.to_be_bytes());
+        client.set_extrapolation(-200);
+        assert_eq!(position(&client.snapshot(100.0).simulate(), 2), position(client.room(), 2));
+    }
+
+    #[test]
+    fn se_sabe_quien_escribe() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        for typing in [true, false] {
+            let message = host.command(2, 0, &Command::Typing(typing));
+            client.receive(&message, 0.0).unwrap();
+            assert_eq!(client.room().player(2).unwrap().typing, typing);
+            assert_eq!(client.room().checksum(), host.room.checksum());
+        }
+        let message = host.command(2, 0, &Command::SetAvatar(Some("10x".into())));
+        client.receive(&message, 0.0).unwrap();
+        assert_eq!(client.room().player(2).unwrap().avatar, Some("10".into()));
     }
 
     #[test]

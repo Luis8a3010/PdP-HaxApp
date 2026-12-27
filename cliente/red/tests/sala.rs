@@ -60,6 +60,9 @@ impl Host {
                 origin: "http://127.0.0.1".into(),
                 stun: None,
             },
+            token: None,
+            record_matches: true,
+            extrapolation: 0,
         })
     }
 }
@@ -123,6 +126,14 @@ fn entra_juega_y_sale_sin_desincronizarse() {
     println!("ping sin red de por medio: {:.1} ms", session.health().ping);
     let (me, snapshot) = session.snapshot().unwrap();
     assert!(snapshot.simulate().player(me).unwrap().disc.is_some());
+
+    // Lo grabado se puede volver a abrir y dura lo que se ha jugado.
+    session.stop_recording();
+    let recording = session.take_recordings().pop().expect("no grabó la partida");
+    assert!((20..30).contains(&recording.seconds()), "{}", recording.seconds());
+    let mut replay = replays::Replay::open(&recording.into_file()).unwrap();
+    while replay.step(&mut ()) {}
+    assert!(replay.room().player(me).is_some());
 
     session.chat("!eco");
     let deadline = Instant::now() + Duration::from_secs(5);

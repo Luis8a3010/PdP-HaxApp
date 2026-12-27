@@ -23,6 +23,7 @@ pub enum Action {
         style: u8,
         sound: u8,
     },
+    /// 0 si está escribiendo, 1 si ya no.
     ChatIndicator(u8),
     /// Suma de control de la sala según el anfitrión.
     ConsistencyCheck(i32),
@@ -85,8 +86,14 @@ pub enum Action {
 pub enum Command {
     Input(i32),
     Chat(Text),
-    SetTeam { player: i32, team: Team },
+    SetTeam {
+        player: i32,
+        team: Team,
+    },
     Desynced(bool),
+    /// Está escribiendo, o ha dejado de hacerlo.
+    Typing(bool),
+    SetAvatar(Option<Text>),
 }
 
 impl Command {
@@ -110,6 +117,18 @@ impl Command {
             Self::Desynced(desynced) => {
                 w.u8(16);
                 w.bool(*desynced);
+            }
+            Self::Typing(typing) => {
+                w.u8(1);
+                w.bool(!typing);
+            }
+            Self::SetAvatar(avatar) => {
+                let mut avatar = avatar.clone();
+                if let Some(avatar) = &mut avatar {
+                    avatar.truncate(2);
+                }
+                w.u8(18);
+                w.optional_text(avatar.as_ref());
             }
         }
     }
@@ -295,6 +314,11 @@ impl Room {
             Action::Pings(pings) if is_room => {
                 for (player, ping) in self.players.iter_mut().zip(pings) {
                     player.ping = ping;
+                }
+            }
+            Action::ChatIndicator(value @ (0 | 1)) => {
+                if let Some(player) = self.player_mut(by) {
+                    player.typing = value == 0;
                 }
             }
             Action::SetAvatar(avatar) => {

@@ -10,6 +10,7 @@ use nucleo::{
     stadium::Team,
 };
 
+pub mod recorder;
 pub mod reference;
 
 const MAX_BYTES: usize = 100 << 20;

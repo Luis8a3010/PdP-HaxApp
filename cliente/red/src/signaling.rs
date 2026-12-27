@@ -42,9 +42,8 @@ pub struct Signaling {
 }
 
 impl Signaling {
-    pub fn connect(servers: &Servers, room: &RoomId, offer: &Offer) -> Result<Self, Rejection> {
-        let uri: Uri =
-            format!("{}client?id={}", servers.signaling, room.as_str()).parse().map_err(|_| Rejection::Unreachable)?;
+    pub fn connect(servers: &Servers, room: &RoomId, token: Option<&str>, offer: &Offer) -> Result<Self, Rejection> {
+        let uri: Uri = address(servers, room, token).parse().map_err(|_| Rejection::Unreachable)?;
         let host = uri.host().ok_or(Rejection::Unreachable)?;
         let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
         let stream = (host, port)
@@ -88,6 +87,17 @@ impl Signaling {
         let _ = self.socket.close(None);
         let _ = self.socket.flush();
     }
+}
+
+fn address(servers: &Servers, room: &RoomId, token: Option<&str>) -> String {
+    let mut address = format!("{}client?id={}", servers.signaling, room.as_str());
+    // El permiso viene de una página web: solo pasa si no puede cambiar el resto de la dirección.
+    let safe = |t: &&str| t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b));
+    if let Some(token) = token.filter(safe) {
+        address.push_str("&token=");
+        address.push_str(token);
+    }
+    address
 }
 
 fn candidate_json(candidate: &str) -> Value {
@@ -145,6 +155,15 @@ mod tests {
         let candidate = reply(4, &[r#"{"candidate":"candidate:2"}"#]);
         assert_eq!(decode_reply(&candidate), Ok(Some(Reply::Candidate("candidate:2".into()))));
         assert_eq!(decode_reply(&[9, 1, 2]), Ok(None));
+    }
+
+    #[test]
+    fn el_permiso_del_captcha_va_en_la_direccion() {
+        let (servers, room) = (Servers::default(), RoomId::parse("abcDEF_-123").unwrap());
+        let plain = "wss://p2p.haxball.com/client?id=abcDEF_-123";
+        assert_eq!(address(&servers, &room, None), plain);
+        assert_eq!(address(&servers, &room, Some("a1.B_-")), format!("{plain}&token=a1.B_-"));
+        assert_eq!(address(&servers, &room, Some("a&id=otra")), plain);
     }
 
     #[test]

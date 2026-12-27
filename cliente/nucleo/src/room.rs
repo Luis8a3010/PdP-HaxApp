@@ -54,6 +54,8 @@ pub struct Player {
     pub disc: Option<usize>,
     /// El último dato que mandó la sala. No forma parte del estado guardado.
     pub ping: i32,
+    /// Está escribiendo en el chat. Tampoco se guarda.
+    pub typing: bool,
     /// Número del protocolo sin uso conocido. Se conserva para que la suma de control cuadre.
     pub(crate) reserved: i32,
 }
@@ -540,6 +542,7 @@ impl Player {
             team: Team::read(r)?,
             disc: None,
             ping: 0,
+            typing: false,
         };
         if let (Ok(index), Some(game)) = (usize::try_from(r.i16()?), game)
             && let Some(disc) = game.discs.get_mut(index)

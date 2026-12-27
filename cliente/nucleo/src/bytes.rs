@@ -78,6 +78,11 @@ impl<'a> Reader<'a> {
         self.rest.len()
     }
 
+    /// Lo que falta por leer.
+    pub fn rest(&self) -> &'a [u8] {
+        self.rest
+    }
+
     read_number!(u8: u8, i8: i8, u16: u16, i16: i16, u32: u32, i32: i32, f32: f32, f64: f64);
 
     pub fn bool(&mut self) -> Result<bool> {
@@ -160,6 +165,14 @@ macro_rules! write_number {
 }
 
 impl Writer {
+    pub fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
     write_number!(u8: u8, i8: i8, u16: u16, i16: i16, u32: u32, i32: i32, f64: f64);
 
     pub fn bool(&mut self, value: bool) {

@@ -19,7 +19,7 @@ use nucleo::{event::Command, stadium::Team};
 use crate::{
     identity::Identity,
     signaling::{Offer, Reply, Signaling},
-    sync::{self, Channel, Failure, Notice, Profile, Snapshot, Timeline, Welcome},
+    sync::{self, Channel, Failure, Notice, Profile, Recording, Snapshot, Timeline, Welcome},
     transport::{FAST, Lost, ORDERED, Transport, parse_candidate},
 };
 
@@ -111,7 +111,7 @@ impl fmt::Display for Rejection {
         f.write_str(match self {
             Self::Unreachable => "No se pudo conectar con el servidor de HaxBall. Revisa tu conexión",
             Self::Closed => "Esa sala no existe o ya se ha cerrado",
-            Self::Captcha => "La sala pide un captcha, y esta versión todavía no puede mostrarlo",
+            Self::Captcha => "La sala pide resolver un captcha",
             Self::Full => "La sala está llena",
             Self::WrongPassword => "La contraseña no es correcta",
             Self::Banned => "Estás vetado en esa sala",
@@ -157,6 +157,10 @@ pub struct Join {
     pub profile: Profile,
     pub identity: Identity,
     pub servers: Servers,
+    /// Permiso que da HaxBall a quien resuelve el captcha de una sala.
+    pub token: Option<String>,
+    pub record_matches: bool,
+    pub extrapolation: i32,
 }
 
 struct State {
@@ -174,6 +178,8 @@ struct Shared {
     start: Instant,
     profile: Profile,
     identity: Identity,
+    record_matches: bool,
+    extrapolation: i32,
 }
 
 pub struct Session {
@@ -186,19 +192,27 @@ pub struct Health {
     pub ping: f64,
     pub desynced: bool,
     pub checks: u32,
+    pub recording: bool,
 }
 
 impl Session {
     pub fn join(join: Join) -> Self {
-        let Join { room, password, profile, identity, servers } = join;
+        let Join { room, password, profile, identity, servers, token, record_matches, extrapolation } = join;
         let start = Instant::now();
         let state =
             State { status: Status::Contacting, transport: None, timeline: None, early: Vec::new(), last_heard: start };
-        let shared =
-            Arc::new(Shared { state: Mutex::new(state), leaving: AtomicBool::new(false), start, profile, identity });
+        let shared = Arc::new(Shared {
+            state: Mutex::new(state),
+            leaving: AtomicBool::new(false),
+            start,
+            profile,
+            identity,
+            record_matches,
+            extrapolation,
+        });
         let worker = Arc::clone(&shared);
         thread::spawn(move || {
-            if let Err(rejection) = enter(&worker, &room, password.as_deref(), &servers) {
+            if let Err(rejection) = enter(&worker, &room, password.as_deref(), token.as_deref(), &servers) {
                 worker.lock().end(End::Rejected(rejection));
             }
         });
@@ -223,6 +237,40 @@ impl Session {
         if let Some(player) = me {
             self.command(&Command::SetTeam { player, team });
         }
+    }
+
+    pub fn set_avatar(&self, avatar: Option<&str>) {
+        self.command(&Command::SetAvatar(avatar.map(Into::into)));
+    }
+
+    /// Avisa a los demás de que se está escribiendo.
+    pub fn typing(&self, typing: bool) {
+        self.command(&Command::Typing(typing));
+    }
+
+    pub fn set_extrapolation(&self, ms: i32) {
+        self.timeline(|t| t.set_extrapolation(ms));
+    }
+
+    pub fn start_recording(&self) {
+        self.timeline(Timeline::start_recording);
+    }
+
+    pub fn stop_recording(&self) {
+        self.timeline(Timeline::stop_recording);
+    }
+
+    pub fn record_matches(&self, wanted: bool) {
+        self.timeline(|t| t.record_matches(wanted));
+    }
+
+    /// Las grabaciones terminadas. Siguen aquí aunque se haya cortado la conexión.
+    pub fn take_recordings(&self) -> Vec<Recording> {
+        self.timeline(Timeline::take_recordings).unwrap_or_default()
+    }
+
+    fn timeline<T>(&self, action: impl FnOnce(&mut Timeline) -> T) -> Option<T> {
+        self.shared.lock().timeline.as_mut().map(action)
     }
 
     fn command(&self, command: &Command) {
@@ -250,6 +298,7 @@ impl Session {
             ping: t.ping(),
             desynced: t.desynced(),
             checks: t.checks(),
+            recording: t.recording(),
         })
     }
 }
@@ -332,6 +381,8 @@ impl State {
             }
             Welcome::Inside(timeline) => {
                 let timeline = self.timeline.insert(*timeline);
+                timeline.set_extrapolation(shared.extrapolation);
+                timeline.record_matches(shared.record_matches);
                 for message in std::mem::take(&mut self.early) {
                     timeline.receive(&message, now)?;
                 }
@@ -345,9 +396,15 @@ impl State {
 }
 
 /// Intenta entrar; si los dos PC no se ven, lo repite una vez al revés, como la web.
-fn enter(shared: &Arc<Shared>, room: &RoomId, password: Option<&str>, servers: &Servers) -> Result<(), Rejection> {
-    match attempt(shared, room, password, servers, false) {
-        Err(Rejection::NoRoute) => attempt(shared, room, password, servers, true),
+fn enter(
+    shared: &Arc<Shared>,
+    room: &RoomId,
+    password: Option<&str>,
+    token: Option<&str>,
+    servers: &Servers,
+) -> Result<(), Rejection> {
+    match attempt(shared, room, password, token, servers, false) {
+        Err(Rejection::NoRoute) => attempt(shared, room, password, token, servers, true),
         result => result,
     }
 }
@@ -356,6 +413,7 @@ fn attempt(
     shared: &Arc<Shared>,
     room: &RoomId,
     password: Option<&str>,
+    token: Option<&str>,
     servers: &Servers,
     reverse: bool,
 ) -> Result<(), Rejection> {
@@ -370,7 +428,7 @@ fn attempt(
         state.transport = Some(transport);
     }
     let offer = Offer { sdp, candidates, password: password.map(Into::into), reverse };
-    let mut signaling = Signaling::connect(servers, room, &offer)?;
+    let mut signaling = Signaling::connect(servers, room, token, &offer)?;
     let network = Arc::clone(shared);
     let network_socket = Arc::clone(&socket);
     thread::spawn(move || attend(&network, &network_socket));
