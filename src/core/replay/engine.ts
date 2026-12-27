@@ -61,6 +61,7 @@ export interface EngineCallbacks {
   onGameStop?(): void
   onGameEnd?(winner: number): void
   onTeamGoal?(team: number): void
+  onAnnouncement?(text: string): void
   onPlayerBallKick?(player: number): void
   onCollisionDiscVsDisc?(disc1: number, player1: number | null, disc2: number, player2: number | null): void
 }

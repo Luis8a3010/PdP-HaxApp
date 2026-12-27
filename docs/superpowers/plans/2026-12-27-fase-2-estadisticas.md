@@ -30,7 +30,7 @@ Los bots de las salas anuncian goleador, asistencia y goles en propia: 298 goles
 2. **Estadísticas.** `computeStats(data, match): MatchStats` con pruebas de situaciones a mano: pase, rebote, pérdida, tiro, atajada, asistencia, gol en propia, saque de banda, pausa, cambio de equipo y mapa sin porterías.
 3. **Contraste.** Comparar goleador, asistencia y gol en propia con los anuncios. Objetivo: 95 % de goleadores. Revisar cada diferencia y anotar el resultado en el diseño.
 4. **Interfaz.** Pestañas Resumen, Jugadores y Jugadas; mapa de calor y filtro al elegir jugador; línea de tiempo con filtros. Prueba completa en la app.
-5. **Cierre.** Revisión independiente, correcciones, ejecutable y README.
+5. **Cierre.** Repaso del código, correcciones, ejecutable y README.
 
 ## Casos a vigilar
 

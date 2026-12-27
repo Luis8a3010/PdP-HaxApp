@@ -1,7 +1,7 @@
 # Diseño: analizador de replays de HaxBall
 
 - Fecha: 2026-12-26
-- Estado: aprobado por Luis el 2026-12-26; fase 0 superada
+- Estado: aprobado por Luis el 2026-12-26; fase 0 superada; fases 1 y 2 construidas
 - Alcance: primera versión de la app. Jugar online tendrá su propio diseño.
 
 Lo marcado con **(propuesta)** lo decidió Claude y Luis todavía puede cambiarlo.
@@ -103,7 +103,7 @@ Son definiciones iniciales. Los umbrales estarán en un solo lugar y se ajustar�
 | Pérdida | La posesión pasa de un jugador a un rival, salvo tras un tiro |
 | Tiro | Patada cuya trayectoria, sin más toques, cruzaría la portería rival o pasaría cerca |
 | Atajada | Toque de un rival que evita que un tiro a puerta entre |
-| Gol y asistencia | Último toque del equipo que marca, y el compañero que tocó antes sin toque rival; si el último toque es del rival, se marca como posible gol en propia |
+| Gol y asistencia | Último toque del equipo que marca, y el compañero que tocó antes sin toque rival; si el último toque es del rival, es gol en propia, salvo que desviara un tiro que ya iba a puerta. Un rebote de menos de 0,5 s en un rival no anula la asistencia |
 
 Casos que debe manejar:
 
@@ -191,8 +191,16 @@ Prueba hecha con 67 replays locales de Luis (1289 minutos), sin subir ninguno:
 - Retroceder obliga a simular desde el inicio (0,6 a 1,4 segundos). El visor guardará las posiciones para saltar al instante.
 - Casi todos los replays son de Real Soccer con 8 jugadores en cancha; hay algunos x11 y uno de futsal.
 
+## Resultado de la fase 2 (2026-12-27)
+
+Los bots de las salas anuncian el autor de cada gol en el chat. Se compararon los 298 goles anunciados en los replays locales:
+
+- **Autor, 274 goles con un solo nombre:** coinciden 273. El otro es un tiro que, según el cálculo, no iba a puerta y tocó un defensa: el bot lo da al que tiró y la app, en propia.
+- **Autor, 24 goles desviados:** el bot nombra al que tiró y al que desvió. La app da 15 al primero y 9 en propia, según si el tiro iba a puerta.
+- **Asistencias, 253 goles comparables:** coinciden 215. El resto viene de la regla: los bots la dan aunque el rival conserve el balón un rato, y algunos la anulan si pasa mucho tiempo.
+- En 1103 minutos no hay contradicciones entre tiros, goles y atajadas.
+- Por cada 10 minutos salen de media 119 pases, 81 pérdidas y 8 tiros, sumando los dos equipos.
+
 ## Sin comprobar todavía
 
-- Que las jugadas se vean igual que en el visor oficial.
-- Que funcione dentro de Electron ya empaquetado.
-- Cuál es el nick de Luis. Aparece «Luih», pero no está confirmado.
+- Pases, pérdidas, tiros y atajadas contra partidas anotadas a mano: los bots no los anuncian. Hasta entonces, la fase 2 no se da por cerrada.

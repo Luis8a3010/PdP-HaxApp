@@ -2,7 +2,7 @@
 
 Cliente de escritorio no oficial para [HaxBall](https://www.haxball.com), centrado en el **análisis de partidas**: replays, estadísticas y consejos para mejorar.
 
-> Estado: visor de replays funcionando (fase 1). Las estadísticas y los consejos vienen después.
+> Estado: visor (fase 1) y estadísticas (fase 2) funcionando. Los consejos vienen después.
 
 ## Esquema de trabajo (propuesta)
 
@@ -10,7 +10,7 @@ Cliente de escritorio no oficial para [HaxBall](https://www.haxball.com), centra
 |---|---|
 | 0. Prueba técnica (hecha) | 67 replays `.hbr2` reales leídos; los goles coinciden |
 | 1. Visor (lista para probar) | Abrir un replay, reproducirlo y saltar en el tiempo |
-| 2. Estadísticas | Resumen, jugadores y línea de tiempo |
+| 2. Estadísticas (lista para probar) | Resumen, jugadores y línea de tiempo |
 | 3. Consejos | Recomendaciones enlazadas a la jugada que las justifica |
 | 4. Evolución e instalador | Comparación entre partidas y versión instalable |
 | Después | Entrar a salas y jugar online |
@@ -29,7 +29,7 @@ npm run dev
 | Comando | Qué hace |
 |---|---|
 | `npm run dist` | Crea el ejecutable portable en `dist/` |
-| `npm test` | Pruebas del lector, la biblioteca y el visor |
+| `npm test` | Pruebas del lector, las estadísticas, la biblioteca y el visor |
 | `npm run test:e2e` | Pruebas de la app completa |
 | `npm run typecheck` | Comprueba los tipos |
 

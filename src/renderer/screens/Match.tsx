@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { longestMatch, matchMinutes, withoutWarmups } from '../../core/replay/summary'
 import { DISC_STRIDE, type Goal, type Match, type ReplayData } from '../../core/replay/types'
+import { computeStats, type EventType } from '../../core/stats/compute'
 import type { ReplayEntry } from '../../shared/library'
+import { formatClock } from '../format'
 import { useReplay } from '../useReplay'
 import { fitCamera, followCamera } from '../viewer/camera'
 import { drawFrame } from '../viewer/draw'
 import { createPlayback, SPEEDS } from '../viewer/playback'
+import { EVENT_FILTERS, eventLabel, Players, Plays, Summary } from './Stats'
 
-const formatClock = (seconds: number) => {
-  const total = Math.floor(seconds)
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
-}
+type Tab = 'summary' | 'players' | 'plays'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'summary', label: 'Resumen' }, { id: 'players', label: 'Jugadores' }, { id: 'plays', label: 'Jugadas' }
+]
 
 export function MatchScreen({ entry, onBack }: { entry: ReplayEntry; onBack(): void }) {
   const replay = useReplay(entry.id)
@@ -71,6 +74,20 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const playback = useMemo(() => createPlayback(match), [match])
   const [follow, setFollow] = useState(false)
+  const [tab, setTab] = useState<Tab>('summary')
+  const [selected, setSelected] = useState<number | null>(null)
+  const [types, setTypes] = useState<EventType[]>(['goal', 'shot', 'loss'])
+  const stats = useMemo(() => computeStats(data, match), [data, match])
+  const available = stats.available ? stats : null
+  const hasShots = !!available && available.teams.red.shots !== null
+  const events = useMemo(() => (available?.events ?? []).filter((e) =>
+    types.includes(e.type) && (selected === null || e.player === selected || e.assist === selected)
+  ), [available, types, selected])
+  // Sin estadísticas, la línea de tiempo muestra al menos los goles.
+  const markers = useMemo(() => (available
+    ? events.map((e) => ({ type: e.type, team: e.team, frame: e.frame, label: eventLabel(e, available, data.clock) }))
+    : match.goals.map((g) => ({ type: 'goal', team: g.team, frame: g.frame, label: `Gol, ${g.red} - ${g.blue}` }))
+  ), [available, events, match, data])
   const [view, setView] = useState({ frame: playback.frame, playing: false, speed: playback.speed })
 
   useEffect(() => {
@@ -109,7 +126,7 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
     function onKey(event: KeyboardEvent): void {
       const target = event.target as HTMLElement
       if (target.tagName === 'SELECT') return
-      if (event.key === ' ' && (target.tagName === 'BUTTON' || event.repeat)) return
+      if (event.key === ' ' && (target.matches('button, [type=checkbox]') || event.repeat)) return
       if (event.key === 'ArrowLeft') playback.skip(-5)
       else if (event.key === 'ArrowRight') playback.skip(5)
       else if (event.key === ' ') playback.playing ? playback.pause() : playback.play()
@@ -118,7 +135,9 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
     }
     // Tras un clic, el botón suelta el foco para que el espacio siga siendo la pausa.
     function onClick(event: MouseEvent): void {
-      if (event.detail > 0) (document.activeElement as HTMLElement | null)?.blur()
+      const active = document.activeElement as HTMLElement | null
+      // Un desplegable se cerraría al perder el foco.
+      if (event.detail > 0 && active?.tagName !== 'SELECT') active?.blur()
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('click', onClick)
@@ -131,8 +150,11 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
   const score = scoreAt(match, view.frame)
   const clock = formatClock(data.clock[view.frame]!)
   const length = match.endFrame - match.startFrame
-  const goalLabel = (goal: Goal) =>
-    `Gol ${goal.team === 1 ? 'rojo' : 'azul'}, ${goal.red} - ${goal.blue}, ${formatClock(data.clock[goal.frame]!)}`
+  const goalLabel = (goal: Goal, author?: string, own?: boolean) =>
+    `Gol ${goal.team === 1 ? 'rojo' : 'azul'}${author ? ` de ${author}${own ? ' en propia' : ''}` : ''}, ` +
+    `${goal.red} - ${goal.blue}, ${formatClock(data.clock[goal.frame]!)}`
+  const toggle = (type: EventType) =>
+    setTypes((list) => (list.includes(type) ? list.filter((t) => t !== type) : [...list, type]))
 
   return (
     <div className="viewer">
@@ -150,15 +172,33 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
             min={match.startFrame} max={match.endFrame} value={view.frame}
             onChange={(event) => playback.seek(Number(event.target.value))}
           />
-          {match.goals.map((goal) => (
+          {markers.map((event, i) => (
             <button
-              key={goal.frame} tabIndex={-1} aria-hidden title={goalLabel(goal)}
-              className={goal.team === 1 ? 'marker red' : 'marker blue'}
-              style={{ '--at': (goal.frame - match.startFrame) / length } as CSSProperties}
-              onClick={() => playback.goToEvent(goal.frame)}
+              key={i} tabIndex={-1} aria-hidden title={event.label}
+              className={`marker ${event.type} ${event.team === 1 ? 'red' : 'blue'}`}
+              style={{ '--at': (event.frame - match.startFrame) / length } as CSSProperties}
+              onClick={() => playback.goToEvent(event.frame)}
             />
           ))}
         </div>
+        {available && (
+          <div className="filters">
+            <div role="group" aria-label="Jugadas en la línea de tiempo">
+              {EVENT_FILTERS.filter(({ type }) => hasShots || (type !== 'shot' && type !== 'save')).map(({ type, label }) => (
+                <button key={type} aria-pressed={types.includes(type)} onClick={() => toggle(type)}>{label}</button>
+              ))}
+            </div>
+            <select
+              aria-label="Jugador" value={selected ?? ''}
+              onChange={(event) => setSelected(event.target.value === '' ? null : Number(event.target.value))}
+            >
+              <option value="">Todos los jugadores</option>
+              {available.players.map((player, i) => (
+                <option key={i} value={i}>{player.name} ({player.team === 1 ? 'rojo' : 'azul'})</option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="controls">
           <button onClick={() => playback.skip(-5)}>Atrás 5 s</button>
           <button className="primary" onClick={() => (playback.playing ? playback.pause() : playback.play())}>
@@ -176,19 +216,46 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
         </div>
       </section>
       <aside>
-        <h2 id="goles">Goles</h2>
-        {match.goals.length === 0 && <p className="muted">No hubo goles.</p>}
-        <ul aria-labelledby="goles">
-          {match.goals.map((goal) => (
-            <li key={goal.frame}>
-              <button aria-label={goalLabel(goal)} onClick={() => playback.goToEvent(goal.frame)}>
-                <span>{formatClock(data.clock[goal.frame]!)}</span>
-                <b className={goal.team === 1 ? 'red' : 'blue'}>{goal.team === 1 ? 'Rojo' : 'Azul'}</b>
-                <span>{goal.red} - {goal.blue}</span>
-              </button>
-            </li>
+        <div role="group" aria-label="Análisis" className="tabs">
+          {TABS.map(({ id, label }) => (
+            <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
           ))}
-        </ul>
+        </div>
+        {!stats.available && <p className="muted">{stats.reason}</p>}
+        {available && tab === 'players' && (
+          <Players data={data} match={match} stats={available} selected={selected} onSelect={setSelected} />
+        )}
+        {available && tab === 'plays' && (
+          <Plays events={events} stats={available} clock={data.clock} onGo={playback.goToEvent} />
+        )}
+        {tab === 'summary' && (
+          <>
+            {available && <Summary stats={available} />}
+            <h2 id="goles">Goles</h2>
+            {match.goals.length === 0 && <p className="muted">No hubo goles.</p>}
+            <ul aria-labelledby="goles" className="plays">
+              {match.goals.map((goal) => {
+                const event = available?.events.find((e) => e.type === 'goal' && e.frame === goal.frame)
+                const author = event && available!.players[event.player]!.name
+                return (
+                  <li key={goal.frame}>
+                    <button aria-label={goalLabel(goal, author, event?.own)} onClick={() => playback.goToEvent(goal.frame)}>
+                      <span>{formatClock(data.clock[goal.frame]!)}</span>
+                      <span className="who">
+                        <i className={`dot ${goal.team === 1 ? 'red' : 'blue'}`} />
+                        {author ?? (goal.team === 1 ? 'Rojo' : 'Azul')}{event?.own && ' (en propia)'}
+                      </span>
+                      <span>{goal.red} - {goal.blue}</span>
+                      {event?.assist !== undefined && (
+                        <span className="what">Asistencia de {available!.players[event.assist]!.name}</span>
+                      )}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
         {match.partial && <p className="muted">El replay no incluye la partida completa.</p>}
       </aside>
     </div>
