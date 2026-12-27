@@ -111,26 +111,34 @@ impl Replay {
         if self.frame >= self.total_frames {
             return false;
         }
-        while self.next_frame == Some(self.frame) {
-            let mut r = Reader::new(&self.content[self.position..]);
-            let event = Event::read(&mut r);
-            self.position = self.content.len() - r.remaining();
-            // Al abrir ya se comprobó que todos se leen bien.
-            if let Ok(event) = event {
-                if let (0, &Action::ConsistencyCheck(expected)) = (event.by, &event.action) {
-                    match self.room.checksum() {
-                        own if own == expected => self.checks.equal += 1,
-                        own => self.checks.wrong.push((self.frame, own, expected)),
-                    }
-                }
-                self.room.apply(event, observer);
-            }
-            if self.read_next_frame(self.frame).is_err() {
-                self.next_frame = None;
-            }
-        }
+        while self.apply_next(observer) {}
         self.frame += 1;
         self.room.step(observer);
+        true
+    }
+
+    /// Aplica el próximo mensaje de este fotograma. Devuelve `false` si ya no queda ninguno.
+    /// Solo hace falta para mirar la sala entre un mensaje y otro: `step` los aplica todos.
+    pub fn apply_next(&mut self, observer: &mut dyn Observer) -> bool {
+        if self.frame >= self.total_frames || self.next_frame != Some(self.frame) {
+            return false;
+        }
+        let mut r = Reader::new(&self.content[self.position..]);
+        let event = Event::read(&mut r);
+        self.position = self.content.len() - r.remaining();
+        // Al abrir ya se comprobó que todos se leen bien.
+        if let Ok(event) = event {
+            if let (0, &Action::ConsistencyCheck(expected)) = (event.by, &event.action) {
+                match self.room.checksum() {
+                    own if own == expected => self.checks.equal += 1,
+                    own => self.checks.wrong.push((self.frame, own, expected)),
+                }
+            }
+            self.room.apply(event, observer);
+        }
+        if self.read_next_frame(self.frame).is_err() {
+            self.next_frame = None;
+        }
         true
     }
 

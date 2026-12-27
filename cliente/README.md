@@ -1,13 +1,14 @@
 # Cliente de HaxBall en Rust
 
-En construcción. Ya sirve para jugar y para crear salas propias. Faltan el análisis y el instalador. Los replays todavía se ven con la app anterior. El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
+En construcción. Ya sirve para jugar y para crear salas propias. Faltan las pantallas del análisis y el instalador. Los replays todavía se ven con la app anterior. El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
 
 - `nucleo`: física, mapas `.hbs`, reglas y estado de la sala.
 - `replays`: lectura y escritura de `.hbr2`, y el programa `reproducir`.
+- `analisis`: estadísticas, consejos y evolución a partir de los replays, y el programa `analizar`. Aún no tiene pantallas.
 - `red`: lista de salas, conexión, salas propias, sincronización y grabación de la partida. No sabe nada de la ventana.
 - `app`: ventana, dibujo, teclas, sonido y captcha.
 - `arbitro`: programas de Node que calculan lo mismo con node-haxball para comparar. No forman parte del cliente.
-- `pruebas`: partidas y mapas inventados, y sus huellas.
+- `pruebas`: partidas y mapas inventados, sus huellas y sus cifras.
 
 ## Probarlo
 
@@ -107,9 +108,17 @@ node cliente/arbitro/huellas.mjs huellas partida.hbr2
 cargo run --release --manifest-path cliente/Cargo.toml --bin reproducir -- --comparar huellas partida.hbr2
 ```
 
+Las cifras del análisis se comparan igual, con las del analizador de `src/core`. La carpeta `cifras` lleva nombres de jugadores:
+
+```sh
+node cliente/arbitro/analisis.mjs cifras partida.hbr2
+cargo run --release --manifest-path cliente/Cargo.toml --bin analizar -- --comparar cifras partida.hbr2
+```
+
 Si se cambia `escenas.mjs`, hay que regenerar las pruebas:
 
 ```sh
 node cliente/arbitro/escenas.mjs cliente/pruebas
 node cliente/arbitro/huellas.mjs cliente/pruebas cliente/pruebas/*.hbr2
+node cliente/arbitro/analisis.mjs cliente/pruebas/cifras cliente/pruebas/*.hbr2
 ```
