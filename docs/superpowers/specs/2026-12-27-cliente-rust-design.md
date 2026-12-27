@@ -1,7 +1,7 @@
 # Diseño: cliente de HaxBall en Rust
 
 - Fecha: 2026-12-27
-- Estado: aprobado por Luis el 2026-12-27. Pasos 1 y 2 construidos; Luis entró en una sala real y dio el visto bueno. Pasos 3 y 4 construidos, pendientes de que los use; falta abrir la primera sala real. Ver replays dentro del cliente no está asignado a ningún paso.
+- Estado: aprobado por Luis el 2026-12-27. Pasos 1 y 2 construidos; Luis entró en una sala real y dio el visto bueno. Pasos 3 y 4 construidos, pendientes de que los use; falta abrir la primera sala real. Los pasos 5 y 6, los replays dentro del cliente y la música siguen en el [diseño de la app completa](2026-12-27-cliente-app-completa-design.md).
 - Continúa a: [analizador de replays](2026-12-26-analizador-replays-design.md), que sigue funcionando mientras tanto.
 
 Lo marcado con **(propuesta)** lo decidió Claude y Luis puede cambiarlo.
