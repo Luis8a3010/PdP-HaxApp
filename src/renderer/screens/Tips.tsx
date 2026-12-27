@@ -5,7 +5,7 @@ import { formatClock } from '../format'
 import { forgetNick, rememberNick } from '../nicks'
 import type { Stats } from './Stats'
 
-const CHECKS: Record<TipId, string> = {
+export const CHECKS: Record<TipId, string> = {
   ahead: 'Goles recibidos estando por delante del balón',
   dangerousLoss: 'Pérdidas cerca de tu portería que acabaron en tiro o gol',
   blockedShot: 'Tiros con la portería tapada',

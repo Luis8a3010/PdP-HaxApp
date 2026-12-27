@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest'
-import { findMe, forgetNick, rememberNick } from '../../src/renderer/nicks'
+import { findMe, forgetNick, listNicks, rememberNick, suggestNicks } from '../../src/renderer/nicks'
 
 const players = (...names: string[]) => names.map((name) => ({ name, minutes: 5 }))
 beforeEach(() => localStorage.clear())
@@ -41,4 +41,13 @@ it('ignora datos guardados dañados', () => {
   expect(findMe(players('Luih'))).toBeNull()
   localStorage.setItem('nicks', '[1, null]')
   expect(findMe(players('Luih'))).toBeNull()
+})
+
+it('sugiere los nicks de la biblioteca que contienen uno mío', () => {
+  rememberNick('Luih')
+  expect(suggestNicks(['ana', 'Luih Banned', 'FÜHRER LUIH', 'luih', 'Luih Banned'], listNicks())).toEqual(['FÜHRER LUIH', 'Luih Banned'])
+})
+
+it('un nick de una o dos letras no sugiere nada', () => {
+  expect(suggestNicks(['ana', 'juan'], ['a', 'an'])).toEqual([])
 })

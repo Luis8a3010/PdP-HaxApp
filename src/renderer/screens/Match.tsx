@@ -18,12 +18,20 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'tips', label: 'Consejos' }
 ]
 
-export function MatchScreen({ entry, onBack }: { entry: ReplayEntry; onBack(): void }) {
+interface Props {
+  entry: ReplayEntry
+  /** Partida que se abre. Si falta, la más larga. */
+  match?: number
+  backLabel: string
+  onBack(): void
+}
+
+export function MatchScreen({ entry, match, backLabel, onBack }: Props) {
   const replay = useReplay(entry.id)
   return (
     <div className="match">
       <header>
-        <button onClick={onBack}>Volver a partidas</button>
+        <button onClick={onBack}>{backLabel}</button>
         <h1>{entry.name}</h1>
       </header>
       {replay.status === 'loading' && (
@@ -34,14 +42,14 @@ export function MatchScreen({ entry, onBack }: { entry: ReplayEntry; onBack(): v
       {replay.status === 'error' && (
         <div className="empty" role="alert"><h2>No se pudo leer este replay</h2><p>{replay.error}</p></div>
       )}
-      {replay.data && <Matches data={replay.data} />}
+      {replay.data && <Matches data={replay.data} initial={match} />}
     </div>
   )
 }
 
-function Matches({ data }: { data: ReplayData }) {
+function Matches({ data, initial }: { data: ReplayData; initial?: number }) {
   const matches = useMemo(() => withoutWarmups(data.matches), [data])
-  const [index, setIndex] = useState(() => longestMatch(matches))
+  const [index, setIndex] = useState(() => initial ?? longestMatch(matches))
   const match = matches[index]
   if (!match) return <div className="empty"><h2>Este replay no contiene ninguna partida</h2></div>
 

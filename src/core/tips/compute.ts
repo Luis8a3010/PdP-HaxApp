@@ -151,7 +151,7 @@ function readField(data: ReplayData, match: Match) {
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** Jugadores por equipo, de media, mientras se juega. */
-function averageTeamSize(data: ReplayData, match: Match): number {
+export function averageTeamSize(data: ReplayData, match: Match): number {
   let players = 0
   let frames = 0
   for (let f = match.startFrame; f <= match.endFrame; f += FPS) {

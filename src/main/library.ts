@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isSummary, MAX_REPLAY_BYTES, type LibraryApi, type ReplayEntry } from '../shared/library'
+import { isDetailed, isSummary, MAX_REPLAY_BYTES, type LibraryApi, type ReplayEntry } from '../shared/library'
 
 const NAME_DATE = /(\d{4})-(\d{2})-(\d{2})-(\d{2})h(\d{2})m/
 const ID = /^[0-9a-f]{64}$/
@@ -99,7 +99,7 @@ export function createLibrary(dir: string): LibraryApi {
 
     saveSummary: (id, summary) => exclusive(async () => {
       fileOf(id)
-      if (!isSummary(summary)) throw new Error('Resumen de replay no válido')
+      if (!isDetailed(summary)) throw new Error('Resumen de replay no válido')
       await save((await load()).map((e) => (e.id === id ? { ...e, summary } : e)))
     })
   }

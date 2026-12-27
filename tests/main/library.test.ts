@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createLibrary } from '../../src/main/library'
-import { MAX_REPLAY_BYTES } from '../../src/shared/library'
+import { isDetailed, MAX_REPLAY_BYTES, SUMMARY_VERSION, type ReplaySummary } from '../../src/shared/library'
 
 let dir: string
 const bytes = (...values: number[]) => new Uint8Array(values)
@@ -37,7 +37,10 @@ it('conserva las dos entradas de importaciones simultáneas', async () => {
 it('recuerda el resumen al volver a abrir', async () => {
   const library = createLibrary(dir)
   const { entry } = await library.add('a.hbr2', bytes(1), 0)
-  const summary = { stadium: 'Classic', matches: [{ red: 1, blue: 0, minutes: 5 }] }
+  const summary: ReplaySummary = {
+    version: SUMMARY_VERSION, stadium: 'Classic',
+    matches: [{ red: 1, blue: 0, minutes: 5, partial: false, stadium: 'Classic', size: 1, players: null }]
+  }
   await library.saveSummary(entry.id, summary)
   expect((await createLibrary(dir).list())[0]!.summary).toEqual(summary)
 })
@@ -83,4 +86,13 @@ it('no guarda un resumen con otro formato', async () => {
   const library = createLibrary(dir)
   const { entry } = await library.add('a.hbr2', bytes(1), 0)
   await expect(library.saveSummary(entry.id, {} as never)).rejects.toThrow('Resumen')
+})
+
+it('conserva un resumen de otra versión para poder mostrarlo mientras se actualiza', async () => {
+  const { entry } = await createLibrary(dir).add('a.hbr2', bytes(1), 0)
+  const old = { stadium: 'Classic', matches: [{ red: 1, blue: 0, minutes: 5 }] }
+  writeFileSync(join(dir, 'index.json'), JSON.stringify([{ ...entry, summary: old }]))
+  const [read] = await createLibrary(dir).list()
+  expect(read!.summary).toEqual(old)
+  expect(isDetailed(read!.summary)).toBe(false)
 })

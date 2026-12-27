@@ -15,6 +15,8 @@ const SCORE_GROUP = 128
 
 interface OpenMatch extends Match {
   sawStart: boolean
+  /** Ya hubo un ganador, aunque la sala no la haya cerrado. */
+  finished: boolean
   lastFrame: number
   pendingGoals: Goal[]
   lastContact: Map<number, number>
@@ -29,6 +31,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
   const engine = openReplay(bytes, {
     onGameTick: () => sample(),
     onGameStart: () => { closeMatch(false); trimLast(frameNow() - 1); openMatch(true) },
+    onGameEnd: () => { if (match) match.finished = true },
     onGameStop: () => closeMatch(false),
     onPlayerBallKick: (player) => touch(player, 'kick'),
     onCollisionDiscVsDisc: (disc1, player1, disc2, player2) => {
@@ -74,7 +77,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
       startFrame, endFrame: startFrame, goals: [], touches: [], pendingGoals: [], activeFrames: 0,
       lastContact: new Map(),
       red: game.redScore, blue: game.blueScore,
-      partial: !sawStart, sawStart, lastFrame: startFrame - 1,
+      partial: !sawStart, sawStart, finished: false, lastFrame: startFrame - 1,
       ballCount: game.physicsState.discs.slice(0, discCount).filter((d) => d.cGroup & SCORE_GROUP).length,
       ballDamping: game.physicsState.discs[0]!.damping,
       stadium: shapeOf(game.stadium), discCount,
@@ -85,7 +88,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
 
   function closeMatch(cutByEnd: boolean): void {
     if (!match) return
-    const { sawStart, lastFrame: _, lastContact: __, pendingGoals, ...closed } = match
+    const { sawStart, finished, lastFrame: _, lastContact: __, pendingGoals, ...closed } = match
     fillPause(match, frameNow())
     // Un gol en el último fotograma puede no haber llegado al marcador.
     for (const goal of pendingGoals) {
@@ -94,7 +97,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
       closed.goals.push({ ...goal, red: closed.red, blue: closed.blue })
     }
     closed.endFrame = match.lastFrame
-    closed.partial = !sawStart || cutByEnd
+    closed.partial = !sawStart || (cutByEnd && !finished)
     closed.discs = match.discs.slice(0, (closed.endFrame - closed.startFrame + 1) * closed.discCount * DISC_STRIDE)
     match = null
     if (closed.endFrame > closed.startFrame) matches.push(closed)
@@ -204,7 +207,9 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
     return track
   }
 
-  if (reader.gameState) openMatch(false)
+  const opening = reader.gameState
+  // Un replay puede empezar justo en el saque inicial.
+  if (opening) openMatch(opening.timeElapsed < 1 && opening.redScore + opening.blueScore === 0)
   let reported = 0
   while (engine.advance(STEP_MS)) {
     if (reader.gameState?.paused) sample()

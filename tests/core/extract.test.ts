@@ -6,7 +6,7 @@ import { realReplay } from '../helpers/replays'
 
 const cases = [
   { file: 'HBReplay-2026-05-02-21h32m.hbr2', goals: [2, 1, 2, 2, 1] },
-  { file: 'HBReplay-2024-09-07-20h29m.hbr2', goals: [2, 2, 2, 2, 2, 1, 2, 1, 2, 1, 2, 2, 2] },
+  { file: 'HBReplay-2024-09-07-20h29m.hbr2', goals: [2, 2, 2, 2, 2, 1, 2, 1, 2, 1, 2, 2, 2], cutAtEnd: true },
   { file: 'HBReplay-2026-06-07-20h47m.hbr2', goals: [1, 1, 1], maxPlayers: 22 },
   { file: 'MrHOST_2026-07-10T02-02-02-711.hbr2', goals: [2, 2, 2, 2, 1, 2, 2, 1, 1] }
 ]
@@ -15,7 +15,7 @@ function playersAt(data: ReplayData, frame: number): number {
   return data.players.filter((p) => p.team[frame] !== 0).length
 }
 
-for (const { file, goals, maxPlayers } of cases) {
+for (const { file, goals, maxPlayers, cutAtEnd } of cases) {
   const bytes = realReplay(file)
   describe.skipIf(!bytes)(file, () => {
     const progress: number[] = []
@@ -61,10 +61,9 @@ for (const { file, goals, maxPlayers } of cases) {
     })
 
     it('marca como parcial solo lo que falta por un extremo', () => {
-      data.matches.forEach((m) => {
-        const cut = m.startFrame === 0 || m.endFrame === data.frameCount - 1
-        expect(m.partial).toBe(cut)
-      })
+      // Las demás empiezan en el saque inicial y acaban con un ganador o al pararlas la sala.
+      const last = data.matches.length - 1
+      data.matches.forEach((m, i) => expect(m.partial).toBe(i === last && !!cutAtEnd))
     })
 
     it('no mezcla el final de una partida con el inicio de la siguiente', () => {
@@ -177,4 +176,15 @@ describe.skipIf(!substitutions)('cambios durante una pausa', () => {
     const longest = Math.max(...extractReplay(substitutions!).matches.map((m) => m.activeFrames))
     expect(longest / 3600).toBeLessThan(15)
   })
+})
+
+const wholeMatch = realReplay('HBReplay-2026-05-08-22h23m.hbr2')
+it.skipIf(!wholeMatch)('una partida grabada desde el saque hasta el final está completa', () => {
+  const { matches } = extractReplay(wholeMatch!)
+  expect(matches[0]).toMatchObject({ partial: false, red: 0, blue: 3 })
+})
+
+const cut = realReplay('HBReplay-2026-05-08-22h48m.hbr2')
+it.skipIf(!cut)('una partida cortada sin ganador sigue incompleta', () => {
+  expect(extractReplay(cut!).matches.at(-1)!.partial).toBe(true)
 })

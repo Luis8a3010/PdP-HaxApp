@@ -134,3 +134,30 @@ svg { width: 100%; border-radius: 4px; }
 }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what { grid-column: 2 / -1; color: var(--muted); font-size: 13px; }
+
+nav { display: flex; gap: 6px; }
+nav button { background: none; border-color: transparent; font-size: 17px; }
+nav [aria-current] { background: var(--raised); font-weight: 600; }
+.evolution-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px 36px; margin: 18px 0 32px; }
+.chart { display: grid; gap: 4px; align-content: start; }
+.chart b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.chart svg { overflow: visible; }
+.axis { stroke: var(--line); }
+.line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.point { cursor: pointer; }
+.target { fill: transparent; }
+.mark { fill: var(--accent); stroke: var(--ground); stroke-width: 2; }
+.point:hover .mark { fill: var(--text); }
+.library section { margin-bottom: 32px; }
+.listing { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.listing :is(td, th) { padding: 7px 8px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--line); }
+.listing th:first-child { text-align: left; }
+.listing thead th { color: var(--muted); }
+.listing button { padding: 3px 10px; }
+.mistakes { max-width: 640px; }
+.settings { display: grid; gap: 14px; max-width: 560px; }
+.settings form { display: flex; align-items: center; gap: 10px; }
+.settings input { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+.nicks li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+button:disabled { opacity: 0.5; cursor: default; }

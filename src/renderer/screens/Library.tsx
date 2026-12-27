@@ -1,15 +1,15 @@
-import { useState, type DragEvent } from 'react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 import type { ReplayEntry, ReplaySummary } from '../../shared/library'
+import { formatDate } from '../format'
 import type { useLibrary } from '../useLibrary'
-
-const DATE = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' })
 
 interface Props {
   library: ReturnType<typeof useLibrary>
+  nav: ReactNode
   onOpen(entry: ReplayEntry): void
 }
 
-export function Library({ library, onOpen }: Props) {
+export function Library({ library, nav, onOpen }: Props) {
   const { entries, importing, errors, notes, importFiles, dismissErrors, dismissNotes } = library
   const [dragging, setDragging] = useState(false)
 
@@ -27,7 +27,8 @@ export function Library({ library, onOpen }: Props) {
       onDrop={onDrop}
     >
       <header>
-        <h1>Partidas</h1>
+        {nav}
+        <h1 className="visually-hidden">Partidas</h1>
         <label className="button primary">
           Abrir replays
           <input
@@ -70,7 +71,7 @@ export function Library({ library, onOpen }: Props) {
             <li key={entry.id}>
               <button onClick={() => onOpen(entry)}>
                 <span className="name">{entry.name}</span>
-                <time dateTime={entry.recordedAt}>{DATE.format(new Date(entry.recordedAt))}</time>
+                <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt)}</time>
                 <span className="stadium">{entry.summary?.stadium}</span>
                 <Result summary={entry.summary} />
               </button>
