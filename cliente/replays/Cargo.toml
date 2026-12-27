@@ -1,0 +1,12 @@
+[package]
+name = "replays"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+miniz_oxide = "0.8"
+nucleo = { path = "../nucleo" }
+
+[lints]
+workspace = true

@@ -1,7 +1,7 @@
 # Diseño: cliente de HaxBall en Rust
 
 - Fecha: 2026-12-27
-- Estado: pendiente de la aprobación de Luis. No se programa nada hasta entonces.
+- Estado: aprobado por Luis el 2026-12-27. Paso 1 construido, pendiente de su revisión.
 - Continúa a: [analizador de replays](2026-12-26-analizador-replays-design.md), que sigue funcionando mientras tanto.
 
 Lo marcado con **(propuesta)** lo decidió Claude y Luis puede cambiarlo.

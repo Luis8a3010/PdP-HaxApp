@@ -5,4 +5,7 @@ test-results/
 playwright-report/
 replays-local/
 *.hbr2
+# Partidas inventadas, sin datos de nadie.
+!cliente/pruebas/*.hbr2
 .superpowers/
+cliente/target/
