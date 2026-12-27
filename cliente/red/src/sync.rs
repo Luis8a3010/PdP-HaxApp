@@ -6,17 +6,24 @@
 //!
 //! Este módulo no usa la red ni el reloj: recibe bytes y la hora en milisegundos.
 
-use std::fmt;
+use std::{
+    fmt,
+    sync::mpsc::{Receiver, TryRecvError, channel},
+    thread,
+};
 
 use nucleo::{
     bytes::{Malformed, Reader, Text, Writer},
     event::{Action, Event},
-    room::{Observer, Room},
+    room::{Observer, Room, phase},
     stadium::Team,
 };
 use replays::recorder::Recorder;
 
-use crate::link::{Link, Monitor};
+use crate::{
+    link::{Link, Monitor},
+    repair::Celebration,
+};
 
 pub(crate) const FRAMES_PER_MS: f64 = 0.06;
 /// Más allá de 2 segundos no se adivina la partida.
@@ -293,6 +300,14 @@ struct Trace {
     separated: Option<Recording>,
 }
 
+/// Una comprobación mala que quizá se explique por la celebración de un gol. Se busca aparte.
+struct Search {
+    found: Receiver<Option<i32>>,
+    frame: u32,
+    /// Lo que se contará si no tiene arreglo.
+    report: String,
+}
+
 /// Tras el aviso del protocolo, nadie espera una extrapolación mayor de un segundo.
 pub const EXTRAPOLATION: std::ops::RangeInclusive<i32> = -200..=1000;
 
@@ -316,6 +331,9 @@ pub struct Timeline {
     desynced: bool,
     checks: u32,
     trace: Trace,
+    /// El último gol, hasta que una comprobación confirme lo que vino después.
+    celebration: Option<Celebration>,
+    search: Option<Search>,
     /// Cuándo avanzó por última vez la partida confirmada.
     advanced: Option<f64>,
     link: Link,
@@ -353,6 +371,8 @@ impl Timeline {
             desynced: false,
             checks: 0,
             trace: Trace { black_box, ..Trace::default() },
+            celebration: None,
+            search: None,
             advanced: None,
             link: Link::default(),
             extrapolation: 0,
@@ -372,6 +392,7 @@ impl Timeline {
     pub fn receive(&mut self, message: &[u8], now: f64) -> Result<(), Failure> {
         let before = self.frame;
         let result = self.read(message, now);
+        self.settle();
         if self.frame != before || self.advanced.is_none() {
             self.link.advanced(self.advanced.unwrap_or(now), now);
             self.advanced = Some(now);
@@ -462,6 +483,8 @@ impl Timeline {
             }
             let mut notices = std::mem::take(&mut self.notices);
             let (seen, playing) = (notices.len(), self.room.game.is_some());
+            let celebrating = |room: &Room| room.game.as_ref().is_some_and(|g| g.phase == phase::AFTER_GOAL);
+            let celebrated = celebrating(&self.room);
             self.room.step(&mut Noted(&mut notices));
             if let Some((recorder, _)) = &mut self.recorder {
                 for notice in &notices[seen..] {
@@ -474,6 +497,12 @@ impl Timeline {
             self.closed = self.closed.wrapping_add(self.applied);
             self.applied = 0;
             self.frame += 1;
+            if self.celebration.as_ref().is_some_and(|c| c.too_long(self.frame)) {
+                self.celebration = None;
+            }
+            if !celebrated && celebrating(&self.room) && self.celebration.is_none() && !self.desynced {
+                self.celebration = Some(Celebration::new(&self.room, self.frame));
+            }
             self.match_changed(playing);
         }
         while let Some(next) = self.waiting.take_first(|e| e.frame == self.frame && e.order == self.applied) {
@@ -560,6 +589,9 @@ impl Timeline {
             room.player(id).and_then(|p| p.name.as_ref()).map(ToString::to_string).unwrap_or_default()
         };
         let by = event.by;
+        if let Some(celebration) = &mut self.celebration {
+            celebration.note(self.frame, &event);
+        }
         match &event.action {
             Action::Chat(text) => {
                 if let Some(player) = self.room.player(by) {
@@ -581,33 +613,20 @@ impl Timeline {
             &Action::ConsistencyCheck(expected) if by == 0 => {
                 self.checks += 1;
                 let sum = self.room.checksum();
-                let desynced = sum != expected;
-                if desynced && !self.desynced {
-                    self.trace.report = Some(self.describe(sum, expected));
-                }
-                self.trace.events.clear();
-                // Lo que pase después también cuenta: cada suma mala es otra pista.
-                if desynced {
-                    self.trace.failed += 1;
-                    if self.trace.failed == MAX_FAILED {
-                        self.close_black_box();
-                    }
+                if sum == expected {
+                    self.checked(None);
                 } else {
-                    if self.trace.failed > 0 {
-                        self.trace.report = Some(format!(
-                            "fotograma {}, vuelve a coincidir tras {} comprobaciones malas\n",
-                            self.frame, self.trace.failed
-                        ));
-                        self.close_black_box();
+                    let report = self.describe(sum, expected);
+                    // Si ya se estaba buscando, la comprobación anterior no llegó a explicarse.
+                    match self.celebration.clone().filter(|_| self.search.is_none() && !self.desynced) {
+                        Some(celebration) => {
+                            let ((sender, found), frame) = (channel(), self.frame);
+                            // Pueden ser cientos de repeticiones: ni la red ni el dibujo deben esperar.
+                            thread::spawn(move || sender.send(celebration.search(frame, expected)));
+                            self.search = Some(Search { found, frame, report });
+                        }
+                        None => self.checked(Some(report)),
                     }
-                    self.trace.failed = 0;
-                    self.trace.good = Some(self.frame);
-                    self.trace.black_box = Some(Recorder::new(&self.room, self.frame));
-                }
-                if desynced != self.desynced {
-                    self.desynced = desynced;
-                    self.notices.push(Notice::Desynced(desynced));
-                    self.send(&Action::Desynced(desynced), 0);
                 }
             }
             _ => {}
@@ -733,6 +752,63 @@ impl Timeline {
     /// Qué pasó antes de separarse, una sola vez.
     pub fn take_report(&mut self) -> Option<String> {
         self.trace.report.take()
+    }
+
+    /// Resultado de una comprobación: nada, o qué se sabe de la separación.
+    fn checked(&mut self, wrong: Option<String>) {
+        self.search = None;
+        self.celebration = None;
+        self.trace.events.clear();
+        let desynced = wrong.is_some();
+        // Lo que pase después de separarse también cuenta: cada suma mala es otra pista.
+        if desynced {
+            if !self.desynced {
+                self.trace.report = wrong;
+            }
+            self.trace.failed += 1;
+            if self.trace.failed == MAX_FAILED {
+                self.close_black_box();
+            }
+        } else {
+            if self.trace.failed > 0 {
+                self.trace.report = Some(format!(
+                    "fotograma {}, vuelve a coincidir tras {} comprobaciones malas\n",
+                    self.frame, self.trace.failed
+                ));
+                self.close_black_box();
+            }
+            self.trace.failed = 0;
+            self.trace.good = Some(self.frame);
+            self.trace.black_box = Some(Recorder::new(&self.room, self.frame));
+        }
+        if desynced != self.desynced {
+            self.desynced = desynced;
+            self.notices.push(Notice::Desynced(desynced));
+            self.send(&Action::Desynced(desynced), 0);
+        }
+    }
+
+    /// Si ya se sabe cuánto duró la celebración, rehace la partida desde el gol.
+    fn settle(&mut self) {
+        let Some(search) = &self.search else { return };
+        let found = match search.found.try_recv() {
+            Err(TryRecvError::Empty) => return,
+            found => found.ok().flatten(),
+        };
+        let Some(search) = self.search.take() else { return };
+        let (Some(countdown), Some(celebration)) = (found, &self.celebration) else {
+            return self.checked(Some(search.report));
+        };
+        let playing = self.room.game.is_some();
+        let report = format!(
+            "fotograma {}, corregida: la celebración del gol del fotograma {} duró {countdown} fotogramas\n",
+            search.frame,
+            celebration.frame()
+        );
+        self.room = celebration.replay(countdown, self.frame);
+        self.checked(None);
+        self.trace.report = Some(report);
+        self.match_changed(playing);
     }
 
     fn close_black_box(&mut self) {
@@ -1075,6 +1151,89 @@ mod tests {
         assert!(report.contains(&format!("última comprobación buena: fotograma {}", client.frame())), "{report}");
         assert!(report.contains(&format!("mensajes desde entonces: {}:18", client.frame())), "{report}");
         assert_eq!(client.take_report(), None);
+    }
+
+    /// Un gol cuya celebración alarga el anfitrión sin avisar, y la comprobación tras `frames`.
+    fn after_long_celebration(frames: u32) -> (Host, Timeline) {
+        let mut host = Host::new();
+        let game = host.room.game.as_mut().unwrap();
+        game.phase = nucleo::room::phase::PLAYING;
+        game.discs[0].pos.x = 360.0;
+        game.discs[0].speed.x = 9.0;
+        let mut client = host.join(1);
+        let countdown = |host: &Host| host.room.game.as_ref().unwrap().countdown;
+        while countdown(&host) == 0 {
+            host.step();
+        }
+        host.step();
+        host.room.game.as_mut().unwrap().countdown = 240;
+        for frame in 0..frames {
+            // Aquí ya se ha sacado, y allí no: esta tecla mueve en una partida y en la otra se pierde.
+            if frame == 200 {
+                client.receive(&host.command(1, 0, &Action::Input(input::RIGHT)), 0.0).unwrap();
+            }
+            host.step();
+        }
+        client.receive(&host.check(), 0.0).unwrap();
+        host.step();
+        client.receive(&host.mark(), 0.0).unwrap();
+        (host, client)
+    }
+
+    /// Sigue la partida hasta que se decide si tiene arreglo.
+    fn settle(host: &mut Host, client: &mut Timeline) -> String {
+        for _ in 0..500 {
+            host.step();
+            client.receive(&host.mark(), 0.0).unwrap();
+            if let Some(report) = client.take_report() {
+                return report;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("no se decide");
+    }
+
+    #[test]
+    fn una_celebracion_alargada_sin_avisar_se_corrige_sola() {
+        // La comprobación llega celebrando todavía, o cuando el anfitrión ya ha sacado.
+        for frames in [100, 270] {
+            let (mut host, mut client) = after_long_celebration(frames);
+            client.take_notices();
+            let report = settle(&mut host, &mut client);
+            assert!(report.contains("corregida"), "{report}");
+            // Una vez sacado, varias duraciones pueden dar la misma partida.
+            assert!(frames > 240 || report.contains("241"), "{report}");
+            assert_eq!(client.room().checksum(), host.room.checksum());
+            for _ in 0..300 {
+                host.step();
+            }
+            client.receive(&host.check(), 0.0).unwrap();
+            host.step();
+            client.receive(&host.mark(), 0.0).unwrap();
+            assert_eq!(client.room().checksum(), host.room.checksum());
+            assert!(!client.desynced() && client.take_black_box(true).is_none());
+            assert!(!client.take_notices().iter().any(|n| matches!(n, Notice::Desynced(_))));
+        }
+    }
+
+    #[test]
+    fn lo_que_no_arregla_la_celebracion_se_avisa() {
+        let mut host = Host::new();
+        let game = host.room.game.as_mut().unwrap();
+        game.phase = nucleo::room::phase::PLAYING;
+        game.discs[0].pos.x = 360.0;
+        game.discs[0].speed.x = 9.0;
+        let mut client = host.join(1);
+        for _ in 0..60 {
+            host.step();
+        }
+        host.room.score_limit = 9;
+        client.receive(&host.check(), 0.0).unwrap();
+        host.step();
+        client.receive(&host.mark(), 0.0).unwrap();
+        assert!(settle(&mut host, &mut client).contains("suma propia"));
+        assert!(client.desynced() && client.take_black_box(true).is_some());
+        assert!(client.take_notices().iter().any(|n| matches!(n, Notice::Desynced(true))));
     }
 
     #[test]
