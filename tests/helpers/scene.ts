@@ -17,6 +17,8 @@ interface Scene {
   paused?: [from: number, to: number][]
   match?: Partial<Match>
   noGoals?: boolean
+  /** Dónde está cada jugador. Con una lista, se mueve en cada fotograma indicado. */
+  at?: Record<number, [x: number, y: number] | [frame: number, x: number, y: number][]>
 }
 
 /** Partida mínima: cancha de 800 x 400 con la portería roja a la izquierda y la azul a la derecha. */
@@ -44,6 +46,10 @@ export function scene(s: Scene): { data: ReplayData; match: Match } {
     const teams = new Uint8Array(length)
     for (const [from, value] of typeof team === 'number' ? [[0, team] as const] : team) teams.fill(value, from)
     const pos = new Float32Array(length * 2)
+    const place = s.at?.[Number(id)] ?? [0, 0]
+    for (const [from, x, y] of Array.isArray(place[0]) ? place as [number, number, number][] : [[0, ...place] as number[]]) {
+      for (let f = from!; f < length; f++) pos.set([x!, y!], f * 2)
+    }
     teams.forEach((t, f) => { if (!t) pos.fill(NaN, f * 2, f * 2 + 2) })
     return {
       id: Number(id), name, avatar: [], pos, team: teams,

@@ -26,6 +26,8 @@ export interface StatEvent {
   /** Posición en `players`. */
   player: number
   assist?: number
+  /** En un gol, el último toque. En una pérdida, el último toque de quien la pierde. */
+  touchFrame?: number
   own?: boolean
   onTarget?: boolean
 }
@@ -58,7 +60,14 @@ export interface TeamStats extends Counts {
 
 export type MatchStats =
   | { available: false; reason: string }
-  | { available: true; events: StatEvent[]; players: PlayerStats[]; teams: { red: TeamStats; blue: TeamStats } }
+  | {
+    available: true
+    events: StatEvent[]
+    players: PlayerStats[]
+    teams: { red: TeamStats; blue: TeamStats }
+    /** Equipo que tiene el balón en cada fotograma desde `startFrame`; 0 en saques y pausas. */
+    owner: Uint8Array
+  }
 
 const otherTeam = (team: TeamId): TeamId => (team === 1 ? 2 : 1)
 
@@ -69,7 +78,7 @@ export function computeStats(data: ReplayData, match: Match): MatchStats {
   const hasGoals = [1, 2].every((team) => match.stadium.goals.some((g) => g.team === team))
   const { players, rowOf } = playerRows(data, match, hasGoals)
   const ball = ballState(match)
-  const { events, possession } = readPlays(data, match, ball, rowOf, hasGoals)
+  const { events, possession, owner } = readPlays(data, match, ball, rowOf, hasGoals)
 
   for (const event of events) {
     const player = players[event.player]!
@@ -103,7 +112,7 @@ export function computeStats(data: ReplayData, match: Match): MatchStats {
     }
   }
   const goalsOf = (id: TeamId) => match.goals.filter((g) => g.team === id).length
-  return { available: true, events, players, teams: { red: team(1, goalsOf(1)), blue: team(2, goalsOf(2)) } }
+  return { available: true, events, owner, players, teams: { red: team(1, goalsOf(1)), blue: team(2, goalsOf(2)) } }
 }
 
 /** Una fila por nick y equipo. Dos jugadores con el mismo nick a la vez van aparte. */
@@ -188,6 +197,7 @@ function readPlays(
 ) {
   const events: StatEvent[] = []
   const possession = { 1: 0, 2: 0 }
+  const owner = new Uint8Array(match.endFrame - match.startFrame + 1)
   let last: LastTouch | null = null
   /** Último compañero distinto que tocó antes, sin que el rival llegara a conservar el balón. */
   let previous: number | null = null
@@ -204,7 +214,10 @@ function readPlays(
   }
 
   function settleTurnover(): void {
-    if (turnover?.loss) events.push({ type: 'loss', frame: turnover.frame, team: turnover.from.team, player: turnover.from.row })
+    if (turnover?.loss) {
+      const { from, frame } = turnover
+      events.push({ type: 'loss', frame, touchFrame: from.frame, team: from.team, player: from.row })
+    }
     turnover = null
   }
 
@@ -271,7 +284,7 @@ function readPlays(
         else events.push({ type: 'shot', frame: author.frame, team, player: author.row, onTarget: true })
       }
       events.push({
-        type: 'goal', frame, team, player: author.row,
+        type: 'goal', frame, touchFrame: last!.frame, team, player: author.row,
         ...(own ? { own } : {}), ...(!own && assist !== null ? { assist } : {})
       })
     }
@@ -289,6 +302,7 @@ function readPlays(
     const holder = last as LastTouch | null
     if (data.playing[f] && !dead && holder) {
       possession[holder.team]++
+      owner[f - match.startFrame] = holder.team
       const pending = turnover as { held: number } | null
       if (pending && ++pending.held > RULES.lossFrames) settleTurnover()
     }
@@ -298,7 +312,7 @@ function readPlays(
   }
   settleDeflected()
   events.sort((a, b) => a.frame - b.frame)
-  return { events, possession }
+  return { events, possession, owner }
 }
 
 type Aim = 'target' | 'near' | null
