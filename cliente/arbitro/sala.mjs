@@ -1,5 +1,5 @@
 // Una sala de verdad, con node-haxball de anfitrión, sin salir de este PC:
-//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n|archivo.hbs] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha] [--agitada carpeta [--trucos a,b]] [--cortes ms]
+//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n|archivo.hbs] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha] [--agitada carpeta [--trucos a,b]] [--cortes ms] [--saltos ms]
 // Hace también de servidor de conexión. Con --retraso o --perdida, los paquetes pasan por un
 // intermediario que los atrasa y descarta. Con --captcha la sala pide un permiso, que da una
 // página local con la misma forma que la de HaxBall. Con --agitada pasa de todo a la vez, como en las
@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url)
 const { values: options } = parseArgs({
   options: {
     clave: { type: 'string' }, mapa: { type: 'string', default: '0' }, retraso: { type: 'string', default: '0' },
-    perdida: { type: 'string', default: '0' }, cortes: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' },
+    perdida: { type: 'string', default: '0' }, cortes: { type: 'string', default: '0' }, saltos: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' },
     captcha: { type: 'boolean' }, agitada: { type: 'string' }, trucos: { type: 'string' }
   }
 })

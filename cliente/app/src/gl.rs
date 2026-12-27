@@ -86,6 +86,12 @@ impl Gl {
         }
     }
 
+    /// La tarjeta gráfica que está dibujando.
+    pub fn card(&self) -> String {
+        // SAFETY: el contexto es de este hilo.
+        unsafe { self.api.get_parameter_string(glow::RENDERER) }
+    }
+
     /// Con sincronía vertical, cada imagen espera a que el monitor pueda enseñarla.
     pub fn wait_for_screen(&self, wanted: bool) {
         let interval = if wanted { SwapInterval::Wait(NonZeroU32::MIN) } else { SwapInterval::DontWait };

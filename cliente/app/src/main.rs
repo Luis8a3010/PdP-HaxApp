@@ -10,10 +10,12 @@ mod brush;
 mod camera;
 mod captcha;
 mod chat;
+mod checkup;
 mod clean;
 mod create;
 mod dates;
 mod dresser;
+mod emoji;
 mod field;
 mod film;
 mod gl;
@@ -26,6 +28,7 @@ mod maps;
 mod menu;
 mod monitor;
 mod options;
+mod pilot;
 mod playing;
 mod recordings;
 mod render;
@@ -47,13 +50,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+use checkup::{Boost, Drawing};
 use red::session::{RoomId, Servers, Session};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, WindowEvent},
+    event::{ElementState, Ime, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{KeyCode, PhysicalKey},
+    platform::windows::EventLoopBuilderExtWindows,
     window::{Window, WindowId},
 };
 
@@ -109,6 +114,10 @@ pub struct Shared {
     pub capturing: AtomicBool,
     pub captured: Mutex<Option<KeyCode>>,
     pub trial: Option<Trial>,
+    /// Lo escrito por otros programas, como el panel de emoticonos.
+    written: Mutex<String>,
+    pub drawing: Mutex<Drawing>,
+    pub boost: Mutex<Boost>,
     meter: Mutex<Meter>,
 }
 
@@ -345,6 +354,11 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let written = std::mem::take(&mut *lock(&self.shared.written));
+        // Jugando, sin el chat abierto, no hay dónde escribirlo.
+        if !written.is_empty() && (self.shared.typing.load(Ordering::Relaxed) || self.shared.session().is_none()) {
+            self.tell(Message::Window(WindowEvent::Ime(Ime::Commit(written))));
+        }
         // Sin hilo de dibujo ya se está cerrando.
         if let (Some(seconds), true) = (self.shared.trial.as_ref().and_then(|t| t.seconds), self.render.is_some()) {
             self.measure(event_loop, seconds);
@@ -376,9 +390,27 @@ fn main() {
         capturing: AtomicBool::new(false),
         captured: Mutex::default(),
         trial: Trial::from_args(std::env::args()),
+        written: Mutex::default(),
+        drawing: Mutex::default(),
+        boost: Mutex::default(),
         meter: Mutex::default(),
     });
-    let result = EventLoop::new().and_then(|event_loop| {
+    if let Some(folder) = settings::folder() {
+        lock(&shared.boost).recover(&folder);
+    }
+    let boosted = Arc::clone(&shared);
+    let mut typed = system::Typed::default();
+    let written = Arc::clone(&shared);
+    let mut builder = EventLoop::builder();
+    builder.with_msg_hook(move |message| {
+        // `winit` pasa aquí cada mensaje según lo saca de la cola.
+        let text = system::typed(&mut typed, message);
+        if let Some(text) = &text {
+            lock(&written.written).push_str(text);
+        }
+        text.is_some()
+    });
+    let result = builder.build().and_then(|event_loop| {
         let mut app = App {
             shared,
             keys: Keys::default(),
@@ -392,6 +424,7 @@ fn main() {
         };
         event_loop.run_app(&mut app)
     });
+    lock(&boosted.boost).stop();
     let problem = lock(&problem).take().or(result.err().map(|e| e.to_string()));
     if let Some(problem) = problem {
         system::error(&problem);

@@ -1,6 +1,6 @@
 //! Ajustes y perfiles. Son los mismos en el menú y dentro de la partida.
 
-use std::sync::atomic::Ordering;
+use std::{sync::atomic::Ordering, time::Duration};
 
 use egui::{
     Button, CollapsingHeader, Color32, Rect, RichText, Role, ScrollArea, Sense, Slider, Stroke, TextEdit, Ui,
@@ -17,13 +17,15 @@ use winit::keyboard::KeyCode;
 use crate::{
     Shared,
     backdrop::Mask,
-    clean::{self, BAD, GOOD, QUIET, choice, percent, row, slider, strong, text, toggle, word},
+    checkup::{self, Checkup, Report},
+    clean::{self, BAD, GOLD, GOOD, QUIET, choice, percent, row, slider, strong, text, toggle, word},
     field::{self, Shot, depth::Effects},
     keys::{ACTIONS, Controls, label},
     lock,
     look::{Depth, Look, MODES, Mode, NAME_SIZE, STRIPE, STYLES},
     recordings,
     settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, MENUS, Profile, RESOLUTION, Settings},
+    system::{self, Link},
 };
 
 /// Para qué se espera una tecla.
@@ -74,6 +76,8 @@ pub const NAMES: [&str; TABS.len()] = {
 pub struct Options {
     tab: Tab,
     preview: Option<Preview>,
+    checkup: Option<Checkup>,
+    power_problem: bool,
     wanted: Option<Wanted>,
     key_problem: bool,
     new_message: String,
@@ -106,6 +110,9 @@ impl Options {
     /// Lo del apartado elegido. `side` es el sitio que queda a la derecha para el detalle.
     pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared, side: Option<Rect>, mask: Mask) {
         self.take_key(settings, shared);
+        if self.tab != Tab::Speed {
+            self.checkup = None;
+        }
         if let Some(side) = side {
             // Va aparte, para que no empuje lo demás hacia abajo.
             self.side(&mut ui.new_child(UiBuilder::new().max_rect(side)), settings, mask);
@@ -115,7 +122,7 @@ impl Options {
             ui.set_max_width(ui.available_width() - 14.0);
             ui.spacing_mut().item_spacing.y = 6.0;
             match self.tab {
-                Tab::Speed => speed(ui, settings),
+                Tab::Speed => self.speed(ui, settings, shared),
                 Tab::Link => link(ui, settings),
                 Tab::Graphics => {
                     if side.is_none() {
@@ -159,6 +166,106 @@ impl Options {
                 ui.weak("Así te ven los demás, con el color de tu equipo.");
             }
             _ => {}
+        }
+    }
+
+    fn speed(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
+        let rate = &mut settings.frame_rate;
+        let limit = if let FrameRate::Limit(limit) = rate { *limit } else { 144 };
+        let all = [
+            (FrameRate::Screen, "Por defecto"),
+            (FrameRate::Limit(limit), "Límite"),
+            (FrameRate::Unlimited, "Sin límite"),
+        ];
+        let help =
+            "Por defecto van al ritmo de tu monitor, que es lo más suave. Sin límite responde antes, pero gasta más";
+        choice(ui, rate, &all, "Imágenes por segundo", help);
+        if let FrameRate::Limit(limit) = rate {
+            slider(ui, Slider::new(limit, FPS).logarithmic(true), "Límite de imágenes", "");
+        }
+        let help = "Bájala solo si la partida va a tirones en un PC lento";
+        percent(ui, &mut settings.resolution, RESOLUTION, "Resolución de la partida", help);
+        let help = "Si la partida va a tirones quita efectos y baja la resolución, y los devuelve cuando va bien";
+        toggle(ui, &mut settings.pilot, "Piloto automático", help);
+        ui.add_space(4.0);
+        ui.weak("El modo Ligero, en Gráficos, es el que menos pide a tu PC.");
+        heading(ui, "Revisión del PC");
+        self.review(ui, shared);
+    }
+
+    /// Lo que puede estar frenando la partida, y qué hacer.
+    fn review(&mut self, ui: &mut Ui, shared: &Shared) {
+        let report = self.checkup.get_or_insert_with(Checkup::start).report();
+        ui.ctx().request_repaint_after(Duration::from_millis(500));
+        let drawing = lock(&shared.drawing).clone();
+        if let Some(better) = checkup::better_card(drawing.card(), &report.cards) {
+            let help = format!("Usa {}, y tienes {better}. Añade HaxBall en esa lista", drawing.card());
+            if action(ui, "Tarjeta gráfica", &help, "Cambiar en Windows") {
+                system::graphics_settings();
+            }
+        } else {
+            fact(ui, "Tarjeta gráfica", drawing.card(), "Bien", GOOD);
+        }
+        if drawing.fps > 0.0 {
+            let mut help = format!("{:.0} de {:.0} en la partida", drawing.fps, drawing.target);
+            if let Some(removed) = drawing.removed {
+                help += &format!(". El piloto automático la tiene {removed}");
+            }
+            let good = drawing.fps >= drawing.target * 0.95;
+            fact(
+                ui,
+                "Imágenes por segundo",
+                &help,
+                if good { "Bien" } else { "Va justo" },
+                if good { GOOD } else { GOLD },
+            );
+        } else {
+            fact(ui, "Imágenes por segundo", "Se miden al jugar", "Sin medir", QUIET);
+        }
+        self.power(ui, shared, &report);
+        let (help, value) = match report.link {
+            Some(Link::Cable) => ("Es lo más estable para jugar", "Cable"),
+            Some(Link::Wifi) => ("Puede dar cortes. Con cable va más estable", "Wi-Fi"),
+            Some(Link::Other) => ("Pasa por una VPN u otro adaptador, que puede sumar ping", "Otra"),
+            None => ("No se encuentra una salida a internet", "Sin conexión"),
+        };
+        fact(ui, "Conexión", help, value, if report.link == Some(Link::Cable) { GOOD } else { GOLD });
+        if let Some([down, up]) = report.traffic {
+            // La partida gasta mucho menos de medio megabit.
+            let calm = down < 5.0 && up < 2.0;
+            let mut help = format!("Todo el PC baja {down:.1} Mb/s y sube {up:.1}").replace('.', ",");
+            if !calm {
+                help += ". Una descarga o un vídeo puede subirte el ping";
+            }
+            fact(ui, "Uso de la red", &help, if calm { "Bien" } else { "Ocupada" }, if calm { GOOD } else { GOLD });
+        }
+    }
+
+    fn power(&mut self, ui: &mut Ui, shared: &Shared, report: &Report) {
+        let name = "Plan de energía de Windows";
+        let mut boost = lock(&shared.boost);
+        let now = report.plan.as_ref().map_or("desconocido", |plan| &plan.name);
+        if boost.is_on() {
+            let help = "Has puesto el de alto rendimiento. Al cerrar HaxBall vuelve el que tenías";
+            if action(ui, name, help, "Volver al mío") {
+                boost.stop();
+            }
+        } else if report.can_boost && report.plan.as_ref().is_some_and(|plan| plan.id != system::HIGH) {
+            let help = format!(
+                "Tienes «{now}». El de alto rendimiento evita que el procesador se frene, y gasta más. Al cerrar \
+                 HaxBall vuelve el tuyo"
+            );
+            if action(ui, name, &help, "Alto rendimiento")
+                && let Some(folder) = settings::folder()
+                && !boost.start(&folder)
+            {
+                self.power_problem = true;
+            }
+            if self.power_problem {
+                ui.colored_label(BAD, "Windows no dejó cambiarlo. Sigue el que tenías");
+            }
+        } else {
+            fact(ui, name, &format!("Tienes «{now}»"), "Bien", GOOD);
         }
     }
 
@@ -389,32 +496,25 @@ fn heading(ui: &mut Ui, text: &str) {
 /// Un botón a la derecha de su explicación.
 pub fn action(ui: &mut Ui, name: &str, help: &str, button: &str) -> bool {
     let mut clicked = false;
-    row(ui, name, help, 130.0, |ui| clicked = ui.button(button).clicked());
+    row(ui, name, help, 168.0, |ui| clicked = ui.button(button).clicked());
     clicked
 }
 
-fn speed(ui: &mut Ui, settings: &mut Settings) {
-    let rate = &mut settings.frame_rate;
-    let limit = if let FrameRate::Limit(limit) = rate { *limit } else { 144 };
-    let all =
-        [(FrameRate::Screen, "Por defecto"), (FrameRate::Limit(limit), "Límite"), (FrameRate::Unlimited, "Sin límite")];
-    let help = "Por defecto van al ritmo de tu monitor, que es lo más suave. Sin límite responde antes, pero gasta más";
-    choice(ui, rate, &all, "Imágenes por segundo", help);
-    if let FrameRate::Limit(limit) = rate {
-        slider(ui, Slider::new(limit, FPS).logarithmic(true), "Límite de imágenes", "");
-    }
-    let help = "Bájala solo si la partida va a tirones en un PC lento";
-    percent(ui, &mut settings.resolution, RESOLUTION, "Resolución de la partida", help);
-    let light = "El modo Ligero, en Gráficos, es el que menos pide a tu PC.";
-    ui.add_space(4.0);
-    ui.weak(light);
+/// Un dato de la revisión.
+fn fact(ui: &mut Ui, name: &str, help: &str, value: &str, color: Color32) {
+    row(ui, name, help, 130.0, |ui| {
+        ui.label(RichText::new(value).font(strong(16.0)).color(color));
+    });
 }
 
 fn link(ui: &mut Ui, settings: &mut Settings) {
-    // Los valores raros se quedan para el comando: en la barra solo estorban.
-    let range = settings.extrapolation.min(0)..=settings.extrapolation.max(100).min(*EXTRAPOLATION.end());
-    let bar = Slider::new(&mut settings.extrapolation, range).suffix(" ms");
-    slider(ui, bar, "Extrapolación", "Adelanta lo que ves para compensar el ping. Con 0 se ve lo más fiel");
+    // Los negativos se quedan para el comando: en la barra solo estorban.
+    let range = settings.extrapolation.min(0)..=*EXTRAPOLATION.end();
+    let bar = Slider::new(&mut settings.extrapolation, range).step_by(5.0).suffix(" ms");
+    let help = "Adelanta lo que ves. Cuanto más alta, más se adivina. En el chat: /extrapolation";
+    ui.add_enabled_ui(!settings.automatic, |ui| slider(ui, bar, "Extrapolación", help));
+    let help = "Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba";
+    toggle(ui, &mut settings.automatic, "Extrapolación automática", help);
     let help = "Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping";
     toggle(ui, &mut settings.monitor, "Monitor de conexión", help);
     if action(ui, "Registros", "Si algo falla, queda apuntado en tu PC", "Ver registros")

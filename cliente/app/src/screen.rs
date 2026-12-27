@@ -24,6 +24,7 @@ use crate::{
     lock,
     menu::{Around, Menu},
     options::{self, Options},
+    pilot::News,
     playing::Playing,
     recordings::{self, Saving},
     settings::{self, FrameRate, LastRoom, MAX_NICK, Settings},
@@ -142,7 +143,27 @@ impl Screen {
 
     /// Solo la partida se dibuja con menos resolución: en las listas no hace falta.
     pub fn resolution(&self) -> f32 {
-        if self.game.is_some() { self.settings.resolution } else { 1.0 }
+        self.game.as_ref().map_or(1.0, |game| game.pilot.resolution(self.settings.resolution))
+    }
+
+    /// Una imagen más de la partida, en una pantalla de `rate` por segundo.
+    pub fn measured(&mut self, time: f32, rate: f32) {
+        let Some(game) = &mut self.game else { return };
+        let target = if let FrameRate::Limit(limit) = self.settings.frame_rate { rate.min(limit as f32) } else { rate };
+        let settings = &self.settings;
+        let news = game.pilot.frame(time, target, settings.pilot, settings.look(), settings.resolution);
+        let mut drawing = lock(&self.shared.drawing);
+        (drawing.fps, drawing.target, drawing.removed) = (game.pilot.fps, target, game.pilot.removed());
+        if let (Some(news), Some(folder)) = (news, settings::folder()) {
+            let what = match news {
+                News::Down(what) => format!("a {:.0} FPS de {target:.0}, sigue {what}", drawing.fps),
+                News::Up => format!("va bien, devuelve algo y sigue {}", drawing.removed.unwrap_or("con todo")),
+                News::Pixels => "bajar la resolución no ayudó, la devuelve".into(),
+                News::Useless => "quitar efectos no ayudó, lo devuelve todo".into(),
+            };
+            // Si no se puede apuntar, no hay nada más que hacer.
+            let _ = recordings::log(&folder, &format!("piloto automático: {what}"));
+        }
     }
 
     pub fn toggle_recording(&mut self) {

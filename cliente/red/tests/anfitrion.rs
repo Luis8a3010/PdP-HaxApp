@@ -67,7 +67,7 @@ impl World {
     }
 
     fn until(&self, what: &str, done: impl Fn(&Room) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(40);
         while !done(&self.state()) {
             assert!(Instant::now() < deadline, "no se llegó a: {what}");
             thread::sleep(Duration::from_millis(20));

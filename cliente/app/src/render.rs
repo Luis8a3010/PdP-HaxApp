@@ -14,6 +14,7 @@ use winit::{
 use crate::{
     Shared,
     gl::{Gl, Target},
+    lock,
     screen::Screen,
     settings::FrameRate,
     theme,
@@ -37,6 +38,7 @@ pub fn run(
 ) -> Result<(), String> {
     let size = window.inner_size();
     let mut gl = Gl::new(target, size.into()).map_err(|e| format!("No se pudo abrir OpenGL: {e}"))?;
+    lock(&shared.drawing).card = gl.card();
     let mut painter = egui_glow::Painter::new(Arc::clone(&gl.api), "", None, false).map_err(|e| e.to_string())?;
     let context = egui::Context::default();
     theme::apply(&context);
@@ -53,6 +55,8 @@ pub fn run(
     let mut fullscreen = false;
     let mut frame_rate = FrameRate::Screen;
     let mut last = Instant::now();
+    let mut shown = Instant::now();
+    let mut monitor = (Instant::now(), 60.0);
     let mut wait = Duration::ZERO;
     let mut zoom = 1.0;
     loop {
@@ -115,6 +119,16 @@ pub fn run(
             return Ok(());
         }
         shared.drawn();
+        let time = shown.elapsed().as_secs_f32();
+        shown = Instant::now();
+        if screen.animated() && !shared.hidden.load(Ordering::Relaxed) {
+            // La ventana puede pasar a otro monitor.
+            if monitor.0 <= shown {
+                let rate = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
+                monitor = (shown + Duration::from_secs(2), rate.map_or(60.0, |rate| rate as f32 / 1000.0));
+            }
+            screen.measured(time, monitor.1);
+        }
         if !visible {
             visible = true;
             window.set_visible(true);

@@ -34,6 +34,7 @@ use crate::{
     look::Mode,
     monitor,
     options::Options,
+    pilot::Pilot,
     recordings::{self, Saving},
     settings::{self, CHAT_HEIGHT, Settings, VIEW_WIDTH},
     sound::{Audio, Sound},
@@ -63,12 +64,13 @@ pub struct Playing {
     effects: Effects,
     /// Segundos de partida en la imagen anterior.
     time: f64,
-    /// Lo que la sala sabe: si se escribe, si se graba sola y la extrapolación.
-    told: (bool, bool, i32),
+    /// Lo que la sala sabe: si se escribe, si se graba sola y la extrapolación, a mano y automática.
+    told: (bool, bool, i32, bool),
     /// Se cerró el aviso de que la partida no coincide.
     ignored: bool,
     /// Se quiere salir y volver a entrar.
     pub again: bool,
+    pub pilot: Pilot,
 }
 
 impl Playing {
@@ -94,7 +96,8 @@ impl Playing {
             covered: 0.0,
             effects: Effects::default(),
             time: 0.0,
-            told: (false, settings.record_matches, settings.extrapolation),
+            told: (false, settings.record_matches, settings.extrapolation, false),
+            pilot: Pilot::default(),
             ignored: false,
             again: false,
         }
@@ -107,9 +110,9 @@ impl Playing {
         }
         self.announce();
         if let (Some(report), Some(folder)) = (self.session.take_report(), settings::folder()) {
-            let ping = self.session.health().ping;
-            let text =
-                format!("sala: {}, ping {ping:.0}, extrapolación {}\n{report}", self.name, settings.extrapolation);
+            let health = self.session.health();
+            let ahead = if settings.automatic { health.automatic as i32 } else { settings.extrapolation };
+            let text = format!("sala: {}, ping {:.0}, extrapolación {ahead}\n{report}", self.name, health.ping);
             // Si no se puede apuntar, no hay nada más que hacer.
             let _ = recordings::log(&folder, &text);
         }
@@ -258,7 +261,7 @@ impl Playing {
 
     /// Cuenta a la sala lo que ha cambiado aquí.
     fn tell(&mut self, typing: bool, settings: &Settings) {
-        let now = (typing, settings.record_matches, settings.extrapolation);
+        let now = (typing, settings.record_matches, settings.extrapolation, settings.automatic);
         if now.0 != self.told.0 {
             self.session.typing(now.0);
         }
@@ -267,6 +270,9 @@ impl Playing {
         }
         if now.2 != self.told.2 {
             self.session.set_extrapolation(now.2);
+        }
+        if now.3 != self.told.3 {
+            self.session.set_automatic(now.3);
         }
         self.told = now;
     }
@@ -311,7 +317,7 @@ impl Playing {
                 settings.profile_mut().avatar = avatar.unwrap_or_default();
             }
             Entry::Extrapolation(ms) => {
-                settings.extrapolation = ms;
+                (settings.extrapolation, settings.automatic) = (ms, false);
                 self.chat.say(format!("Extrapolación: {ms} ms"));
             }
             Entry::Explain(text) => self.chat.say(text),
@@ -355,7 +361,7 @@ impl Playing {
         let shot = Shot { camera: self.camera.follow(room, me, view, seconds), scale, clear };
 
         let painter = ui.painter_at(ui.max_rect());
-        let (mode, look) = (settings.mode, settings.look());
+        let (mode, look) = (settings.mode, &self.pilot.look(settings.look()));
         if mode == Mode::Experimental {
             self.effects.draw(&painter, room, me, &shot, look, &settings.wardrobe);
         } else {

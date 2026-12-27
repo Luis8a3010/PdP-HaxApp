@@ -107,6 +107,9 @@ pub struct Settings {
     pub board: Board,
     pub wardrobe: Wardrobe,
     pub extrapolation: i32,
+    /// Se adelanta sola, sin contar lo de arriba.
+    pub automatic: bool,
+    pub pilot: bool,
     pub record_matches: bool,
     /// Otros nicks con los que ha jugado, para encontrarle en los replays.
     pub nicks: Vec<String>,
@@ -149,6 +152,8 @@ impl Default for Settings {
             board: Board::default(),
             wardrobe: Wardrobe::default(),
             extrapolation: 0,
+            automatic: false,
+            pilot: true,
             record_matches: false,
             nicks: Vec::new(),
             replays: Sources::default(),
@@ -293,6 +298,8 @@ impl Settings {
         flag(&value["sonido_mencion"], &mut s.mention_sound);
         flag(&value["sonido_publico"], &mut s.crowd_sound);
         flag(&value["grabar_partidas"], &mut s.record_matches);
+        flag(&value["extrapolacion_automatica"], &mut s.automatic);
+        flag(&value["piloto_automatico"], &mut s.pilot);
         flag(&value["con_sitio"], &mut s.only_free);
         flag(&value["sin_clave"], &mut s.only_open);
         flag(&value["sala_visible"], &mut s.room_listed);
@@ -378,6 +385,8 @@ impl Settings {
         put("sala_plazas", self.room_players.into());
         put("sala_visible", self.room_listed.into());
         put("extrapolacion", self.extrapolation.into());
+        put("extrapolacion_automatica", self.automatic.into());
+        put("piloto_automatico", self.pilot.into());
         put(
             "fps",
             match self.frame_rate {
@@ -484,6 +493,8 @@ mod tests {
             board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
             wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
             extrapolation: 40,
+            automatic: true,
+            pilot: false,
             record_matches: true,
             nicks: vec!["Otro nick".into()],
             replays: Sources { folders: vec!["C:\\ñ".into()], files: vec![r"D:\a.hbr2".into()] },

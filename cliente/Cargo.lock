@@ -148,6 +148,7 @@ dependencies = [
  "sha2",
  "webview2-com",
  "windows",
+ "windows-numerics",
  "windows-sys 0.61.2",
  "winit",
 ]

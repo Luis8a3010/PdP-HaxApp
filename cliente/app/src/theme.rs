@@ -9,7 +9,7 @@ use egui::{
 };
 use nucleo::stadium::Team;
 
-use crate::clean;
+use crate::{clean, emoji};
 
 pub const BACKGROUND: Color32 = Color32::from_rgb(0x1a, 0x21, 0x25);
 /// Donde van las listas y lo que se escribe.
@@ -109,6 +109,7 @@ pub fn bold(points: f32) -> FontId {
 pub fn apply(context: &egui::Context) {
     context.set_theme(egui::Theme::Dark);
     context.set_fonts(fonts());
+    emoji::install(context);
     context.all_styles_mut(|style| {
         style.spacing.item_spacing = vec2(8.0, 8.0);
         style.spacing.button_padding = vec2(12.0, 6.0);
@@ -139,7 +140,7 @@ pub fn apply(context: &egui::Context) {
     });
 }
 
-/// Las letras de Windows primero, y las de `egui` para lo que les falte. El menú limpio trae las suyas.
+/// Las letras de Windows primero, y las de `egui` para lo que les falte. De lo demás se ocupa `emoji`. El menú limpio trae las suyas.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     for (name, bytes, coords) in clean::LETTERS {
@@ -153,11 +154,9 @@ fn fonts() -> FontDefinitions {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
         Some(name.to_owned())
     };
-    let [normal, bold, black, symbols, emoji] =
-        ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "seguisym.ttf", "seguiemj.ttf"].map(&mut load);
+    let [normal, bold, black, symbols] = ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "seguisym.ttf"].map(&mut load);
     let family = fonts.families.entry(FontFamily::Proportional).or_default();
     family.extend(symbols);
-    family.extend(emoji);
     let mut heavy = family.clone();
     family.splice(0..0, normal);
     let light = family.clone();

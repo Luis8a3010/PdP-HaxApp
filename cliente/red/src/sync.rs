@@ -7,6 +7,7 @@
 //! Este módulo no usa la red ni el reloj: recibe bytes y la hora en milisegundos.
 
 use std::{
+    collections::VecDeque,
     fmt,
     sync::mpsc::{Receiver, TryRecvError, channel},
     thread,
@@ -317,6 +318,66 @@ struct Search {
 /// Tras el aviso del protocolo, nadie espera una extrapolación mayor de un segundo.
 pub const EXTRAPOLATION: std::ops::RangeInclusive<i32> = -200..=1000;
 
+/// Aprende cuánto más tarde de lo previsto cuentan las teclas propias. Con mala red llegan tarde: la
+/// ficha arranca aquí, y al volver la tecla da un salto atrás.
+#[derive(Default)]
+struct Lateness {
+    active: bool,
+    /// Número de cada tecla enviada, el fotograma pedido y el que se enseñó.
+    sent: VecDeque<(u32, u32, u32)>,
+    /// Fotogramas de retraso de las últimas teclas, y lo que falló lo enseñado.
+    late: VecDeque<f64>,
+    missed: VecDeque<f64>,
+    /// Lo que se adelanta ahora, en fotogramas.
+    shift: f64,
+    moved: f64,
+}
+
+impl Lateness {
+    const KEPT: usize = 7;
+    /// 200 ms. Más allá se adivina demasiado.
+    const MAX: f64 = 12.0;
+    /// Fotogramas por milisegundo: 100 ms de cambio tardan medio segundo.
+    const PACE: f64 = 0.012;
+
+    fn sent(&mut self, sequence: u32, asked: u32, shown: u32) {
+        self.sent.push_back((sequence, asked, shown));
+        if self.sent.len() > 256 {
+            self.sent.pop_front();
+        }
+    }
+
+    fn returned(&mut self, sequence: u32, frame: u32) {
+        let Some(at) = self.sent.iter().position(|sent| sent.0 == sequence) else { return };
+        let (_, asked, shown) = self.sent[at];
+        self.sent.drain(..=at);
+        let after = |from: u32| f64::from(frame) - f64::from(from);
+        for (list, value) in [(&mut self.late, after(asked)), (&mut self.missed, after(shown).abs())] {
+            list.push_back(value);
+            if list.len() > Self::KEPT {
+                list.pop_front();
+            }
+        }
+    }
+
+    fn update(&mut self, now: f64) {
+        let most = (now - self.moved).max(0.0) * Self::PACE;
+        self.moved = now;
+        let mut late: Vec<_> = self.late.iter().copied().collect();
+        late.sort_by(f64::total_cmp);
+        // Si llegan tarde casi todas es que el ping ha subido. Unas pocas son paquetes perdidos, y
+        // adelantarse por ellas empeoraría las demás.
+        let usual = late.get(1).filter(|_| late.len() == Self::KEPT).map_or(0.0, |late| late.clamp(0.0, Self::MAX));
+        let wanted = if self.active { usual } else { 0.0 };
+        self.shift += (wanted - self.shift).clamp(-most, most);
+    }
+
+    /// Lo que han fallado de media las últimas teclas, en fotogramas.
+    fn missed(&self) -> f64 {
+        self.missed.iter().sum::<f64>() / self.missed.len().max(1) as f64
+    }
+}
+
 pub struct Timeline {
     room: Room,
     me: i32,
@@ -345,6 +406,7 @@ pub struct Timeline {
     link: Link,
     /// Milisegundos que el jugador quiere adelantar, además del retraso medido.
     extrapolation: i32,
+    lateness: Lateness,
     recorder: Option<(Recorder, bool)>,
     record_matches: bool,
     recordings: Vec<Recording>,
@@ -383,6 +445,7 @@ impl Timeline {
             advanced: None,
             link: Link::default(),
             extrapolation: 0,
+            lateness: Lateness::default(),
             recorder: None,
             record_matches: false,
             recordings: Vec::new(),
@@ -417,6 +480,7 @@ impl Timeline {
                 let scheduled = read_scheduled(&mut r)?;
                 if scheduled.event.by == self.me {
                     self.predicted.0.retain(|e| e.sequence != scheduled.sequence);
+                    self.lateness.returned(scheduled.sequence, scheduled.frame);
                 }
                 self.schedule(scheduled)?;
                 self.advance()?;
@@ -589,6 +653,16 @@ impl Timeline {
         std::mem::take(&mut self.recordings)
     }
 
+    /// Se adelanta sola lo que suelen tardar de más las teclas. A la sala no se le manda nada distinto.
+    pub fn set_automatic(&mut self, wanted: bool) {
+        self.lateness.active = wanted;
+    }
+
+    /// Lo que se está adelantando sola y lo que han fallado las últimas teclas, en milisegundos.
+    pub fn lateness(&self) -> (f64, f64) {
+        (self.lateness.shift / FRAMES_PER_MS, self.lateness.missed() / FRAMES_PER_MS)
+    }
+
     pub fn set_extrapolation(&mut self, ms: i32) {
         self.extrapolation = ms.clamp(*EXTRAPOLATION.start(), *EXTRAPOLATION.end());
     }
@@ -665,10 +739,12 @@ impl Timeline {
         let Action::Input(input) = command else {
             return self.send(command, 0);
         };
-        let frame = self.frame + self.ahead(now) as u32;
+        let ahead = self.ahead(now);
+        let (frame, shown) = (self.frame + ahead as u32, self.frame + (ahead + self.lateness.shift) as u32);
         let event = Event { by: self.me, action: Action::Input(*input) };
         let sequence = self.next_sequence;
-        self.predicted.insert(Scheduled { frame, order: 0, sequence, event, bytes: Box::default() });
+        self.predicted.insert(Scheduled { frame: shown, order: 0, sequence, event, bytes: Box::default() });
+        self.lateness.sent(sequence, frame, shown);
         self.send(command, frame);
     }
 
@@ -689,6 +765,7 @@ impl Timeline {
 
     /// Mensajes por enviar, incluido el que mide el retraso cada segundo.
     pub fn take_outgoing(&mut self, now: f64) -> Vec<(Channel, Vec<u8>)> {
+        self.lateness.update(now);
         if now - self.last_ping > PING_EVERY_MS {
             self.last_ping = now;
             self.link.sent(now);
@@ -719,7 +796,9 @@ impl Timeline {
             .map(|e| (e.frame, e.event.clone()))
             .collect();
         inputs.sort_by_key(|(frame, _)| *frame);
-        let ahead = self.ahead(now + f64::from(self.extrapolation));
+        // Con la automática no cuenta lo elegido a mano. Mientras cambia de una a otra se suman, sin saltos.
+        let chosen = if self.lateness.active { 0 } else { self.extrapolation };
+        let ahead = (self.ahead(now + f64::from(chosen)) + self.lateness.shift).min(MAX_AHEAD);
         Snapshot { room: self.room.clone(), frame: self.frame, ahead, inputs }
     }
 
@@ -1415,6 +1494,29 @@ mod tests {
         assert_eq!(sent[1..5], 500u32.to_be_bytes());
         client.set_extrapolation(-200);
         assert_eq!(position(&client.snapshot(100.0).simulate(), 2), position(client.room(), 2));
+    }
+
+    #[test]
+    fn la_automatica_solo_se_adelanta_si_llegan_tarde_casi_todas() {
+        let run = |late: fn(u32) -> u32| {
+            let mut lateness = Lateness { active: true, ..Lateness::default() };
+            for key in 0..20 {
+                lateness.sent(key, 100 * key, 100 * key);
+                lateness.returned(key, 100 * key + late(key));
+                lateness.update(f64::from(key) * 200.0);
+            }
+            lateness
+        };
+        assert_eq!(run(|key| if key % 3 == 0 { 30 } else { 0 }).shift, 0.0);
+        assert!((run(|_| 6).shift - 6.0).abs() < 1e-9);
+        // No pasa de 200 ms, y al apagarla vuelve poco a poco.
+        let mut lateness = run(|_| 60);
+        assert_eq!(lateness.shift, Lateness::MAX);
+        lateness.active = false;
+        lateness.update(19.0 * 200.0 + 100.0);
+        assert!((10.0..12.0).contains(&lateness.shift));
+        lateness.update(60_000.0);
+        assert_eq!(lateness.shift, 0.0);
     }
 
     #[test]

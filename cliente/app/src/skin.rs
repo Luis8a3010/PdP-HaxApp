@@ -17,7 +17,7 @@ use nucleo::{room::Player, stadium::Team};
 use serde_json::{Value, json};
 
 use crate::{
-    lock,
+    emoji, lock,
     look::Rgb,
     settings::{self, flag, limited},
 };
@@ -322,8 +322,13 @@ pub fn letters(painter: &Painter, at: Pos2, text: &str, font: FontId, gray: bool
     let white = if gray { Color32::from_gray(170) } else { Color32::WHITE };
     let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
     let corner = Align2::CENTER_CENTER.anchor_size(at, galley.size()).min;
-    // En grande, con pocas copias el borde saldría a escalones.
-    let copies = if edge > 3.0 { 24 } else { 8 };
+    // En grande, con pocas copias el borde saldría a escalones. Un emoticono no cambia de color: sus
+    // copias se verían como manchas.
+    let copies = match edge {
+        _ if emoji::has_color(text) => 0,
+        3.0.. => 24,
+        _ => 8,
+    };
     for i in 0..copies {
         let away = Size::angled(i as f32 * std::f32::consts::TAU / copies as f32) * edge;
         painter.galley(corner + away, galley.clone(), Color32::from_rgb(0x0c, 0x0f, 0x0e));

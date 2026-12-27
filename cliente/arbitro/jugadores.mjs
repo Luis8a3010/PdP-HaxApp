@@ -18,9 +18,13 @@ const { Room, Utils } = require('node-haxball')(undefined, {
 for (let i = 1; i <= Number(options.cuantos); i++) {
   const name = `nodo ${i} ñ`
   const [, authObj] = await Utils.generateAuth()
-  Room.join({ id: ROOM, password: options.clave ?? null, token: null, authObj }, {
+  // Con pérdidas, a veces no le da tiempo a conectar: lo intenta otra vez, como haría cualquiera.
+  let tries = 3
+  let inside = false
+  const enter = () => Room.join({ id: ROOM, password: options.clave ?? null, token: null, authObj }, {
     storage: { player_name: name, avatar: '🙂', geo: { lat: 0, lon: 0, flag: 'co' } },
     onOpen: (room) => {
+      inside = true
       say({ dentro: name, id: room.currentPlayerId, mapa: room.stadium.name })
       room.onPlayerChat = (id, message) => {
         say({ oye: message, de: id, soy: name })
@@ -38,6 +42,10 @@ for (let i = 1; i <= Number(options.cuantos); i++) {
         room.setKeyState((ball.x + behind > x + 2 ? 8 : ball.x + behind < x - 2 ? 4 : 0) | (ball.y > y + 2 ? 2 : ball.y < y - 2 ? 1 : 0) | (Math.random() < 0.5 ? 16 : 0))
       }, 100)
     },
-    onClose: (error) => say({ fuera: name, codigo: error?.code ?? null, motivo: error?.params ?? null })
+    onClose: (error) => {
+      if (!inside && error?.code === 2 && --tries > 0) return enter()
+      say({ fuera: name, codigo: error?.code ?? null, motivo: error?.params ?? null })
+    }
   })
+  enter()
 }

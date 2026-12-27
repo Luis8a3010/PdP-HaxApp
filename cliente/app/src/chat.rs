@@ -381,8 +381,10 @@ mod tests {
         same(parse("   "), None);
         same(parse("/avatar 107"), Some(Entry::Avatar(Some("10".into()))));
         same(parse("/clear_avatar"), Some(Entry::Avatar(None)));
-        same(parse("/extrapolation 30"), Some(Entry::Extrapolation(30)));
-        for text in ["/extrapolation", "/extrapolation x", "/extrapolation 5000", "/login clave", "/"] {
+        for ms in [30, 1000, -200] {
+            same(parse(&format!("/extrapolation {ms}")), Some(Entry::Extrapolation(ms)));
+        }
+        for text in ["/extrapolation", "/extrapolation x", "/extrapolation 1001", "/login clave", "/"] {
             assert!(matches!(parse(text), Some(Entry::Explain(_))), "{text}");
         }
     }

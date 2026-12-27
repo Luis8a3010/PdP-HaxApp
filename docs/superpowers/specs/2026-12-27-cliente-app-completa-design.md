@@ -1,7 +1,7 @@
 # Diseño: la app completa (menú, análisis, skins, marcadores, música y rendimiento)
 
 - Fecha: 2026-12-27
-- Estado: aprobado por Luis, con el aspecto de los [bocetos del menú limpio](../bocetos/2026-12-27-menu-limpio.html). Hechos los pasos 5, 6, [7](../plans/2026-12-27-cliente-7-pantallas-analisis.md) y [8](../plans/2026-12-27-cliente-8-marcadores-y-skins.md).
+- Estado: aprobado por Luis, con el aspecto de los [bocetos del menú limpio](../bocetos/2026-12-27-menu-limpio.html). Hechos los pasos 5, 6, [7](../plans/2026-12-27-cliente-7-pantallas-analisis.md), [8](../plans/2026-12-27-cliente-8-marcadores-y-skins.md) y [9](../plans/2026-12-27-cliente-9-rendimiento-y-conexion.md).
 - Continúa a: [cliente en Rust](2026-12-27-cliente-rust-design.md). Sustituye sus pasos 5 y 6, y mete la música, que allí quedaba fuera.
 
 ## Intención
