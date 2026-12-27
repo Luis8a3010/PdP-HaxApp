@@ -23,6 +23,7 @@ pub enum Message {
     Window(WindowEvent),
     Fullscreen,
     Record,
+    Pause,
     /// Hay algo nuevo que mirar.
     Wake,
     Quit,
@@ -68,6 +69,7 @@ pub fn run(
                 }
                 Message::Fullscreen => screen.toggle_fullscreen(),
                 Message::Record => screen.toggle_recording(),
+                Message::Pause => screen.toggle_pause(),
                 Message::Wake => {}
                 Message::Quit => {
                     screen.quit();

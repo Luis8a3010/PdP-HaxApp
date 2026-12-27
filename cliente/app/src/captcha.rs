@@ -48,7 +48,7 @@ const MAX_TOKEN: usize = 4096;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Waiting,
-    /// El permiso de HaxBall para entrar en la sala.
+    /// El permiso de HaxBall para entrar en la sala, o para crearla.
     Token(String),
     Closed,
     /// Este PC no puede abrir la página.
@@ -64,10 +64,17 @@ pub struct Captcha {
 impl Captcha {
     /// `site` es la dirección de HaxBall; en las pruebas, la de un servidor de este PC.
     pub fn open(site: &str, room: &RoomId, nick: &str) -> Self {
+        Self::start(format!("{site}/play?c={}", room.as_str()), script(site, room, nick))
+    }
+
+    /// La página donde HaxBall da permiso para crear salas.
+    pub fn open_for_host(site: &str) -> Self {
+        Self::start(format!("{site}/headlesstoken"), host_script(site))
+    }
+
+    fn start(page: String, script: String) -> Self {
         let (sender, outcome) = mpsc::channel();
         let (window, cancelled) = (Arc::new(AtomicIsize::new(0)), Arc::new(AtomicBool::new(false)));
-        let page = format!("{site}/play?c={}", room.as_str());
-        let script = script(site, room, nick);
         let (shown, stop) = (Arc::clone(&window), Arc::clone(&cancelled));
         thread::spawn(move || {
             let result = show(&page, &script, &shown, &stop, &sender);
@@ -121,6 +128,21 @@ fn script(site: &str, room: &RoomId, nick: &str) -> String {
     let text = |text: &str| serde_json::Value::from(text).to_string();
     // El nick va el último: es texto libre y podría contener las otras palabras.
     SCRIPT.replace("SITE", &text(site)).replace("ROOM", &text(room.as_str())).replace("NICK", &text(nick))
+}
+
+/// Aquí el permiso sale escrito en la página después de resolver el captcha y enviarlo.
+fn host_script(site: &str) -> String {
+    const SCRIPT: &str = r#"(() => {
+  if (location.origin !== SITE || window.top !== window) return;
+  const look = setInterval(() => {
+    const written = [...document.querySelectorAll('input, textarea')].map((e) => e.value);
+    const token = [document.body?.innerText, ...written].join('\n').match(/\bthr1\.[\w.-]{10,2000}/);
+    if (!token) return;
+    clearInterval(look);
+    window.chrome.webview.postMessage(token[0]);
+  }, 200);
+})()"#;
+    SCRIPT.replace("SITE", &serde_json::Value::from(site).to_string())
 }
 
 fn data_folder() -> PathBuf {
@@ -203,7 +225,7 @@ unsafe fn create_window() -> Result<HWND> {
         let window = CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             class.lpszClassName,
-            w!("Captcha de HaxBall: resuélvelo para entrar"),
+            w!("Captcha de HaxBall: resuélvelo para seguir"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -326,5 +348,12 @@ mod tests {
         assert!(script.contains(r#"location.origin !== "https://www.haxball.com""#));
         assert!(script.contains(r#"!== "abcDEF_-123""#));
         assert!(script.contains(r#"'player_name', "'\"); SITE ROOM alert(1)//\n")"#), "{script}");
+    }
+
+    #[test]
+    fn el_permiso_solo_se_lee_en_la_pagina_de_haxball() {
+        let script = host_script("https://www.haxball.com");
+        assert!(script.contains(r#"location.origin !== "https://www.haxball.com""#));
+        assert!(script.contains(r"/\bthr1\.[\w.-]{10,2000}/"), "{script}");
     }
 }

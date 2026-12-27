@@ -1,7 +1,7 @@
 # Diseño: cliente de HaxBall en Rust
 
 - Fecha: 2026-12-27
-- Estado: aprobado por Luis el 2026-12-27. Pasos 1 y 2 construidos; Luis entró en una sala real y dio el visto bueno. Paso 3 construido, pendiente de que lo use a diario. Ver replays dentro del cliente no está asignado a ningún paso.
+- Estado: aprobado por Luis el 2026-12-27. Pasos 1 y 2 construidos; Luis entró en una sala real y dio el visto bueno. Pasos 3 y 4 construidos, pendientes de que los use; falta abrir la primera sala real. Ver replays dentro del cliente no está asignado a ningún paso.
 - Continúa a: [analizador de replays](2026-12-26-analizador-replays-design.md), que sigue funcionando mientras tanto.
 
 Lo marcado con **(propuesta)** lo decidió Claude y Luis puede cambiarlo.

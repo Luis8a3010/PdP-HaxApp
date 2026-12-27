@@ -173,7 +173,7 @@ impl Writer {
         self.bytes.is_empty()
     }
 
-    write_number!(u8: u8, i8: i8, u16: u16, i16: i16, u32: u32, i32: i32, f64: f64);
+    write_number!(u8: u8, i8: i8, u16: u16, i16: i16, u32: u32, i32: i32, f32: f32, f64: f64);
 
     pub fn bool(&mut self, value: bool) {
         self.u8(value.into());

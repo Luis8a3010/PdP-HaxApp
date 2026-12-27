@@ -1,13 +1,13 @@
 # Cliente de HaxBall en Rust
 
-En construcción. Ya sirve para jugar: lista de salas públicas, chat, perfiles, ajustes, sonido, captcha y grabación. Faltan crear salas propias, el análisis y el instalador. Los replays todavía se ven con la app anterior. El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
+En construcción. Ya sirve para jugar y para crear salas propias. Faltan el análisis y el instalador. Los replays todavía se ven con la app anterior. El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
 
-- `nucleo`: física, mapas, reglas y estado de la sala.
+- `nucleo`: física, mapas `.hbs`, reglas y estado de la sala.
 - `replays`: lectura y escritura de `.hbr2`, y el programa `reproducir`.
-- `red`: lista de salas, conexión, sincronización y grabación de la partida. No sabe nada de la ventana.
+- `red`: lista de salas, conexión, salas propias, sincronización y grabación de la partida. No sabe nada de la ventana.
 - `app`: ventana, dibujo, teclas, sonido y captcha.
 - `arbitro`: programas de Node que calculan lo mismo con node-haxball para comparar. No forman parte del cliente.
-- `pruebas`: partidas inventadas y sus huellas.
+- `pruebas`: partidas y mapas inventados, y sus huellas.
 
 ## Probarlo
 
@@ -27,20 +27,41 @@ El programa queda en `cliente/target/release/haxball-cliente.exe`. Solo funciona
 | X, espacio, Ctrl, Mayús o 0 numérico | Patear |
 | Enter | Escribir en el chat. Tab completa un nombre tras `@`, y las flechas recuperan mensajes |
 | Esc | Equipos, ajustes y salir |
+| P | Pausar o seguir, si eres administrador |
 | F9 | Empezar o terminar una grabación |
 | F11 | Pantalla completa |
 | Rueda del ratón | Acercar o alejar |
 
-Las teclas de moverse y patear se cambian en Ajustes. En el chat funcionan `/avatar`, `/clear_avatar` y `/extrapolation`; cualquier otra cosa que empiece por `/` se queda en el PC.
+Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cosa, deja de pausar. En el chat funcionan `/avatar`, `/clear_avatar`, `/extrapolation` y `/store`, que guarda el mapa de la sala. Los de administrar están más abajo. Cualquier otra cosa que empiece por `/` se queda en el PC.
 
 - **Ajustes:** en `%APPDATA%\haxball-cliente`.
 - **Claves:** cada perfil tiene la suya, que es lo que las salas usan para reconocerte. Las guarda cifradas el Administrador de credenciales de Windows, con el nombre `haxball-cliente`. Para usar la de la web, crea un perfil nuevo y pégala.
 - **Grabaciones:** en `Documentos\HaxBall`. Se puede grabar a mano o todas las partidas; las automáticas de menos de 30 segundos se descartan.
 - **Captcha:** si una sala lo pide, se abre la página oficial en una ventana aparte. Lo resuelve el jugador; el programa solo recoge el permiso que da la página. Hace falta WebView2, que ya viene con Windows 11.
 
+## Crear una sala
+
+El botón **Crear sala** pide nombre, contraseña, plazas y si sale en la lista pública. HaxBall exige un captcha para crear salas: se abre su página oficial en una ventana, lo resuelves y la sala se abre sola. El permiso no se guarda al cerrar el programa.
+
+La sala vive en tu PC. Si cierras el programa, se cierra para todos; minimizarlo no la afecta. Si se cae el servidor de HaxBall, los de dentro siguen jugando y el programa reintenta anunciarla.
+
+Todo se administra en el menú de Esc, y también vale en salas ajenas donde seas administrador:
+
+- **Jugadores:** arrástralos de una columna a otra, o haz clic en su nombre para cambiarlos de equipo, hacerlos administradores, expulsarlos o vetarlos.
+- **Partida:** límites de tiempo y goles, mapa, empezar, pausar y parar. Los límites y el mapa solo cambian con la partida parada.
+- **Mapas:** los oficiales y los `.hbs` de `Documentos\HaxBall\Mapas`. También puedes elegir otro archivo o soltarlo sobre la ventana. Un mapa dañado se rechaza diciendo por qué.
+
+| Comando | Quién | Qué hace |
+|---|---|---|
+| `/colors red 60 FFFFFF E56E56 AA3322`, `/colors red clear` | Administradores | Colores del equipo: ángulo, texto y hasta tres franjas |
+| `/kick_ratelimit 2 0 1` | Administradores | Límite de patadas seguidas |
+| `/set_password clave`, `/clear_password` | Quien creó la sala | Contraseña |
+| `/recaptcha on`, `/recaptcha off` | Quien creó la sala | Pedir captcha para entrar |
+| `/clear_bans` | Quien creó la sala | Perdonar los vetos |
+
 ## Probar la conexión sin salir de este PC
 
-Con `npm install` hecho, estas pruebas abren salas locales con node-haxball de anfitrión:
+Con `npm install` hecho, estas pruebas abren salas locales, unas con node-haxball de anfitrión y otras con el cliente:
 
 ```sh
 cargo test --manifest-path cliente/Cargo.toml -p red -- --ignored
@@ -53,7 +74,15 @@ node cliente/arbitro/sala.mjs --puerto 9000 --mapa 3 --retraso 40 --perdida 0.02
 cliente/target/release/haxball-cliente.exe --prueba 9000
 ```
 
-Con `--captcha`, la sala lo exige y una página local hace de oficial. En este modo no se leen ni se guardan ajustes ni claves, y las grabaciones van a la carpeta temporal.
+Para probar una sala creada con la app, con siete bots y mala conexión:
+
+```sh
+node cliente/arbitro/servidor.mjs --puerto 9000 --retraso 50 --perdida 0.03
+cliente/target/release/haxball-cliente.exe --prueba 9000 --crear
+node cliente/arbitro/jugadores.mjs 9000 --cuantos 7
+```
+
+Con `--permiso`, ese servidor exige el permiso de HaxBall y una página local lo da. Con `--captcha`, la sala lo exige y una página local hace de oficial. En este modo no se leen ni se guardan ajustes ni claves, y las grabaciones van a la carpeta temporal.
 
 Si se añaden segundos al final (`--prueba 9000 60`), pulsa teclas sola, escribe las medidas y se cierra.
 

@@ -1,6 +1,7 @@
 //! Lo que se ve y se oye dentro de una sala.
 
 use std::{
+    path::PathBuf,
     sync::{Arc, atomic::Ordering},
     time::Instant,
 };
@@ -10,6 +11,7 @@ use egui::{
     vec2 as size,
 };
 use nucleo::{
+    event::Action,
     room::{Room, phase},
     stadium::{Team, vec2},
 };
@@ -20,6 +22,7 @@ use red::{
 
 use crate::{
     Shared,
+    admin::Admin,
     camera::Camera,
     chat::{Chat, Entry, Style, mentions},
     field,
@@ -32,7 +35,11 @@ use crate::{
 
 pub struct Playing {
     pub session: Arc<Session>,
-    room: RoomId,
+    /// `None` si es propia: su enlace lo sabe la sesión, y puede cambiar.
+    room: Option<RoomId>,
+    /// El último enlace que se ha contado en el chat.
+    announced: Option<RoomId>,
+    pub admin: Admin,
     /// Nombre de la sala, para las grabaciones.
     name: String,
     camera: Camera,
@@ -47,10 +54,12 @@ pub struct Playing {
 }
 
 impl Playing {
-    pub fn new(session: Arc<Session>, room: RoomId, name: String, settings: &Settings) -> Self {
+    pub fn new(session: Arc<Session>, room: Option<RoomId>, name: String, maps: PathBuf, settings: &Settings) -> Self {
         Self {
             session,
             room,
+            announced: None,
+            admin: Admin::new(maps),
             name,
             camera: Camera::default(),
             chat: Chat::default(),
@@ -68,6 +77,7 @@ impl Playing {
         for notice in self.session.take_notices() {
             self.note(&notice, settings);
         }
+        self.announce();
         for recording in self.session.take_recordings() {
             saving.save(recording, &self.name);
         }
@@ -87,6 +97,27 @@ impl Playing {
         } else {
             self.session.start_recording();
             self.chat.say("Grabando. F9 para terminar");
+        }
+    }
+
+    /// Cuenta en el chat el enlace de la sala propia cuando se abre, y si cambia.
+    fn announce(&mut self) {
+        let Some(link) = self.session.hosted().and_then(|h| h.room) else { return };
+        if self.announced.as_ref() != Some(&link) {
+            let text =
+                if self.announced.is_some() { "El enlace de tu sala ha cambiado" } else { "Tu sala está abierta" };
+            self.chat.say(format!("{text}: {}", address(&link)));
+            self.announced = Some(link);
+        }
+    }
+
+    pub fn toggle_pause(&self) {
+        let Some((me, snapshot)) = self.session.snapshot() else { return };
+        let room = snapshot.simulate();
+        if let Some(game) = &room.game
+            && room.player(me).is_some_and(|p| p.admin)
+        {
+            self.session.command(&Action::Pause(!game.is_paused()));
         }
     }
 
@@ -122,7 +153,7 @@ impl Playing {
         let builder = UiBuilder::new().max_rect(chat_rect.shrink(8.0));
         let entry = ui.scope_builder(builder, |ui| self.chat.show(ui, &mut typing, &names)).inner;
         if let Some(entry) = entry {
-            self.run(entry, settings);
+            self.run(entry, &room, me, settings);
         }
         if typing != was_typing {
             shared.typing.store(typing, Ordering::Relaxed);
@@ -143,11 +174,27 @@ impl Playing {
             }
             return false;
         }
+        let admin = room.player(me).is_some_and(|p| p.admin);
         if !was_typing && ui.input(|i| i.key_pressed(Key::Escape)) {
-            self.menu = !self.menu;
-            self.confirm_exit = false;
+            if self.admin.busy() {
+                self.admin.cancel();
+            } else {
+                self.menu = !self.menu;
+                self.confirm_exit = false;
+            }
         }
-        if self.menu || room.game.is_none() { self.show_menu(ui, &room, me, field_rect, shared) } else { false }
+        if admin {
+            self.admin.take_dropped(ui);
+        } else {
+            self.admin.cancel();
+        }
+        let leave = (self.menu || room.game.is_none()) && self.show_menu(ui, &room, me, field_rect, shared);
+        if let Some(news) = self.admin.windows(ui, &room, &self.session) {
+            self.chat.say(news);
+        }
+        // Mientras se escribe un motivo o se busca un mapa, las teclas no mueven.
+        shared.changing.store(self.admin.busy() || self.options.is_some(), Ordering::Relaxed);
+        leave
     }
 
     /// Cuenta a la sala lo que ha cambiado aquí.
@@ -165,8 +212,39 @@ impl Playing {
         self.told = now;
     }
 
-    fn run(&mut self, entry: Entry, settings: &mut Settings) {
+    fn run(&mut self, entry: Entry, room: &Room, me: i32, settings: &mut Settings) {
+        let forbidden = match entry {
+            Entry::Admin(_) if !room.player(me).is_some_and(|p| p.admin) => "Eso solo lo puede hacer un administrador",
+            Entry::Password(_) | Entry::Captcha(_) | Entry::ClearBans if self.session.hosted().is_none() => {
+                "Eso solo lo puede hacer quien creó la sala"
+            }
+            _ => "",
+        };
+        if !forbidden.is_empty() {
+            return self.chat.say(forbidden);
+        }
         match entry {
+            Entry::Admin(action) => {
+                self.session.command(&action);
+                self.chat.say("Hecho");
+            }
+            Entry::Password(password) => {
+                self.session.set_password(password.as_deref());
+                self.chat.say(if password.is_some() {
+                    "Contraseña cambiada"
+                } else {
+                    "La sala ya no tiene contraseña"
+                });
+            }
+            Entry::Captcha(wanted) => {
+                self.session.set_captcha(wanted);
+                self.chat.say(if wanted { "Se pedirá un captcha para entrar" } else { "Ya no se pide captcha" });
+            }
+            Entry::ClearBans => {
+                self.session.clear_bans();
+                self.chat.say("Los vetados pueden volver a entrar");
+            }
+            Entry::SaveMap => self.save_map(room),
             Entry::Say(text) => self.session.chat(&text),
             Entry::Avatar(avatar) => {
                 self.session.set_avatar(avatar.as_deref());
@@ -178,6 +256,13 @@ impl Playing {
                 self.chat.say(format!("Extrapolación: {ms} ms"));
             }
             Entry::Explain(text) => self.chat.say(text),
+        }
+    }
+
+    fn save_map(&mut self, room: &Room) {
+        match self.admin.save_map(room) {
+            Ok(file) => self.chat.say(format!("Mapa guardado: {file}")),
+            Err(problem) => self.chat.add(problem, theme::BAD, Style::default()),
         }
     }
 
@@ -255,72 +340,110 @@ impl Playing {
 
     fn show_menu(&mut self, ui: &mut Ui, room: &Room, me: i32, rect: Rect, shared: &Shared) -> bool {
         let mut leave = false;
+        let admin = room.player(me).is_some_and(|p| p.admin);
+        let own = self.session.hosted();
+        // Con los mandos de administrador no cabe solo sobre la cancha.
+        let screen = ui.max_rect();
+        let middle = if admin { screen.center() } else { rect.center() };
+        let others = if own.is_some() { 370.0 } else { 330.0 };
+        let list = if admin { (screen.height() - others).clamp(50.0, 240.0) } else { 240.0 };
         egui::Window::new("Equipos")
             .title_bar(false)
             .resizable(false)
             .collapsible(false)
-            .anchor(Align2::CENTER_CENTER, rect.center() - ui.max_rect().center())
+            .anchor(Align2::CENTER_CENTER, middle - screen.center())
+            // En una ventana pequeña no cabe entero.
             .show(ui.ctx(), |ui| {
-                ui.vertical_centered(|ui| ui.heading(&self.name));
-                if room.game.is_none() {
-                    ui.vertical_centered(|ui| ui.weak("La partida no ha empezado"));
-                }
-                ui.add_space(8.0);
-                ui.columns(3, |columns| {
-                    let teams = [(Team::Red, "Rojo"), (Team::Spectators, "Espectadores"), (Team::Blue, "Azul")];
-                    for (ui, (team, name)) in columns.iter_mut().zip(teams) {
-                        ui.set_min_width(170.0);
-                        self.team(ui, room, me, team, name);
+                let area = ScrollArea::vertical().max_height(screen.height() - 30.0);
+                area.min_scrolled_height(screen.height() - 30.0).show(ui, |ui| {
+                    ui.vertical_centered(|ui| ui.heading(&self.name));
+                    if room.game.is_none() {
+                        ui.vertical_centered(|ui| ui.weak("La partida no ha empezado"));
                     }
-                });
-                ui.add_space(8.0);
-                if !room.player(me).is_some_and(|p| p.admin) {
-                    if room.teams_locked {
-                        ui.weak("Equipos cerrados: solo los cambia un administrador");
-                    } else if room.game.is_some() {
-                        ui.weak("Con la partida en marcha solo un administrador cambia los equipos");
+                    ui.add_space(8.0);
+                    if admin {
+                        Admin::team_tools(ui, room, &self.session);
                     }
-                }
-                ui.horizontal(|ui| {
-                    if self.confirm_exit {
-                        ui.label("¿Salir de la sala?");
-                        leave = ui.button("Sí, salir").clicked();
-                        if ui.button("No").clicked() {
-                            self.confirm_exit = false;
+                    ui.columns(3, |columns| {
+                        let teams = [(Team::Red, "Rojo"), (Team::Spectators, "Espectadores"), (Team::Blue, "Azul")];
+                        for (ui, (team, name)) in columns.iter_mut().zip(teams) {
+                            ui.set_min_width(170.0);
+                            self.team(ui, room, me, team, name, list);
                         }
-                        return;
+                    });
+                    ui.add_space(8.0);
+                    if admin {
+                        self.admin.game_tools(ui, room, &self.session);
+                        self.admin.own_room(ui, &self.session);
+                        ui.separator();
+                    } else {
+                        if room.teams_locked {
+                            ui.weak("Equipos cerrados: solo los cambia un administrador");
+                        } else if room.game.is_some() {
+                            ui.weak("Con la partida en marcha solo un administrador cambia los equipos");
+                        }
                     }
-                    if room.game.is_some() && ui.button("Volver").clicked() {
-                        self.menu = false;
-                    }
-                    let recording = self.session.health().recording;
-                    if ui.button(if recording { "Dejar de grabar" } else { "Grabar" }).on_hover_text("F9").clicked() {
-                        self.toggle_recording();
-                    }
-                    if ui.button("Copiar enlace").clicked() {
-                        ui.ctx().copy_text(format!("https://www.haxball.com/play?c={}", self.room.as_str()));
-                        self.chat.say("Enlace de la sala copiado");
-                    }
-                    if ui.button("Ajustes").clicked() {
-                        self.options = Some(Options::default());
-                        // Las teclas dejan de mover mientras se cambian.
-                        shared.changing.store(true, Ordering::Relaxed);
-                    }
-                    self.confirm_exit = ui.button("Salir de la sala").clicked();
+                    ui.horizontal(|ui| {
+                        if self.confirm_exit {
+                            let (question, yes) = if own.is_some() {
+                                ("¿Cerrar la sala? Saldrán todos", "Sí, cerrarla")
+                            } else {
+                                ("¿Salir de la sala?", "Sí, salir")
+                            };
+                            ui.label(question);
+                            leave = ui.button(yes).clicked();
+                            if ui.button("No").clicked() {
+                                self.confirm_exit = false;
+                            }
+                            return;
+                        }
+                        if room.game.is_some() && ui.button("Volver").clicked() {
+                            self.menu = false;
+                        }
+                        let recording = self.session.health().recording;
+                        if ui.button(if recording { "Dejar de grabar" } else { "Grabar" }).on_hover_text("F9").clicked()
+                        {
+                            self.toggle_recording();
+                        }
+                        let link = self.room.clone().or(own.as_ref().and_then(|h| h.room.clone()));
+                        if let Some(link) = link
+                            && ui.button("Copiar enlace").clicked()
+                        {
+                            ui.ctx().copy_text(address(&link));
+                            self.chat.say("Enlace de la sala copiado");
+                        }
+                        if room.stadium.builtin.is_none()
+                            && ui.button("Guardar mapa").on_hover_text("En tu carpeta de mapas").clicked()
+                        {
+                            self.save_map(room);
+                        }
+                        if ui.button("Ajustes").clicked() {
+                            self.options = Some(Options::default());
+                            // Las teclas dejan de mover mientras se cambian.
+                            shared.changing.store(true, Ordering::Relaxed);
+                        }
+                        self.confirm_exit =
+                            ui.button(if own.is_some() { "Cerrar la sala" } else { "Salir de la sala" }).clicked();
+                    });
                 });
             });
         leave
     }
 
-    fn team(&self, ui: &mut Ui, room: &Room, me: i32, team: Team, name: &str) {
+    fn team(&mut self, ui: &mut Ui, room: &Room, me: i32, team: Team, name: &str, height: f32) {
         let own = room.player(me);
-        let free = own.is_some_and(|p| p.admin) || !room.teams_locked && room.game.is_none();
+        let admin = own.is_some_and(|p| p.admin);
+        let free = admin || !room.teams_locked && room.game.is_none();
         let allowed = free && own.is_some_and(|p| p.team != team);
         let button = Button::new(RichText::new(name).color(field::team_color(team)).strong());
         if ui.add_enabled(allowed, button.min_size(size(170.0, 30.0))).clicked() {
             self.session.set_team(team);
         }
-        ScrollArea::vertical().id_salt(name).max_height(240.0).auto_shrink([false, true]).show(ui, |ui| {
+        let top = ui.min_rect().left_top();
+        let mut order = None;
+        ScrollArea::vertical().id_salt(name).max_height(height).auto_shrink([false, true]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.spacing_mut().interact_size.y = 24.0;
             for player in room.players.iter().filter(|p| p.team == team) {
                 let mut text = player.name.as_ref().map(ToString::to_string).unwrap_or_default();
                 if player.admin {
@@ -336,12 +459,30 @@ impl Playing {
                         let flag = player.flag.as_ref().map(|f| f.to_string().to_uppercase()).unwrap_or_default();
                         ui.label(RichText::new(flag).small().color(theme::QUIET));
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.add(Label::new(text).truncate());
+                            if !admin {
+                                ui.add(Label::new(text).truncate());
+                                return;
+                            }
+                            let label = Label::new(text).truncate().selectable(false);
+                            let label = ui.add(label.sense(Sense::click_and_drag()));
+                            let label = label.on_hover_cursor(CursorIcon::PointingHand);
+                            order = self.admin.player(&label, player, me).or(order.take());
                         });
                     });
                 });
             }
         });
+        if admin {
+            // Las tres columnas valen enteras, también la de un equipo vacío.
+            let tallest = (room.players.len() as f32 * 24.0).max(60.0).min(height) + 40.0;
+            let column = Rect::from_min_size(top, size(ui.available_width(), tallest));
+            // Y miden lo mismo para que la ventana no salte bajo el ratón al mover a alguien.
+            ui.add_space((column.bottom() - ui.min_rect().bottom()).max(0.0));
+            order = Admin::drop_zone(ui, column, team).or(order);
+        }
+        if let Some(order) = order {
+            self.session.command(&order);
+        }
     }
 
     fn note(&mut self, notice: &Notice, settings: &Settings) {
@@ -357,6 +498,10 @@ impl Playing {
             self.audio.play(sound);
         }
     }
+}
+
+fn address(room: &RoomId) -> String {
+    format!("https://www.haxball.com/play?c={}", room.as_str())
 }
 
 /// La raya entre la cancha y el chat: se arrastra para cambiar su alto.

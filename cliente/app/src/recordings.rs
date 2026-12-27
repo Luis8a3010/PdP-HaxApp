@@ -18,10 +18,14 @@ pub fn folder() -> PathBuf {
     dirs::document_dir().unwrap_or_else(std::env::temp_dir).join("HaxBall")
 }
 
-/// Abre la carpeta en el Explorador.
+/// Enseña la carpeta de las grabaciones.
 pub fn open_folder() {
-    let folder = folder();
-    if fs::create_dir_all(&folder).is_ok() {
+    show_folder(&folder());
+}
+
+/// Abre una carpeta en el Explorador.
+pub fn show_folder(folder: &Path) {
+    if fs::create_dir_all(folder).is_ok() {
         let _ = std::process::Command::new("explorer").arg(folder).spawn();
     }
 }
@@ -37,6 +41,10 @@ impl Saving {
         Self { folder, threads: Vec::new() }
     }
 
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     /// Comprime y guarda en otro hilo, para no frenar el dibujo.
     pub fn save(&mut self, recording: Recording, room: &str) {
         if recording.seconds() < SHORTEST && !recording.by_hand {
@@ -44,7 +52,7 @@ impl Saving {
         }
         let name = format!("{} {}", system::timestamp(), safe_name(room));
         let folder = self.folder.clone();
-        self.threads.push(thread::spawn(move || write(&folder, name.trim(), &recording.into_file())));
+        self.threads.push(thread::spawn(move || write(&folder, name.trim(), "hbr2", &recording.into_file())));
     }
 
     /// Lo que ha terminado: el nombre del archivo, o el fallo.
@@ -60,15 +68,16 @@ impl Saving {
 }
 
 /// El nombre de la sala lo elige otra persona: fuera lo que Windows no admite en un archivo.
-fn safe_name(room: &str) -> String {
+pub fn safe_name(room: &str) -> String {
     let kept: String = room.chars().map(|c| if c.is_alphanumeric() || " -_+".contains(c) { c } else { ' ' }).collect();
     kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect()
 }
 
-fn write(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<String> {
+/// Guarda un archivo nuevo sin pisar ninguno. Devuelve su nombre.
+pub fn write(folder: &Path, name: &str, extension: &str, bytes: &[u8]) -> io::Result<String> {
     fs::create_dir_all(folder)?;
     for copy in 1..100 {
-        let name = if copy == 1 { format!("{name}.hbr2") } else { format!("{name} ({copy}).hbr2") };
+        let name = if copy == 1 { format!("{name}.{extension}") } else { format!("{name} ({copy}).{extension}") };
         match OpenOptions::new().write(true).create_new(true).open(folder.join(&name)) {
             Ok(mut file) => return file.write_all(bytes).map(|()| name),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -92,7 +101,7 @@ mod tests {
     #[test]
     fn nunca_pisa_un_archivo() {
         let folder = std::env::temp_dir().join(format!("haxball-prueba-{}", std::process::id()));
-        let names = [(); 2].map(|()| write(&folder, "partida", b"x").unwrap());
+        let names = [(); 2].map(|()| write(&folder, "partida", "hbr2", b"x").unwrap());
         fs::remove_dir_all(&folder).unwrap();
         assert_eq!(names, ["partida.hbr2", "partida (2).hbr2"]);
     }

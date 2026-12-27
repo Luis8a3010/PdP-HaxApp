@@ -7,14 +7,16 @@ use std::{
 
 use egui::{Align, Align2, Button, Color32, ComboBox, Key, Layout, Margin, RichText, TextEdit, Ui};
 use red::{
+    hosting::Notice,
     identity::Identity,
-    session::{End, Join, Rejection, RoomId, Servers, Session, Status},
+    session::{End, Join, Open, Rejection, RoomId, Servers, Session, Status},
     sync::Profile,
 };
 
 use crate::{
     Shared,
     captcha::{Captcha, Outcome},
+    create::{self, Create},
     lobby::{Choice, Lobby},
     lock,
     options::{Options, title},
@@ -31,6 +33,16 @@ struct Visit {
     name: String,
     password: Option<String>,
     token: Option<String>,
+}
+
+/// A dónde se iba cuando algo falló o hizo falta un captcha.
+#[derive(Clone)]
+enum Target {
+    Visit(Visit),
+    /// Crear una sala con esta contraseña.
+    Create(String),
+    /// La sala propia ya está abierta, pero HaxBall pide otro permiso.
+    Renew,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -54,8 +66,13 @@ pub struct Screen {
     problem: Option<Problem>,
     /// La sala que pide contraseña, y lo escrito hasta ahora.
     asking: Option<(Visit, String)>,
-    captcha: Option<(Captcha, Visit)>,
-    last: Option<Visit>,
+    create: Option<Create>,
+    captcha: Option<(Captcha, Target)>,
+    last: Option<Target>,
+    /// Permiso de HaxBall para crear salas. Solo se recuerda mientras el programa está abierto.
+    host_token: Option<String>,
+    /// Se acaba de conseguir y todavía no se ha probado.
+    fresh_token: bool,
     game: Option<Playing>,
     saving: Saving,
 }
@@ -75,13 +92,21 @@ impl Screen {
             options: Options::default(),
             problem: None,
             asking: None,
+            create: None,
             captcha: None,
             last: None,
+            host_token: None,
+            fresh_token: false,
             game: None,
             saving: Saving::new(folder),
         };
         if let Some(trial) = screen.shared.trial.clone() {
             screen.settings.profile_mut().nick = "prueba".into();
+            if trial.create {
+                screen.settings.room_name = "Sala local".into();
+                screen.host(String::new());
+                return screen;
+            }
             screen.enter(Visit { room: trial.room(), name: "Sala local".into(), password: None, token: None });
         } else {
             screen.lobby.refresh(context);
@@ -117,6 +142,12 @@ impl Screen {
         }
     }
 
+    pub fn toggle_pause(&self) {
+        if let Some(game) = &self.game {
+            game.toggle_pause();
+        }
+    }
+
     /// Antes de cerrar el programa: nada se queda a medias.
     pub fn quit(&mut self) {
         self.leave(None);
@@ -133,41 +164,73 @@ impl Screen {
         self.shared.trial.as_ref().map_or_else(Servers::default, |trial| trial.servers())
     }
 
-    fn enter(&mut self, visit: Visit) {
-        let nick = self.settings.profile().nick.trim().to_owned();
+    fn profile(&mut self) -> Option<Profile> {
+        let profile = self.settings.profile();
+        let (nick, avatar) = (profile.nick.trim(), profile.avatar.trim());
         if nick.is_empty() {
             self.problem = Some(Problem { text: "Escribe un nick antes de entrar".into(), retry: false });
-            return;
+            return None;
         }
+        Some(Profile {
+            name: nick.into(),
+            flag: self.lobby.flag().into(),
+            avatar: (!avatar.is_empty()).then(|| avatar.into()),
+        })
+    }
+
+    fn play(&mut self, session: Session, room: Option<RoomId>, name: String, target: Target) -> &mut Playing {
+        let session = Arc::new(session);
+        self.shared.set_session(Some(Arc::clone(&session)));
+        self.shared.typing.store(false, Ordering::Relaxed);
+        (self.problem, self.asking, self.create) = (None, None, None);
+        self.last = Some(target);
+        let maps = self.saving.folder().join("Mapas");
+        self.game.insert(Playing::new(session, room, name, maps, &self.settings))
+    }
+
+    fn host(&mut self, password: String) {
+        let Some(profile) = self.profile() else { return };
+        self.save();
+        let name = self.settings.room_name.trim().to_owned();
+        let session = Session::host(Open {
+            notice: Notice {
+                name: name.clone(),
+                password: (!password.is_empty()).then(|| password.clone()),
+                max_players: self.settings.room_players,
+                listed: self.settings.room_listed,
+                flag: self.lobby.flag().into(),
+                place: self.lobby.place(),
+            },
+            profile,
+            servers: self.servers(),
+            token: self.host_token.clone(),
+            record_matches: self.settings.record_matches,
+            extrapolation: self.settings.extrapolation,
+        });
+        self.play(session, None, name, Target::Create(password));
+    }
+
+    fn enter(&mut self, visit: Visit) {
+        let Some(profile) = self.profile() else { return };
         self.save();
         let trial = self.shared.trial.is_some();
         let identity = if trial { Ok(Identity::generate()) } else { settings::identity(self.settings.profile().id) };
         let unknown = identity.is_err();
-        let avatar = self.settings.profile().avatar.trim();
-        let session = Arc::new(Session::join(Join {
+        let session = Session::join(Join {
             room: visit.room.clone(),
             password: visit.password.clone(),
-            profile: Profile {
-                name: nick.as_str().into(),
-                flag: self.lobby.flag().into(),
-                avatar: (!avatar.is_empty()).then(|| avatar.into()),
-            },
+            profile,
             // Mejor entrar con una clave de un solo uso que no poder jugar, pero diciéndolo.
             identity: identity.unwrap_or_else(|_| Identity::generate()),
             servers: self.servers(),
             token: visit.token.clone(),
             record_matches: self.settings.record_matches,
             extrapolation: self.settings.extrapolation,
-        }));
-        self.shared.set_session(Some(Arc::clone(&session)));
-        self.shared.typing.store(false, Ordering::Relaxed);
-        let mut game = Playing::new(session, visit.room.clone(), visit.name.clone(), &self.settings);
+        });
+        let game = self.play(session, Some(visit.room.clone()), visit.name.clone(), Target::Visit(visit));
         if unknown {
             game.chat.say("Windows no dejó leer tu clave: entras con una temporal y la sala no te reconocerá");
         }
-        (self.problem, self.asking) = (None, None);
-        self.last = Some(visit);
-        self.game = Some(game);
     }
 
     fn leave(&mut self, end: Option<End>) {
@@ -181,13 +244,25 @@ impl Screen {
             busy.store(false, Ordering::Relaxed);
         }
         self.save();
-        let (Some(end), Some(mut visit)) = (end, self.last.clone()) else { return };
+        let (Some(end), Some(target)) = (end, self.last.clone()) else { return };
         let text = end.to_string();
+        let Target::Visit(mut visit) = target else {
+            // Un permiso que ya no vale se cambia por otro. Uno recién sacado, no: sería no acabar nunca.
+            if end == End::Rejected(Rejection::Captcha) && !self.fresh_token {
+                self.host_token = None;
+                self.captcha = Some((Captcha::open_for_host(&self.servers().origin), target));
+            } else {
+                self.problem = Some(Problem { text, retry: true });
+            }
+            self.fresh_token = false;
+            return;
+        };
         match end {
             // Con permiso y todo la sala lo vuelve a pedir: no se insiste solo.
             End::Rejected(Rejection::Captcha) if visit.token.is_none() => {
                 let nick = self.settings.profile().nick.trim();
-                self.captcha = Some((Captcha::open(&self.servers().origin, &visit.room, nick), visit));
+                let captcha = Captcha::open(&self.servers().origin, &visit.room, nick);
+                self.captcha = Some((captcha, Target::Visit(visit)));
             }
             End::Rejected(Rejection::WrongPassword) => {
                 let typed = visit.password.take().unwrap_or_default();
@@ -197,7 +272,7 @@ impl Screen {
                 self.asking = Some((visit, typed));
             }
             _ => {
-                if let Some(last) = &mut self.last {
+                if let Some(Target::Visit(last)) = &mut self.last {
                     last.token = None;
                 }
                 self.problem = Some(Problem { text, retry: true });
@@ -209,21 +284,25 @@ impl Screen {
     pub fn update(&mut self, context: &egui::Context) {
         if let Some(game) = &mut self.game {
             game.update(&self.settings, &mut self.saving);
+            if std::mem::take(&mut game.admin.wants_token) && self.captcha.is_none() {
+                let site = self.shared.trial.as_ref().map_or_else(Servers::default, |trial| trial.servers()).origin;
+                self.captcha = Some((Captcha::open_for_host(&site), Target::Renew));
+            }
             if let Status::Ended(end) = game.session.status() {
                 self.leave(Some(end));
                 self.lobby.refresh(context);
             }
         }
-        if let Some((captcha, visit)) = &mut self.captcha {
+        if let Some((captcha, target)) = &mut self.captcha {
             let problem = match captcha.poll() {
                 Outcome::Waiting => {
                     context.request_repaint_after(Duration::from_millis(100));
                     return;
                 }
                 Outcome::Token(token) => {
-                    let visit = Visit { token: Some(token), ..visit.clone() };
+                    let target = target.clone();
                     self.captcha = None;
-                    return self.enter(visit);
+                    return self.go(target, Some(token));
                 }
                 Outcome::Closed => "No se resolvió el captcha",
                 Outcome::Unavailable => {
@@ -232,7 +311,28 @@ impl Screen {
                 }
             };
             self.captcha = None;
-            self.problem = Some(Problem { text: problem.into(), retry: true });
+            match &mut self.game {
+                Some(game) => game.chat.say(problem),
+                None => self.problem = Some(Problem { text: problem.into(), retry: true }),
+            }
+        }
+    }
+
+    /// Va a donde se iba, con el permiso nuevo si lo hay.
+    fn go(&mut self, target: Target, token: Option<String>) {
+        match target {
+            Target::Visit(visit) => self.enter(Visit { token: token.or(visit.token), ..visit }),
+            Target::Create(password) => {
+                self.fresh_token = token.is_some();
+                self.host_token = token.or(self.host_token.take());
+                self.host(password);
+            }
+            Target::Renew => {
+                if let (Some(game), Some(token)) = (&self.game, token) {
+                    self.host_token = Some(token.clone());
+                    game.session.announce_again(token);
+                }
+            }
         }
     }
 
@@ -247,12 +347,22 @@ impl Screen {
                 return;
             }
             let contacting = game.session.status() == Status::Contacting;
-            let text = if contacting { "Buscando la sala…" } else { "Conectando con el anfitrión…" };
+            let text = match (game.session.hosted(), contacting) {
+                (Some(_), _) => "Abriendo la sala…",
+                (None, true) => "Buscando la sala…",
+                (None, false) => "Conectando con el anfitrión…",
+            };
             if waiting(ui, text) {
                 self.leave(None);
             }
-        } else if self.captcha.is_some() {
-            if waiting(ui, "Esta sala pide un captcha. En la ventana que se ha abierto pulsa Ok y resuélvelo") {
+        } else if let Some((_, target)) = &self.captcha {
+            let text = if let Target::Visit(_) = target {
+                "Esta sala pide un captcha. En la ventana que se ha abierto pulsa Ok y resuélvelo"
+            } else {
+                "HaxBall pide un captcha para crear salas. Resuélvelo en la ventana que se ha abierto y pulsa el botón \
+                 de enviar. La sala se abrirá sola"
+            };
+            if waiting(ui, text) {
                 self.captcha = None;
             }
         } else {
@@ -273,6 +383,20 @@ impl Screen {
             }
         }
         self.ask_password(ui);
+        self.ask_room(ui);
+    }
+
+    fn ask_room(&mut self, ui: &mut Ui) {
+        let Some(create) = &mut self.create else { return };
+        match create.show(ui, &mut self.settings) {
+            Some(create::Outcome::Open) => {
+                let password = std::mem::take(&mut create.password);
+                self.create = None;
+                self.host(password);
+            }
+            Some(create::Outcome::Cancel) => self.create = None,
+            None => {}
+        }
     }
 
     fn tabs(&mut self, ui: &mut Ui) {
@@ -314,7 +438,8 @@ impl Screen {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(theme::BAD, &problem.text);
                 if problem.retry && self.last.is_some() {
-                    again = ui.button("Volver a entrar").clicked();
+                    let visit = matches!(self.last, Some(Target::Visit(_)));
+                    again = ui.button(if visit { "Volver a entrar" } else { "Volver a intentarlo" }).clicked();
                 }
                 dismiss = ui.button("Cerrar aviso").clicked();
             });
@@ -322,14 +447,23 @@ impl Screen {
         if dismiss {
             self.problem = None;
         }
-        if let (true, Some(visit)) = (again, self.last.clone()) {
-            self.enter(visit);
+        if let (true, Some(target)) = (again, self.last.clone()) {
+            self.go(target, None);
         }
     }
 
     fn choose(&mut self, choice: Choice) {
         self.problem = None;
         match choice {
+            Choice::Create => {
+                if self.settings.room_name.trim().is_empty() {
+                    self.settings.room_name = match self.settings.profile().nick.trim() {
+                        "" => "Mi sala".into(),
+                        nick => format!("Sala de {nick}"),
+                    };
+                }
+                self.create = Some(Create::default());
+            }
             Choice::Link(room) => {
                 self.enter(Visit { room, name: String::new(), password: None, token: None });
             }

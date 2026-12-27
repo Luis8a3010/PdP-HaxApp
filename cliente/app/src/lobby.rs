@@ -12,7 +12,7 @@ use egui::{
     WidgetInfo, WidgetText, pos2, vec2 as size,
 };
 use red::{
-    rooms::{self, Listed, Location, Problem, VERSION},
+    rooms::{self, Listed, Location, Place, Problem, VERSION},
     session::RoomId,
 };
 
@@ -32,6 +32,7 @@ type Fetched = (Result<Vec<Listed>, Problem>, Option<Location>);
 pub enum Choice {
     Room { id: RoomId, name: String, password: bool },
     Link(RoomId),
+    Create,
 }
 
 /// Una sala con lo que hace falta para buscarla y ordenarla.
@@ -72,6 +73,10 @@ impl Lobby {
             context.request_repaint();
         });
         self.loading = Some(receiver);
+    }
+
+    pub fn place(&self) -> Place {
+        self.location.as_ref().map_or(Place { lat: 0.0, lon: 0.0 }, |l| l.place)
     }
 
     pub fn flag(&self) -> &str {
@@ -179,8 +184,9 @@ impl Lobby {
             if ui.add_enabled(usable, button.min_size(size(110.0, 32.0))).clicked() || enter_key && usable {
                 opened = self.selected.clone();
             }
+            let create = ui.add(Button::new("Crear sala").min_size(size(110.0, 32.0))).clicked();
             ui.label(RichText::new(format!("{shown} salas · {players} jugadores")).color(theme::QUIET));
-            choice = self.link_box(ui);
+            choice = self.link_box(ui).or(create.then_some(Choice::Create));
         });
         if self.link_problem {
             ui.colored_label(theme::BAD, "Ese enlace no es de una sala de HaxBall");
@@ -354,8 +360,6 @@ fn draw_row(ui: &mut Ui, row: &Row, odd: bool, selected: bool, favorite: bool) -
 
 #[cfg(test)]
 mod tests {
-    use red::rooms::Place;
-
     use super::*;
 
     fn lobby() -> Lobby {

@@ -55,6 +55,11 @@ impl Controls {
         self.messages.iter().find(|(k, text)| *k == key && !text.trim().is_empty()).map(|(_, text)| text.as_str())
     }
 
+    /// Si no tiene ningún uso.
+    pub fn is_free(&self, key: KeyCode) -> bool {
+        self.action(key) == 0 && self.message(key).is_none()
+    }
+
     fn free(&mut self, key: KeyCode) -> bool {
         if FIXED.contains(&key) {
             return false;

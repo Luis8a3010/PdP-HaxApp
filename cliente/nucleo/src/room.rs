@@ -82,7 +82,7 @@ impl TeamColors {
         }
         Ok(Self { angle, text, stripes: (0..count).map(|_| r.i32()).collect::<Result<_>>()? })
     }
-    fn write(&self, w: &mut Writer) {
+    pub(crate) fn write(&self, w: &mut Writer) {
         w.u8(self.angle);
         w.i32(self.text);
         w.u8(self.stripes.len() as u8);
@@ -131,7 +131,27 @@ pub struct Room {
     pub colors: [TeamColors; 2],
 }
 
+/// Colores con los que empieza una sala.
+fn team_colors(color: i32) -> TeamColors {
+    TeamColors { angle: 0, text: 0xffffff, stripes: vec![color] }
+}
+
 impl Room {
+    /// Una sala vacía, con los ajustes con los que HaxBall crea las suyas.
+    pub fn new(name: Text) -> Self {
+        Self {
+            name: Some(name),
+            teams_locked: false,
+            score_limit: 3,
+            time_limit: 3,
+            kick_rate: KickRate { min: 2, rate: 0, max: 1 },
+            stadium: Arc::clone(&Stadium::builtins()[0]),
+            game: None,
+            players: Vec::new(),
+            colors: [team_colors(0xe56e56), team_colors(0x5689e5)],
+        }
+    }
+
     pub fn read(r: &mut Reader) -> Result<Self> {
         let name = r.optional_text()?;
         let teams_locked = r.bool()?;
@@ -499,6 +519,11 @@ impl Game {
         w.f64(self.time);
         w.i32(self.pause);
         w.u8(self.kickoff_team.id());
+    }
+
+    /// Parada del todo, no en la cuenta atrás para seguir.
+    pub fn is_paused(&self) -> bool {
+        self.pause == PAUSED
     }
 
     pub(crate) fn set_paused(&mut self, paused: bool) {

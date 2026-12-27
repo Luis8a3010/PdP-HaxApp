@@ -9,20 +9,25 @@ use std::{
 
 use str0m::{
     Candidate, Event, Input, Output, Rtc,
-    change::{SdpAnswer, SdpPendingOffer},
+    change::{SdpAnswer, SdpOffer, SdpPendingOffer},
     channel::{ChannelConfig, ChannelId, Reliability},
     config::CryptoProvider,
     net::{Protocol, Receive},
 };
 
-/// Los tres canales de HaxBall: ordenado, sin orden, y sin orden ni garantía.
+use crate::sync::Channel;
+
+/// Los tres canales de HaxBall, en el orden de `Channel`.
 const CHANNELS: [(&str, bool, Reliability); 3] = [
     ("c1", true, Reliability::Reliable),
     ("c2", false, Reliability::Reliable),
     ("c3", false, Reliability::MaxRetransmits { retransmits: 0 }),
 ];
-pub const ORDERED: usize = 0;
-pub const FAST: usize = 2;
+
+fn channel_config(id: usize) -> ChannelConfig {
+    let (label, ordered, reliability) = CHANNELS[id];
+    ChannelConfig { label: label.into(), ordered, reliability, negotiated: Some(id as u16), protocol: String::new() }
+}
 
 const PUBLIC_ADDRESS_WAIT: Duration = Duration::from_millis(1000);
 
@@ -46,18 +51,9 @@ impl Transport {
         let local = SocketAddr::new(outgoing_address()?, socket.local_addr()?.port());
         let public = stun.and_then(|server| public_address(&socket, server));
 
-        let mut rtc = Rtc::builder().clear_codecs().set_crypto_provider(crypto()).build(Instant::now());
+        let mut rtc = new_rtc();
         let mut api = rtc.sdp_api();
-        let channels = std::array::from_fn(|id| {
-            let (label, ordered, reliability) = CHANNELS[id];
-            api.add_channel_with_config(ChannelConfig {
-                label: label.into(),
-                ordered,
-                reliability,
-                negotiated: Some(id as u16),
-                protocol: String::new(),
-            })
-        });
+        let channels = std::array::from_fn(|id| api.add_channel_with_config(channel_config(id)));
         // El SDP se crea antes de añadir los candidatos: así no lleva direcciones.
         let (offer, pending) = api.apply().ok_or(io::ErrorKind::Other)?;
         let sdp = offer.to_sdp_string();
@@ -78,6 +74,38 @@ impl Transport {
             pending: Some(pending),
             socket: Arc::new(socket),
             local,
+            channels,
+            open: 0,
+            received: Vec::new(),
+        };
+        Ok((transport, sdp, shown))
+    }
+
+    /// Responde a la oferta de un jugador, por el puerto que comparten todos los de la sala.
+    /// La dirección del PC en su red solo se enseña a los vecinos.
+    pub fn answer(port: &Port, offer: &str, neighbour: bool) -> Result<(Self, String, Vec<String>), Lost> {
+        let offer = SdpOffer::from_sdp_string(offer).map_err(|_| Lost)?;
+        let mut rtc = new_rtc();
+        let sdp = rtc.sdp_api().accept_offer(offer).map_err(|_| Lost)?.to_sdp_string();
+        let mut api = rtc.direct_api();
+        let channels = std::array::from_fn(|id| api.create_data_channel(channel_config(id)));
+        let mut shown = Vec::new();
+        let host = Candidate::host(port.local, "udp").map_err(|_| Lost)?;
+        if neighbour {
+            shown.push(host.to_sdp_string());
+        }
+        rtc.add_local_candidate(host);
+        if let Some(public) = port.public
+            && let Ok(candidate) = Candidate::server_reflexive(public, port.local, "udp")
+        {
+            shown.push(candidate.to_sdp_string());
+            rtc.add_local_candidate(candidate);
+        }
+        let transport = Self {
+            rtc,
+            pending: None,
+            socket: Arc::clone(&port.socket),
+            local: port.local,
             channels,
             open: 0,
             received: Vec::new(),
@@ -106,20 +134,22 @@ impl Transport {
         self.open == CHANNELS.len()
     }
 
-    pub fn receive(&mut self, from: SocketAddr, bytes: &[u8]) -> Result<(), Lost> {
+    /// Devuelve si el paquete era para esta conexión.
+    pub fn receive(&mut self, from: SocketAddr, bytes: &[u8]) -> Result<bool, Lost> {
         // Cualquiera puede mandar basura a un puerto UDP: lo que no se entiende se ignora.
         let Ok(receive) = Receive::new(Protocol::Udp, from, self.local, bytes) else {
-            return Ok(());
+            return Ok(false);
         };
         let input = Input::Receive(Instant::now(), receive);
-        if self.rtc.accepts(&input) {
+        let ours = self.rtc.accepts(&input);
+        if ours {
             self.rtc.handle_input(input).map_err(|_| Lost)?;
         }
-        Ok(())
+        Ok(ours)
     }
 
-    pub fn send(&mut self, channel: usize, bytes: &[u8]) -> Result<(), Lost> {
-        let sent = self.rtc.channel(self.channels[channel]).ok_or(Lost)?.write(true, bytes);
+    pub fn send(&mut self, channel: Channel, bytes: &[u8]) -> Result<(), Lost> {
+        let sent = self.rtc.channel(self.channels[channel as usize]).ok_or(Lost)?.write(true, bytes);
         if sent.map_err(|_| Lost)? { Ok(()) } else { Err(Lost) }
     }
 
@@ -154,13 +184,70 @@ impl Transport {
     }
 }
 
+/// El puerto UDP de una sala propia, y cómo se ve desde fuera.
+pub struct Port {
+    socket: Arc<UdpSocket>,
+    local: SocketAddr,
+    public: Option<SocketAddr>,
+    /// Servidor que dice cómo se ve, y la pregunta pendiente.
+    stun: Option<SocketAddr>,
+    question: [u8; 12],
+}
+
+impl Port {
+    pub fn open(stun: Option<&str>) -> io::Result<Self> {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        let local = SocketAddr::new(outgoing_address()?, socket.local_addr()?.port());
+        let public = stun.and_then(|server| public_address(&socket, server));
+        let stun = stun.and_then(|s| s.to_socket_addrs().ok()?.find(SocketAddr::is_ipv4));
+        Ok(Self { socket: Arc::new(socket), local, public, stun, question: [0; 12] })
+    }
+
+    pub fn socket(&self) -> Arc<UdpSocket> {
+        Arc::clone(&self.socket)
+    }
+
+    /// Vuelve a preguntar cómo se ve el puerto. De paso, el router no lo olvida.
+    pub fn ask(&mut self) {
+        if let Some(server) = self.stun
+            && getrandom::fill(&mut self.question).is_ok()
+        {
+            let _ = self.socket.send_to(&stun_request(self.question), server);
+        }
+    }
+
+    /// Mira si un paquete es la respuesta a esa pregunta.
+    pub fn learn(&mut self, from: SocketAddr, bytes: &[u8]) -> bool {
+        let ours = self.stun == Some(from);
+        if ours && let Some(public) = parse_stun(bytes, self.question) {
+            self.public = Some(SocketAddr::V4(public));
+        }
+        ours
+    }
+
+    /// Si quien se conecta desde esa dirección está en esta misma red o en este mismo PC.
+    pub fn is_neighbour(&self, address: &[u8]) -> bool {
+        let Ok(address) = <[u8; 4]>::try_from(address).map(Ipv4Addr::from) else { return false };
+        address.is_loopback() || self.public.is_some_and(|public| public.ip() == IpAddr::V4(address))
+    }
+}
+
+fn new_rtc() -> Rtc {
+    Rtc::builder().clear_codecs().set_crypto_provider(crypto()).build(Instant::now())
+}
+
 fn crypto() -> Arc<CryptoProvider> {
     Arc::new(str0m::crypto::from_feature_flags())
 }
 
-/// Lee una dirección del anfitrión, si sirve. Puede tardar: a veces hay que buscar un nombre en la red.
+/// Lee una dirección tal como la mandan los navegadores y los bots.
+pub fn read_candidate(text: &str) -> Option<Candidate> {
+    Candidate::from_sdp_string(text.strip_prefix("a=").unwrap_or(text)).ok()
+}
+
+/// Lee una dirección, si sirve. Puede tardar: a veces hay que buscar un nombre en la red.
 pub fn parse_candidate(text: &str) -> Option<Candidate> {
-    if let Ok(candidate) = Candidate::from_sdp_string(text) {
+    if let Some(candidate) = read_candidate(text) {
         return Some(candidate).filter(|c| c.addr().is_ipv4());
     }
     // Los navegadores esconden la dirección local tras un nombre `.local`, que Windows sabe buscar.
@@ -171,7 +258,7 @@ pub fn parse_candidate(text: &str) -> Option<Candidate> {
     }
     let address = (name, port).to_socket_addrs().ok()?.find(SocketAddr::is_ipv4)?.ip().to_string();
     parts[4] = &address;
-    Candidate::from_sdp_string(&parts.join(" ")).ok()
+    read_candidate(&parts.join(" "))
 }
 
 /// Dirección de este PC en la red por la que sale a internet. No se envía nada.
@@ -246,7 +333,9 @@ mod tests {
     #[test]
     fn ignora_direcciones_que_no_sirven() {
         let line = |address: &str| format!("candidate:1 1 udp 2122260223 {address} 5000 typ host generation 0");
-        assert_eq!(parse_candidate(&line("10.0.0.7")).unwrap().addr(), "10.0.0.7:5000".parse().unwrap());
+        for good in [line("10.0.0.7"), format!("a={}", line("10.0.0.7")), line("10.0.0.7").replace("udp", "UDP")] {
+            assert_eq!(parse_candidate(&good).unwrap().addr(), "10.0.0.7:5000".parse().unwrap(), "{good}");
+        }
         for bad in ["::1", "ejemplo.com", "no-existe-aqui.local"] {
             assert!(parse_candidate(&line(bad)).is_none(), "{bad}");
         }

@@ -10,13 +10,13 @@ use std::fmt;
 
 use nucleo::{
     bytes::{Malformed, Reader, Text, Writer},
-    event::{Action, Command, Event},
+    event::{Action, Event},
     room::{Observer, Room},
     stadium::Team,
 };
 use replays::recorder::Recorder;
 
-const FRAMES_PER_MS: f64 = 0.06;
+pub(crate) const FRAMES_PER_MS: f64 = 0.06;
 /// Más allá de 2 segundos no se adivina la partida.
 const MAX_AHEAD: f64 = 120.0;
 /// Un salto mayor que un minuto no puede ser una sala que funciona.
@@ -32,8 +32,16 @@ const PING_EVERY_MS: f64 = 1000.0;
 pub enum Channel {
     /// Llega todo y en orden.
     Ordered,
+    /// Llega todo, pero no siempre en orden.
+    Unordered,
     /// Puede perderse, a cambio de no esperar.
     Fast,
+}
+
+impl Channel {
+    pub fn is_reliable(self) -> bool {
+        self != Self::Fast
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,22 +109,23 @@ pub enum Notice {
 }
 
 #[derive(Debug, Clone)]
-struct Scheduled {
-    frame: u32,
-    order: u32,
+pub(crate) struct Scheduled {
+    pub frame: u32,
+    pub order: u32,
     /// Número que le puso quien lo mandó.
-    sequence: u32,
-    event: Event,
-    /// La acción tal como llegó, para grabarla.
-    bytes: Box<[u8]>,
+    pub sequence: u32,
+    pub event: Event,
+    /// La acción tal como llegó, para grabarla o repetirla.
+    pub bytes: Box<[u8]>,
 }
 
 /// Mensajes ordenados por fotograma y, dentro de cada uno, por orden de llegada al anfitrión.
 #[derive(Debug, Clone, Default)]
-struct Queue(Vec<Scheduled>);
+pub(crate) struct Queue(Vec<Scheduled>);
 
 impl Queue {
-    fn insert(&mut self, mut new: Scheduled) {
+    /// Lo coloca en su sitio y devuelve el orden que le ha tocado dentro de su fotograma.
+    pub fn insert(&mut self, mut new: Scheduled) -> u32 {
         let mut at = 0;
         for waiting in &self.0 {
             if (waiting.frame, waiting.order) > (new.frame, new.order) {
@@ -127,7 +136,22 @@ impl Queue {
             }
             at += 1;
         }
+        let order = new.order;
         self.0.insert(at, new);
+        order
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, Scheduled> {
+        self.0.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Saca el primero si le toca.
+    pub fn take_first(&mut self, ready: impl Fn(&Scheduled) -> bool) -> Option<Scheduled> {
+        if self.0.first().is_some_and(ready) { Some(self.0.remove(0)) } else { None }
     }
 
     fn before(&self, frame: u32) -> usize {
@@ -389,8 +413,8 @@ impl Timeline {
             return Err(Failure::Protocol);
         }
         while self.frame < target {
-            while self.waiting.0.first().is_some_and(|e| e.frame == self.frame) {
-                self.apply_next();
+            while let Some(next) = self.waiting.take_first(|e| e.frame == self.frame) {
+                self.apply_in_order(next);
             }
             let mut notices = std::mem::take(&mut self.notices);
             let (seen, playing) = (notices.len(), self.room.game.is_some());
@@ -408,15 +432,10 @@ impl Timeline {
             self.frame += 1;
             self.match_changed(playing);
         }
-        while self.waiting.0.first().is_some_and(|e| e.frame == self.frame && e.order == self.applied) {
-            self.apply_next();
+        while let Some(next) = self.waiting.take_first(|e| e.frame == self.frame && e.order == self.applied) {
+            self.apply_in_order(next);
         }
         Ok(())
-    }
-
-    fn apply_next(&mut self) {
-        let next = self.waiting.0.remove(0);
-        self.apply_in_order(next);
     }
 
     /// Aplica un mensaje que forma parte de la partida de todos.
@@ -506,7 +525,7 @@ impl Timeline {
                 if desynced != self.desynced {
                     self.desynced = desynced;
                     self.notices.push(Notice::Desynced(desynced));
-                    self.send(&Command::Desynced(desynced), 0);
+                    self.send(&Action::Desynced(desynced), 0);
                 }
             }
             _ => {}
@@ -532,8 +551,8 @@ impl Timeline {
     }
 
     /// Manda un comando. Las teclas se aplican ya en la partida extrapolada.
-    pub fn command(&mut self, command: &Command, now: f64) {
-        let Command::Input(input) = command else {
+    pub fn command(&mut self, command: &Action, now: f64) {
+        let Action::Input(input) = command else {
             return self.send(command, 0);
         };
         let frame = self.frame + self.ahead(now) as u32;
@@ -543,7 +562,7 @@ impl Timeline {
         self.send(command, frame);
     }
 
-    fn send(&mut self, command: &Command, frame: u32) {
+    fn send(&mut self, command: &Action, frame: u32) {
         let mut w = Writer::default();
         w.u8(1);
         w.u32(frame);
@@ -622,6 +641,14 @@ fn read_scheduled(r: &mut Reader) -> Result<Scheduled, Malformed> {
     let action = Action::read(r)?;
     let bytes = before[..before.len() - r.remaining()].into();
     Ok(Scheduled { frame, order, sequence, event: Event { by, action }, bytes })
+}
+
+pub(crate) fn write_scheduled(scheduled: &Scheduled, w: &mut Writer) {
+    w.u32(scheduled.frame);
+    w.varint(scheduled.order as i32);
+    w.u16(scheduled.event.by as u16);
+    w.u32(scheduled.sequence);
+    w.bytes(&scheduled.bytes);
 }
 
 pub struct Snapshot {
@@ -714,11 +741,7 @@ mod tests {
                     w.optional_text(None);
                     w.optional_text(None);
                 });
-                host.command(
-                    0,
-                    0,
-                    &Command::SetTeam { player: id, team: if id == 1 { Team::Red } else { Team::Blue } },
-                );
+                host.command(0, 0, &Action::SetTeam { player: id, team: if id == 1 { Team::Red } else { Team::Blue } });
             }
             host.event(0, 0, |w| w.u8(7));
             host
@@ -760,7 +783,7 @@ mod tests {
             w.into_bytes()
         }
 
-        fn command(&mut self, by: u16, sequence: u32, command: &Command) -> Vec<u8> {
+        fn command(&mut self, by: u16, sequence: u32, command: &Action) -> Vec<u8> {
             self.event(by, sequence, |w| command.write(w))
         }
 
@@ -805,7 +828,7 @@ mod tests {
     fn no_avanza_mientras_falte_un_mensaje() {
         let mut host = Host::new();
         let mut client = host.join(1);
-        let missing = host.command(2, 1, &Command::Input(input::LEFT));
+        let missing = host.command(2, 1, &Action::Input(input::LEFT));
         for _ in 0..10 {
             host.step();
         }
@@ -829,7 +852,7 @@ mod tests {
         for frame in 0..6000 {
             for by in [1, 2] {
                 if random(6) == 0 {
-                    travelling.push(host.command(by, 0, &Command::Input(random(32) as i32)));
+                    travelling.push(host.command(by, 0, &Action::Input(random(32) as i32)));
                 }
             }
             if frame % 600 == 599 {
@@ -863,7 +886,7 @@ mod tests {
         let still = position(&client.snapshot(200.0).simulate(), 1);
         assert_eq!(still, start);
 
-        client.command(&Command::Input(input::RIGHT), 100.0);
+        client.command(&Action::Input(input::RIGHT), 100.0);
         let predicted = position(&client.snapshot(200.0).simulate(), 1);
         assert!(predicted > start, "{predicted}");
         assert_eq!(position(client.room(), 1), start);
@@ -873,7 +896,7 @@ mod tests {
         for _ in 0..12 {
             host.step();
         }
-        let echo = host.command(1, 1, &Command::Input(input::RIGHT));
+        let echo = host.command(1, 1, &Action::Input(input::RIGHT));
         client.receive(&echo, 150.0).unwrap();
         client.receive(&host.mark(), 150.0).unwrap();
         assert_eq!(client.predicted.0.len(), 0);
@@ -917,7 +940,7 @@ mod tests {
             for frame in 0..frames {
                 if frame % 9 == 0 {
                     let input = (frame as i32 * 7 + seed) % 32;
-                    let message = host.command(1 + (frame % 2) as u16, 0, &Command::Input(input));
+                    let message = host.command(1 + (frame % 2) as u16, 0, &Action::Input(input));
                     client.receive(&message, 0.0).unwrap();
                 }
                 host.step();
@@ -972,14 +995,14 @@ mod tests {
     fn la_extrapolacion_solo_adelanta_lo_que_se_ve() {
         let mut host = Host::new();
         let mut client = host.join(1);
-        let run = host.command(2, 1, &Command::Input(input::LEFT));
+        let run = host.command(2, 1, &Action::Input(input::LEFT));
         client.receive(&run, 0.0).unwrap();
         client.receive(&host.pong(500.0, 0.0), 0.0).unwrap();
         let normal = position(&client.snapshot(100.0).simulate(), 2);
         client.set_extrapolation(100);
         assert!(position(&client.snapshot(100.0).simulate(), 2) < normal);
         client.take_outgoing(0.0);
-        client.command(&Command::Input(input::RIGHT), 0.0);
+        client.command(&Action::Input(input::RIGHT), 0.0);
         let sent = client.take_outgoing(0.0).pop().unwrap().1;
         assert_eq!(sent[1..5], 500u32.to_be_bytes());
         client.set_extrapolation(-200);
@@ -991,12 +1014,12 @@ mod tests {
         let mut host = Host::new();
         let mut client = host.join(1);
         for typing in [true, false] {
-            let message = host.command(2, 0, &Command::Typing(typing));
+            let message = host.command(2, 0, &Action::ChatIndicator((!typing).into()));
             client.receive(&message, 0.0).unwrap();
             assert_eq!(client.room().player(2).unwrap().typing, typing);
             assert_eq!(client.room().checksum(), host.room.checksum());
         }
-        let message = host.command(2, 0, &Command::SetAvatar(Some("10x".into())));
+        let message = host.command(2, 0, &Action::SetAvatar(Some("10x".into())));
         client.receive(&message, 0.0).unwrap();
         assert_eq!(client.room().player(2).unwrap().avatar, Some("10".into()));
     }
@@ -1020,7 +1043,7 @@ mod tests {
         let mut host = Host::new();
         let mut client = host.join(1);
         for i in 0..MAX_NOTICES + 50 {
-            let chat = host.command(2, 0, &Command::Chat(i.to_string().as_str().into()));
+            let chat = host.command(2, 0, &Action::Chat(i.to_string().as_str().into()));
             client.receive(&chat, 0.0).unwrap();
         }
         let notices = client.take_notices();
@@ -1049,7 +1072,7 @@ mod tests {
         assert!(welcome(&[]).is_err());
         assert!(matches!(welcome(&host.mark()), Ok(Welcome::Early)));
         let messages = [
-            host.command(2, 1, &Command::Input(8)),
+            host.command(2, 1, &Action::Input(8)),
             host.mark(),
             host.pong(f64::NAN, 0.0),
             host.check(),

@@ -2,13 +2,16 @@
 //! esperar al dibujo, que va en otro hilo.
 #![windows_subsystem = "windows"]
 
+mod admin;
 mod camera;
 mod captcha;
 mod chat;
+mod create;
 mod field;
 mod gl;
 mod keys;
 mod lobby;
+mod maps;
 mod options;
 mod playing;
 mod recordings;
@@ -43,18 +46,24 @@ use keys::{Controls, Keys};
 use render::{Message, Meter, percentile};
 
 /// Entrar directamente en una sala de este PC, sin leer ni guardar nada. Solo para pruebas:
-///   haxball-cliente --prueba PUERTO [SEGUNDOS]
-/// Con segundos, pulsa teclas sola, escribe las medidas y se cierra.
+///   haxball-cliente --prueba PUERTO [SEGUNDOS] [--crear]
+/// Con segundos, pulsa teclas sola, escribe las medidas y se cierra. Con --crear, la sala es propia.
 #[derive(Clone)]
 pub struct Trial {
     port: u16,
     seconds: Option<u64>,
+    pub create: bool,
 }
 
 impl Trial {
-    fn from_args(mut args: impl Iterator<Item = String>) -> Option<Self> {
-        args.find(|a| a == "--prueba")?;
-        Some(Self { port: args.next()?.parse().ok()?, seconds: args.next().and_then(|s| s.parse().ok()) })
+    fn from_args(args: impl Iterator<Item = String>) -> Option<Self> {
+        let args: Vec<_> = args.collect();
+        let mut after = args.iter().skip_while(|a| *a != "--prueba").skip(1);
+        Some(Self {
+            port: after.next()?.parse().ok()?,
+            seconds: after.next().and_then(|s| s.parse().ok()),
+            create: args.iter().any(|a| a == "--crear"),
+        })
     }
 
     pub fn room(&self) -> RoomId {
@@ -64,8 +73,10 @@ impl Trial {
     pub fn servers(&self) -> Servers {
         Servers {
             signaling: format!("ws://127.0.0.1:{}/", self.port),
+            api: format!("http://127.0.0.1:{}/api/", self.port),
             origin: format!("http://127.0.0.1:{}", self.port),
             stun: None,
+            ..Servers::default()
         }
     }
 }
@@ -187,6 +198,13 @@ impl App {
                 false
             }
             KeyCode::Escape => true,
+            // Como en la web, salvo que esa tecla ya sirva para otra cosa.
+            KeyCode::KeyP if lock(&shared.controls).is_free(code) => {
+                if !repeat {
+                    self.tell(Message::Pause);
+                }
+                false
+            }
             // El resto no llega a la interfaz: el espacio, por ejemplo, pulsaría un botón.
             _ => {
                 let controls = lock(&shared.controls);

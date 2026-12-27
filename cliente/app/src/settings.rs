@@ -13,6 +13,9 @@ pub const VIEW_WIDTH: std::ops::RangeInclusive<f32> = 300.0..=2400.0;
 pub const CHAT_HEIGHT: std::ops::RangeInclusive<f32> = 80.0..=400.0;
 pub const RESOLUTION: std::ops::RangeInclusive<f32> = 0.6..=1.0;
 pub const FPS: std::ops::RangeInclusive<u32> = 30..=1000;
+pub const MAX_ROOM_NAME: usize = 40;
+/// Las mismas plazas que ofrece la web.
+pub const ROOM_PLAYERS: std::ops::RangeInclusive<u8> = 2..=20;
 const MAX_PROFILES: usize = 30;
 const MAX_FAVORITES: usize = 500;
 
@@ -65,6 +68,10 @@ pub struct Settings {
     pub order: Order,
     pub only_free: bool,
     pub only_open: bool,
+    /// Cómo fue la última sala creada.
+    pub room_name: String,
+    pub room_players: u8,
+    pub room_listed: bool,
 }
 
 impl Default for Settings {
@@ -88,6 +95,9 @@ impl Default for Settings {
             order: Order::Distance,
             only_free: false,
             only_open: false,
+            room_name: String::new(),
+            room_players: 12,
+            room_listed: true,
         }
     }
 }
@@ -162,6 +172,11 @@ impl Settings {
         flag(&value["grabar_partidas"], &mut s.record_matches);
         flag(&value["con_sitio"], &mut s.only_free);
         flag(&value["sin_clave"], &mut s.only_open);
+        flag(&value["sala_visible"], &mut s.room_listed);
+        s.room_name = limited(value["sala_nombre"].as_str().unwrap_or_default(), MAX_ROOM_NAME);
+        if let Some(players) = value["sala_plazas"].as_u64() {
+            s.room_players = players.clamp((*ROOM_PLAYERS.start()).into(), (*ROOM_PLAYERS.end()).into()) as u8;
+        }
         if let Some(ms) = value["extrapolacion"].as_i64() {
             s.extrapolation = ms.clamp((*EXTRAPOLATION.start()).into(), (*EXTRAPOLATION.end()).into()) as i32;
         }
@@ -212,6 +227,9 @@ impl Settings {
         put("grabar_partidas", self.record_matches.into());
         put("con_sitio", self.only_free.into());
         put("sin_clave", self.only_open.into());
+        put("sala_nombre", self.room_name.clone().into());
+        put("sala_plazas", self.room_players.into());
+        put("sala_visible", self.room_listed.into());
         put("extrapolacion", self.extrapolation.into());
         put(
             "fps",
@@ -316,6 +334,9 @@ mod tests {
             favorites: vec!["Real Soccer".into()],
             order: Order::Players,
             only_free: true,
+            room_name: "Sala de ñandú".into(),
+            room_players: 8,
+            room_listed: false,
             ..Settings::default()
         };
         settings.controls.assign(KeyCode::KeyQ, input::KICK);
@@ -339,11 +360,12 @@ mod tests {
             assert_eq!(Settings::parse(text), Settings::default(), "{text}");
         }
         let odd = json!({
-            "nick": "a".repeat(99), "vista": 1e9, "fps": 5, "extrapolacion": -9999,
+            "nick": "a".repeat(99), "vista": 1e9, "fps": 5, "extrapolacion": -9999, "sala_plazas": 200,
             "teclas": [["KeyQ", 16], ["NoExiste", 1], ["KeyE", 99], [], ["Enter", 1]],
         });
         let odd = Settings::parse(&odd.to_string());
         assert_eq!((odd.profile().nick.len(), odd.view_width), (MAX_NICK, *VIEW_WIDTH.end()));
+        assert_eq!(odd.room_players, 20);
         assert_eq!((odd.frame_rate, odd.extrapolation), (FrameRate::Limit(30), -200));
         assert_eq!(odd.controls.game, [(KeyCode::KeyQ, input::KICK)]);
     }

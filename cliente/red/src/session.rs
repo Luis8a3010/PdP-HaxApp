@@ -14,13 +14,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use nucleo::{event::Command, stadium::Team};
+use nucleo::{event::Action, stadium::Team};
 
 use crate::{
+    host::{Host, OWN},
+    hosting::{self, Hosted, Hosting, Notice as RoomNotice},
     identity::Identity,
+    rooms,
     signaling::{Offer, Reply, Signaling},
     sync::{self, Channel, Failure, Notice, Profile, Recording, Snapshot, Timeline, Welcome},
-    transport::{FAST, Lost, ORDERED, Transport, parse_candidate},
+    transport::{Lost, Transport, parse_candidate},
 };
 
 /// Tiempo para abrir los canales tras la respuesta del anfitrión: primer intento y segundo.
@@ -61,17 +64,23 @@ impl RoomId {
 #[derive(Debug, Clone)]
 pub struct Servers {
     pub signaling: String,
+    /// Donde se pide permiso para abrir una sala.
+    pub api: String,
     pub origin: String,
     /// Servidor que dice cuál es nuestra dirección pública.
     pub stun: Option<String>,
+    /// Lo que se espera, al menos, para volver a anunciar una sala. Hasta seis veces más, al azar, para no volver todos a la vez.
+    pub retry: Duration,
 }
 
 impl Default for Servers {
     fn default() -> Self {
         Self {
             signaling: "wss://p2p.haxball.com/".into(),
+            api: rooms::SERVER.into(),
             origin: "https://www.haxball.com".into(),
             stun: Some("stun.l.google.com:19302".into()),
+            retry: Duration::from_secs(10),
         }
     }
 }
@@ -163,21 +172,37 @@ pub struct Join {
     pub extrapolation: i32,
 }
 
-struct State {
+/// Una sala nueva.
+pub struct Open {
+    pub notice: RoomNotice,
+    pub profile: Profile,
+    pub servers: Servers,
+    /// Permiso que da HaxBall a quien resuelve su captcha para anfitriones.
+    pub token: Option<String>,
+    pub record_matches: bool,
+    pub extrapolation: i32,
+}
+
+pub(crate) struct State {
     status: Status,
+    /// La conexión con el anfitrión, si la sala es de otro.
     transport: Option<Transport>,
+    /// Todo lo de la sala, si es propia.
+    pub hosting: Option<Hosting>,
     timeline: Option<Timeline>,
     /// Mensajes que llegaron antes que el estado de la sala.
     early: Vec<Vec<u8>>,
     last_heard: Instant,
 }
 
-struct Shared {
+pub(crate) struct Shared {
     state: Mutex<State>,
-    leaving: AtomicBool,
+    pub leaving: AtomicBool,
+    /// Permiso nuevo para volver a anunciar la sala.
+    token: Mutex<Option<String>>,
     start: Instant,
-    profile: Profile,
-    identity: Identity,
+    /// Lo que se enseña al entrar en la sala de otro. En la propia no hace falta.
+    credentials: Option<(Identity, Profile)>,
     record_matches: bool,
     extrapolation: i32,
 }
@@ -198,18 +223,7 @@ pub struct Health {
 impl Session {
     pub fn join(join: Join) -> Self {
         let Join { room, password, profile, identity, servers, token, record_matches, extrapolation } = join;
-        let start = Instant::now();
-        let state =
-            State { status: Status::Contacting, transport: None, timeline: None, early: Vec::new(), last_heard: start };
-        let shared = Arc::new(Shared {
-            state: Mutex::new(state),
-            leaving: AtomicBool::new(false),
-            start,
-            profile,
-            identity,
-            record_matches,
-            extrapolation,
-        });
+        let shared = Shared::new(Some((identity, profile)), record_matches, extrapolation);
         let worker = Arc::clone(&shared);
         thread::spawn(move || {
             if let Err(rejection) = enter(&worker, &room, password.as_deref(), token.as_deref(), &servers) {
@@ -219,33 +233,92 @@ impl Session {
         Self { shared }
     }
 
+    /// Abre una sala propia. Se está jugando cuando HaxBall le da un enlace.
+    pub fn host(open: Open) -> Self {
+        let Open { notice, profile, servers, token, record_matches, extrapolation } = open;
+        let shared = Shared::new(None, record_matches, extrapolation);
+        let worker = Arc::clone(&shared);
+        thread::spawn(move || {
+            let result = hosting::open_port(&servers).and_then(|port| {
+                let socket = port.socket();
+                let names = hosting::find_names(&worker);
+                let now = worker.now();
+                let host = Host::new(notice.name.as_str().into(), &profile, now);
+                {
+                    let mut state = worker.lock();
+                    if worker.leaving.load(Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                    state.hosting = Some(Hosting::new(host, notice, port, names));
+                    state.attend_hosting(&worker, now);
+                }
+                let network = Arc::clone(&worker);
+                thread::spawn(move || hosting::attend(&network, &socket));
+                hosting::announce(&worker, &servers, token.unwrap_or_default())
+            });
+            if let Err(rejection) = result {
+                worker.lock().end(End::Rejected(rejection));
+            }
+        });
+        Self { shared }
+    }
+
+    /// Cómo está la sala propia. `None` si es la de otro.
+    pub fn hosted(&self) -> Option<Hosted> {
+        self.shared.lock().hosting.as_ref().map(Hosting::hosted)
+    }
+
+    pub fn set_password(&self, password: Option<&str>) {
+        self.hosting(|h| h.set_password(password.map(Into::into)));
+    }
+
+    /// Pide el captcha a quien quiera entrar en la sala propia.
+    pub fn set_captcha(&self, wanted: bool) {
+        self.hosting(|h| h.set_captcha(wanted));
+    }
+
+    pub fn clear_bans(&self) {
+        self.hosting(Hosting::clear_bans);
+    }
+
+    /// Permiso nuevo para que la sala propia vuelva a tener enlace.
+    pub fn announce_again(&self, token: String) {
+        *self.shared.token.lock().unwrap_or_else(PoisonError::into_inner) = Some(token);
+    }
+
+    fn hosting(&self, action: impl FnOnce(&mut Hosting)) {
+        if let Some(hosting) = &mut self.shared.lock().hosting {
+            action(hosting);
+        }
+    }
+
     pub fn status(&self) -> Status {
         self.shared.lock().status.clone()
     }
 
     pub fn set_input(&self, input: i32) {
-        self.command(&Command::Input(input));
+        self.command(&Action::Input(input));
     }
 
     pub fn chat(&self, text: &str) {
-        self.command(&Command::Chat(text.into()));
+        self.command(&Action::Chat(text.into()));
     }
 
     /// Pide cambiar de equipo. La sala puede no permitirlo.
     pub fn set_team(&self, team: Team) {
         let me = self.shared.lock().timeline.as_ref().map(Timeline::me);
         if let Some(player) = me {
-            self.command(&Command::SetTeam { player, team });
+            self.command(&Action::SetTeam { player, team });
         }
     }
 
     pub fn set_avatar(&self, avatar: Option<&str>) {
-        self.command(&Command::SetAvatar(avatar.map(Into::into)));
+        self.command(&Action::SetAvatar(avatar.map(Into::into)));
     }
 
     /// Avisa a los demás de que se está escribiendo.
     pub fn typing(&self, typing: bool) {
-        self.command(&Command::Typing(typing));
+        self.command(&Action::ChatIndicator((!typing).into()));
     }
 
     pub fn set_extrapolation(&self, ms: i32) {
@@ -273,12 +346,13 @@ impl Session {
         self.shared.lock().timeline.as_mut().map(action)
     }
 
-    fn command(&self, command: &Command) {
+    /// Manda una orden a la sala. Si no hay permiso, no pasa nada.
+    pub fn command(&self, command: &Action) {
         let now = self.shared.now();
         let mut state = self.shared.lock();
         if let Some(timeline) = &mut state.timeline {
             timeline.command(command, now);
-            state.flush(now);
+            state.flush(&self.shared, now);
         }
     }
 
@@ -311,11 +385,36 @@ impl Drop for Session {
 }
 
 impl Shared {
-    fn lock(&self) -> MutexGuard<'_, State> {
+    fn new(credentials: Option<(Identity, Profile)>, record_matches: bool, extrapolation: i32) -> Arc<Self> {
+        let start = Instant::now();
+        let state = State {
+            status: Status::Contacting,
+            transport: None,
+            hosting: None,
+            timeline: None,
+            early: Vec::new(),
+            last_heard: start,
+        };
+        Arc::new(Self {
+            state: Mutex::new(state),
+            leaving: AtomicBool::new(false),
+            token: Mutex::new(None),
+            start,
+            credentials,
+            record_matches,
+            extrapolation,
+        })
+    }
+
+    pub fn take_token(&self) -> Option<String> {
+        self.token.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    pub fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn now(&self) -> f64 {
+    pub fn now(&self) -> f64 {
         self.start.elapsed().as_secs_f64() * 1000.0
     }
 }
@@ -329,20 +428,54 @@ impl State {
         if let Some(mut transport) = self.transport.take() {
             transport.close();
         }
+        if let Some(mut hosting) = self.hosting.take() {
+            hosting.close();
+        }
     }
 
-    fn flush(&mut self, now: f64) {
+    /// La sala propia ya tiene enlace.
+    pub fn opened(&mut self) {
+        if self.status == Status::Contacting {
+            self.status = Status::Playing;
+        }
+    }
+
+    pub fn attend_hosting(&mut self, shared: &Shared, now: f64) {
+        let messages = self.hosting.as_mut().map(|h| h.attend(now)).unwrap_or_default();
+        self.receive_own(&messages, shared, now);
+        self.flush(shared, now);
+    }
+
+    /// Lo que la sala propia le manda a su dueño.
+    fn receive_own(&mut self, messages: &[Arc<[u8]>], shared: &Shared, now: f64) {
+        for message in messages {
+            if let Err(failure) = self.handle(message, shared, now) {
+                return self.end(End::Failed(failure));
+            }
+        }
+    }
+
+    fn flush(&mut self, shared: &Shared, now: f64) {
+        if self.hosting.is_some() {
+            let outgoing = self.timeline.as_mut().map(|t| t.take_outgoing(now)).unwrap_or_default();
+            if let Some(hosting) = &mut self.hosting
+                && !outgoing.is_empty()
+            {
+                outgoing.iter().for_each(|(_, message)| hosting.host.receive(OWN, message, now));
+                let messages = hosting.deliver();
+                self.receive_own(&messages, shared, now);
+            }
+            return;
+        }
         let Some(transport) = &mut self.transport else {
             return;
         };
         let outgoing = self.timeline.as_mut().map(|t| t.take_outgoing(now)).unwrap_or_default();
         for (channel, message) in outgoing {
-            let result = match channel {
-                Channel::Ordered => transport.send(ORDERED, &message),
-                // Si no cabe, se pierde: para eso es este canal.
-                Channel::Fast => transport.send(FAST, &message).or(Ok(())),
-            };
-            if let Err(Lost) = result {
+            // Lo que se puede perder, se pierde si no cabe: para eso es ese canal.
+            if let Err(Lost) = transport.send(channel, &message)
+                && channel.is_reliable()
+            {
                 return self.end(End::Lost);
             }
         }
@@ -372,9 +505,10 @@ impl State {
         }
         match sync::welcome(message)? {
             Welcome::Challenge(challenge) => {
-                let hello = sync::hello(&shared.identity.sign(&challenge), &shared.profile);
+                let (identity, profile) = shared.credentials.as_ref().ok_or(Failure::Protocol)?;
+                let hello = sync::hello(&identity.sign(&challenge), profile);
                 if let Some(transport) = &mut self.transport
-                    && transport.send(ORDERED, &hello).is_err()
+                    && transport.send(Channel::Ordered, &hello).is_err()
                 {
                     self.end(End::Lost);
                 }
@@ -386,7 +520,10 @@ impl State {
                 for message in std::mem::take(&mut self.early) {
                     timeline.receive(&message, now)?;
                 }
-                self.status = Status::Playing;
+                // En una sala propia se espera además al enlace.
+                if self.hosting.is_none() {
+                    self.status = Status::Playing;
+                }
             }
             Welcome::Early if self.early.len() < MAX_EARLY => self.early.push(message.to_vec()),
             Welcome::Early => return Err(Failure::Protocol),
@@ -499,7 +636,7 @@ fn attend(shared: &Shared, socket: &Arc<UdpSocket>) {
             // Primero se saca lo que trajo el último paquete, para no dejarlo hasta el siguiente.
             state.poll();
             state.handle_received(shared, now);
-            state.flush(now);
+            state.flush(shared, now);
             if state.timeline.is_some() && state.last_heard.elapsed() > SILENCE {
                 state.end(End::Lost);
             }

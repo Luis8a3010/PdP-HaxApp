@@ -497,7 +497,7 @@ fn write_segment(w: &mut Writer, s: &Segment) {
     w.i32(s.group);
 }
 
-fn shape(start: Vec2, end: Vec2, curve: f64) -> Shape {
+pub(crate) fn shape(start: Vec2, end: Vec2, curve: f64) -> Shape {
     if !curve.is_finite() {
         let d = start - end;
         let length = (d.y * d.y + d.x * d.x).sqrt();
@@ -518,7 +518,7 @@ fn shape(start: Vec2, end: Vec2, curve: f64) -> Shape {
 }
 
 /// Convierte grados en la curva de un segmento. `libm` da el mismo resultado en cualquier PC.
-fn curve_from_degrees(degrees: f64) -> f64 {
+pub(crate) fn curve_from_degrees(degrees: f64) -> f64 {
     1.0 / libm::tan(degrees * 0.017453292519943295 / 2.0)
 }
 

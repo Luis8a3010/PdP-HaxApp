@@ -3,6 +3,7 @@
 use egui::{
     Align, Color32, FontId, Id, Key, Label, Layout, Modifiers, RichText, ScrollArea, TextEdit, Ui, text::CCursor,
 };
+use nucleo::{event::Action, room::TeamColors, stadium::Team};
 use red::sync::EXTRAPOLATION;
 
 use crate::theme;
@@ -39,11 +40,18 @@ struct Line {
 }
 
 /// Lo que quiere hacer quien pulsa Enter.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Entry {
     Say(String),
     Avatar(Option<String>),
     Extrapolation(i32),
+    /// Solo para administradores.
+    Admin(Action),
+    /// Solo para quien creó la sala.
+    Password(Option<String>),
+    Captcha(bool),
+    ClearBans,
+    SaveMap,
     /// No se manda nada: se explica por qué.
     Explain(String),
 }
@@ -56,6 +64,7 @@ pub fn parse(text: &str) -> Option<Entry> {
     let mut words = command.split_whitespace();
     let name = words.next().unwrap_or_default().to_lowercase();
     let argument = words.next();
+    let explain = |text: &str| Entry::Explain(text.into());
     Some(match (name.as_str(), argument) {
         ("avatar", Some(avatar)) => Entry::Avatar(Some(avatar.chars().take(2).collect())),
         ("avatar" | "clear_avatar", None) => Entry::Avatar(None),
@@ -67,9 +76,52 @@ pub fn parse(text: &str) -> Option<Entry> {
             EXTRAPOLATION.start(),
             EXTRAPOLATION.end()
         )),
+        ("set_password", Some(_)) => {
+            let password = command.trim_start()[name.len()..].trim();
+            Entry::Password(Some(password.chars().take(30).collect()))
+        }
+        ("clear_password", _) => Entry::Password(None),
+        ("clear_bans", _) => Entry::ClearBans,
+        ("recaptcha", Some("on")) => Entry::Captcha(true),
+        ("recaptcha", Some("off")) => Entry::Captcha(false),
+        ("recaptcha", _) => explain("Escribe /recaptcha on o /recaptcha off"),
+        ("store", _) => Entry::SaveMap,
+        ("kick_ratelimit", first) => {
+            let numbers: Vec<i32> = first.into_iter().chain(words).filter_map(|n| n.parse().ok()).collect();
+            match numbers[..] {
+                [min, rate, burst] => Entry::Admin(Action::SetKickRate { min, rate, burst }),
+                _ => explain("Escribe /kick_ratelimit y tres números: mínimo, ritmo y ráfaga. Por ejemplo, 2 0 1"),
+            }
+        }
+        ("colors", team) => colors(team, &words.collect::<Vec<_>>())
+            .map_or_else(|| explain("Escribe /colors red 60 FFFFFF E56E56 AA3322, o /colors red clear"), Entry::Admin),
         // Como en la web, lo que empieza por / no llega a la sala: un error no se cuela en el chat.
-        _ => Entry::Explain("Comandos: /avatar 10 · /clear_avatar · /extrapolation 20".into()),
+        _ => explain(
+            "Comandos: /avatar 10 · /clear_avatar · /extrapolation 20 · /store · /colors · /kick_ratelimit · \
+             /set_password · /clear_password · /clear_bans · /recaptcha",
+        ),
     })
+}
+
+/// `/colors equipo ángulo color-del-avatar franja…`, o `/colors equipo clear`.
+fn colors(team: Option<&str>, words: &[&str]) -> Option<Action> {
+    let (team, own) = match team? {
+        "red" => (Team::Red, 0xe56e56),
+        "blue" => (Team::Blue, 0x5689e5),
+        _ => return None,
+    };
+    let mut colors = TeamColors { angle: 0, text: 0xffffff, stripes: vec![own] };
+    if words != ["clear"] {
+        let hex = |text: &&str| i32::from_str_radix(text, 16).ok().filter(|c| (0..=0xffffff).contains(c));
+        let (angle, rest) = words.split_first()?;
+        let (text, stripes) = rest.split_first()?;
+        colors.angle = (angle.parse::<i32>().ok()?.rem_euclid(360) * 256 / 360) as u8;
+        colors.text = hex(text)?;
+        if !stripes.is_empty() {
+            colors.stripes = stripes.iter().map(hex).collect::<Option<_>>().filter(|s: &Vec<_>| s.len() <= 3)?;
+        }
+    }
+    Some(Action::SetColors { team, colors })
 }
 
 /// Cómo se nombra a alguien en el chat.
@@ -252,14 +304,48 @@ impl Chat {
 mod tests {
     use super::*;
 
+    fn same(read: Option<Entry>, expected: Option<Entry>) {
+        assert_eq!(format!("{read:?}"), format!("{expected:?}"));
+    }
+
+    #[test]
+    fn ordenes_de_administrador() {
+        same(parse("/set_password  una clave "), Some(Entry::Password(Some("una clave".into()))));
+        same(parse("/clear_password"), Some(Entry::Password(None)));
+        same(parse("/recaptcha on"), Some(Entry::Captcha(true)));
+        let kick = Action::SetKickRate { min: 2, rate: 15, burst: 3 };
+        same(parse("/kick_ratelimit 2 15 3"), Some(Entry::Admin(kick)));
+        let colors = |angle, text, stripes: &[i32]| {
+            let colors = TeamColors { angle, text, stripes: stripes.into() };
+            Some(Entry::Admin(Action::SetColors { team: Team::Red, colors }))
+        };
+        same(parse("/colors red 60 FFffFF E56E56 aa3322"), colors(42, 0xffffff, &[0xe56e56, 0xaa3322]));
+        same(parse("/colors red 0 1"), colors(0, 1, &[0xe56e56]));
+        same(parse("/colors red clear"), colors(0, 0xffffff, &[0xe56e56]));
+        for bad in [
+            "/colors",
+            "/colors green clear",
+            "/colors red",
+            "/colors red x 1",
+            "/colors red 0 1 1 2 3 4",
+            "/colors red 0 1000000",
+            "/colors red 0 -1",
+            "/kick_ratelimit 1 2",
+            "/recaptcha",
+            "/set_password",
+        ] {
+            assert!(matches!(parse(bad), Some(Entry::Explain(_))), "{bad}");
+        }
+    }
+
     #[test]
     fn los_comandos_no_llegan_a_la_sala() {
-        assert_eq!(parse("  hola /avatar "), Some(Entry::Say("hola /avatar".into())));
-        assert_eq!(parse("!login 123"), Some(Entry::Say("!login 123".into())));
-        assert_eq!(parse("   "), None);
-        assert_eq!(parse("/avatar 107"), Some(Entry::Avatar(Some("10".into()))));
-        assert_eq!(parse("/clear_avatar"), Some(Entry::Avatar(None)));
-        assert_eq!(parse("/extrapolation 30"), Some(Entry::Extrapolation(30)));
+        same(parse("  hola /avatar "), Some(Entry::Say("hola /avatar".into())));
+        same(parse("!login 123"), Some(Entry::Say("!login 123".into())));
+        same(parse("   "), None);
+        same(parse("/avatar 107"), Some(Entry::Avatar(Some("10".into()))));
+        same(parse("/clear_avatar"), Some(Entry::Avatar(None)));
+        same(parse("/extrapolation 30"), Some(Entry::Extrapolation(30)));
         for text in ["/extrapolation", "/extrapolation x", "/extrapolation 5000", "/login clave", "/"] {
             assert!(matches!(parse(text), Some(Entry::Explain(_))), "{text}");
         }
@@ -318,14 +404,14 @@ mod tests {
         };
         let mut step = |typing: &mut bool, events| frame(&context, &mut chat, typing, events);
         for _ in 0..2 {
-            assert_eq!(step(&mut typing, vec![]), None);
+            same(step(&mut typing, vec![]), None);
         }
         step(&mut typing, vec![text("pasa @bo")]);
         step(&mut typing, key(Key::ArrowDown));
         step(&mut typing, key(Key::Tab));
         assert!(typing, "el tabulador no saca del chat");
         step(&mut typing, vec![text("ya")]);
-        assert_eq!(step(&mut typing, key(Key::Enter)), Some(Entry::Say("pasa @bot_101 ya".into())));
+        same(step(&mut typing, key(Key::Enter)), Some(Entry::Say("pasa @bot_101 ya".into())));
         assert!(!typing);
         // Cerrado, escribir no hace nada; con las flechas vuelve lo anterior.
         step(&mut typing, vec![text("x")]);
@@ -334,12 +420,12 @@ mod tests {
             step(&mut typing, vec![]);
         }
         step(&mut typing, key(Key::ArrowUp));
-        assert_eq!(step(&mut typing, key(Key::Enter)), Some(Entry::Say("pasa @bot_101 ya".into())));
+        same(step(&mut typing, key(Key::Enter)), Some(Entry::Say("pasa @bot_101 ya".into())));
         typing = true;
         for _ in 0..2 {
             step(&mut typing, vec![]);
         }
-        assert_eq!(step(&mut typing, key(Key::Escape)), None);
+        same(step(&mut typing, key(Key::Escape)), None);
         assert!(!typing, "Esc cierra el chat");
     }
 }

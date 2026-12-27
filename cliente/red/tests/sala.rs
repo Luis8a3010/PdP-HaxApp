@@ -1,113 +1,40 @@
 //! Entra en una sala local cuyo anfitrión es node-haxball. Hacen falta Node y `npm install`:
 //!   cargo test --manifest-path cliente/Cargo.toml -p red -- --ignored
 
+mod comun;
+
 use std::{
-    io::{BufRead, BufReader},
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver},
     thread,
     time::{Duration, Instant},
 };
 
+use comun::{Script, ended, play, wait};
 use nucleo::stadium::Team;
 use red::{
     identity::Identity,
-    session::{End, Join, Rejection, RoomId, Servers, Session, Status},
-    sync::{Failure, Notice, Profile},
+    session::{End, Rejection, Session, Status},
+    sync::{Failure, Notice},
 };
 
 struct Host {
-    process: Child,
-    lines: Receiver<String>,
+    script: Script,
     port: u16,
 }
 
 impl Host {
     fn start(options: &[&str]) -> Self {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../arbitro/sala.mjs");
-        let mut process =
-            Command::new("node").arg(script).args(options).stdout(Stdio::piped()).spawn().expect("falta Node");
-        let output = BufReader::new(process.stdout.take().unwrap());
-        let (sender, lines) = mpsc::channel();
-        thread::spawn(move || output.lines().map_while(Result::ok).try_for_each(|line| sender.send(line)));
-        let mut host = Self { process, lines, port: 0 };
-        let ready = host.wait_for("\"puerto\":");
-        host.port = ready.split(|c: char| !c.is_ascii_digit()).find(|n| !n.is_empty()).unwrap().parse().unwrap();
-        host
+        let script = Script::start("sala.mjs", options);
+        let port = script.port();
+        Self { script, port }
     }
 
-    /// Espera una línea del anfitrión que contenga `text`.
     fn wait_for(&self, text: &str) -> String {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let line = self.lines.recv_timeout(left).unwrap_or_else(|_| panic!("el anfitrión no dijo {text}"));
-            if line.contains(text) {
-                return line;
-            }
-        }
+        self.script.wait_for(text)
     }
 
     fn join(&self, room: &str, password: Option<&str>, identity: Identity) -> Session {
-        Session::join(Join {
-            room: RoomId::parse(room).unwrap(),
-            password: password.map(Into::into),
-            profile: Profile { name: "prueba ñ 🙂".into(), flag: "co".into(), avatar: Some("🙂".into()) },
-            identity,
-            servers: Servers {
-                signaling: format!("ws://127.0.0.1:{}/", self.port),
-                origin: "http://127.0.0.1".into(),
-                stun: None,
-            },
-            token: None,
-            record_matches: true,
-            extrapolation: 0,
-        })
+        comun::join(self.port, room, password, identity)
     }
-}
-
-impl Drop for Host {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
-}
-
-fn wait(session: &Session, what: &str, done: impl Fn(&Status) -> bool) -> Status {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let status = session.status();
-        if done(&status) {
-            return status;
-        }
-        assert!(Instant::now() < deadline, "no se llegó a: {what}; está en {status:?}");
-        thread::sleep(Duration::from_millis(10));
-    }
-}
-
-fn ended(session: &Session) -> End {
-    match wait(session, "terminar", |s| matches!(s, Status::Ended(_))) {
-        Status::Ended(end) => end,
-        _ => unreachable!(),
-    }
-}
-
-/// Juega pulsando teclas al azar. Devuelve cuántas veces se comparó la partida.
-fn play(session: &Session, time: Duration) -> u32 {
-    let start = Instant::now();
-    let mut seed = 11u32;
-    while start.elapsed() < time {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        session.set_input((seed >> 8) as i32 & 31);
-        for notice in session.take_notices() {
-            assert!(!matches!(notice, Notice::Desynced(_)), "se desincronizó a los {:?}", start.elapsed());
-        }
-        session.snapshot().unwrap().1.simulate();
-        assert_eq!(session.status(), Status::Playing);
-        thread::sleep(Duration::from_millis(40));
-    }
-    session.health().checks
 }
 
 #[test]
@@ -196,7 +123,7 @@ fn avisa_si_el_anfitrion_desaparece() {
     let mut host = Host::start(&[]);
     let session = host.join("salalocal01", None, Identity::generate());
     wait(&session, "jugar", |s| *s == Status::Playing);
-    host.process.kill().unwrap();
+    host.script.kill();
     assert_eq!(ended(&session), End::Lost);
 }
 

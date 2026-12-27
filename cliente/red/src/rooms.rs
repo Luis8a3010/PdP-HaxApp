@@ -13,7 +13,7 @@ use crate::session::RoomId;
 
 /// Versión del protocolo con la que se puede entrar en una sala.
 pub const VERSION: u16 = 9;
-const SERVER: &str = "https://www.haxball.com/rs/api/";
+pub(crate) const SERVER: &str = "https://www.haxball.com/rs/api/";
 const MAX_BYTES: u64 = 8 << 20;
 const MAX_ROOMS: usize = 20_000;
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -80,11 +80,14 @@ pub fn location() -> Result<Location, Problem> {
     read_location(&get("geo")?).ok_or(Problem::Invalid)
 }
 
-fn get(what: &str) -> Result<Vec<u8>, Problem> {
+pub(crate) fn agent() -> Agent {
     // Los certificados los comprueba Windows, como en el resto de la conexión.
     let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let agent: Agent = Agent::config_builder().tls_config(tls).timeout_global(Some(TIMEOUT)).build().into();
-    let mut response = agent.get(format!("{SERVER}{what}")).call().map_err(|_| Problem::Unreachable)?;
+    Agent::config_builder().tls_config(tls).timeout_global(Some(TIMEOUT)).build().into()
+}
+
+fn get(what: &str) -> Result<Vec<u8>, Problem> {
+    let mut response = agent().get(format!("{SERVER}{what}")).call().map_err(|_| Problem::Unreachable)?;
     response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map_err(|_| Problem::Unreachable)
 }
 
@@ -107,7 +110,7 @@ fn read_list(bytes: &[u8]) -> Result<Vec<Listed>, Malformed> {
     Ok(rooms)
 }
 
-fn read_room(id: RoomId, data: &[u8]) -> Result<Listed, Malformed> {
+pub(crate) fn read_room(id: RoomId, data: &[u8]) -> Result<Listed, Malformed> {
     let mut r = Reader::new(data);
     // Esta parte viaja con los bytes al revés que el resto del protocolo.
     let version = r.u16()?.swap_bytes();
