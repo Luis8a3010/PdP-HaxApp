@@ -21,6 +21,7 @@ use crate::{
     host::{Host, OWN},
     hosting::{self, Hosted, Hosting, Notice as RoomNotice},
     identity::Identity,
+    link::Monitor,
     rooms,
     signaling::{Offer, Reply, Signaling},
     sync::{self, Channel, Failure, Notice, Profile, Recording, Snapshot, Timeline, Welcome},
@@ -380,6 +381,11 @@ impl Session {
     /// Y lo que hace falta para repetirla. Lleva nombres y chat: no debe salir de este PC.
     pub fn take_black_box(&self) -> Option<Recording> {
         self.timeline(Timeline::take_black_box).flatten()
+    }
+
+    /// Cómo ha ido la conexión en el último minuto.
+    pub fn monitor(&self) -> Monitor {
+        self.timeline(|t| t.monitor(self.shared.now())).unwrap_or_default()
     }
 
     pub fn health(&self) -> Health {

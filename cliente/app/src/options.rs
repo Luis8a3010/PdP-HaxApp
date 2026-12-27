@@ -353,6 +353,16 @@ fn game(ui: &mut Ui, settings: &mut Settings) {
             recordings::open_folder();
         }
     });
+    ui.checkbox(&mut settings.monitor, "Monitor de conexión");
+    ui.weak("Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping.");
+    ui.horizontal(|ui| {
+        ui.weak("Si algo falla, queda apuntado en tu PC.");
+        if ui.button("Ver registros").clicked()
+            && let Some(folder) = settings::folder()
+        {
+            recordings::show_folder(&folder);
+        }
+    });
 }
 
 fn chat(ui: &mut Ui, settings: &mut Settings) {

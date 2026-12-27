@@ -15,6 +15,7 @@ mod keys;
 mod lobby;
 mod look;
 mod maps;
+mod monitor;
 mod options;
 mod playing;
 mod recordings;

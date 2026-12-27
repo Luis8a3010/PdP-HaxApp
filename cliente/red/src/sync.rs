@@ -16,6 +16,8 @@ use nucleo::{
 };
 use replays::recorder::Recorder;
 
+use crate::link::{Link, Monitor};
+
 pub(crate) const FRAMES_PER_MS: f64 = 0.06;
 /// Más allá de 2 segundos no se adivina la partida.
 const MAX_AHEAD: f64 = 120.0;
@@ -311,6 +313,7 @@ pub struct Timeline {
     trace: Trace,
     /// Cuándo avanzó por última vez la partida confirmada.
     advanced: Option<f64>,
+    link: Link,
     /// Milisegundos que el jugador quiere adelantar, además del retraso medido.
     extrapolation: i32,
     recorder: Option<(Recorder, bool)>,
@@ -346,6 +349,7 @@ impl Timeline {
             checks: 0,
             trace: Trace { black_box, ..Trace::default() },
             advanced: None,
+            link: Link::default(),
             extrapolation: 0,
             recorder: None,
             record_matches: false,
@@ -364,6 +368,7 @@ impl Timeline {
         let before = self.frame;
         let result = self.read(message, now);
         if self.frame != before || self.advanced.is_none() {
+            self.link.advanced(self.advanced.unwrap_or(now), now);
             self.advanced = Some(now);
         }
         result
@@ -392,6 +397,7 @@ impl Timeline {
                 if host_frame.is_finite() && (0.0..60_000.0).contains(&(now - sent)) {
                     self.offset.push(host_frame - sent * FRAMES_PER_MS);
                     self.ping.push(now - sent);
+                    self.link.answered(sent, now);
                 }
             }
             5 => return Err(kicked(&mut r)?),
@@ -642,6 +648,7 @@ impl Timeline {
     pub fn take_outgoing(&mut self, now: f64) -> Vec<(Channel, Vec<u8>)> {
         if now - self.last_ping > PING_EVERY_MS {
             self.last_ping = now;
+            self.link.sent(now);
             let mut w = Writer::default();
             w.u8(2);
             w.f64(now);
@@ -649,6 +656,11 @@ impl Timeline {
             self.outgoing.push((Channel::Fast, w.into_bytes()));
         }
         std::mem::take(&mut self.outgoing)
+    }
+
+    /// Cómo ha ido la conexión en el último minuto.
+    pub fn monitor(&self, now: f64) -> Monitor {
+        self.link.monitor(now, self.advanced)
     }
 
     pub fn take_notices(&mut self) -> Vec<Notice> {
@@ -801,6 +813,7 @@ mod tests {
     use nucleo::{room::input, stadium::Stadium};
 
     use super::*;
+    use crate::link::Probe;
 
     /// Un anfitrión de mentira: numera los mensajes y lleva la partida de referencia.
     struct Host {
@@ -1174,6 +1187,20 @@ mod tests {
         assert_eq!(sent[1..5], 500u32.to_be_bytes());
         client.set_extrapolation(-200);
         assert_eq!(position(&client.snapshot(100.0).simulate(), 2), position(client.room(), 2));
+    }
+
+    #[test]
+    fn el_monitor_ve_lo_que_tarda_lo_que_se_pierde_y_los_cortes() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        client.take_outgoing(0.0);
+        client.receive(&host.pong(500.0, 0.0), 45.0).unwrap();
+        client.take_outgoing(1100.0);
+        host.step();
+        client.receive(&host.mark(), 1200.0).unwrap();
+        let monitor = client.monitor(4000.0);
+        assert_eq!(monitor.probes, [(4000.0, Probe::Answered(45.0)), (2900.0, Probe::Lost)]);
+        assert_eq!(monitor.cuts, [(3955.0, 2800.0), (2800.0, 0.0)]);
     }
 
     #[test]

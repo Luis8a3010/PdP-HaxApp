@@ -87,6 +87,8 @@ pub struct Settings {
     pub chat_opacity: f32,
     /// El fondo del chat va de lado a lado.
     pub chat_wide: bool,
+    /// El monitor de conexión, encima del ping.
+    pub monitor: bool,
     pub menu: Menu,
     pub mode: Mode,
     /// Un aspecto por modo, en el orden de `MODES`.
@@ -123,6 +125,7 @@ impl Default for Settings {
             chat_focus_height: 160.0,
             chat_opacity: 0.8,
             chat_wide: false,
+            monitor: false,
             menu: Menu::Classic,
             mode: Mode::Classic,
             looks: MODES.map(|(mode, ..)| Look::new(mode)),
@@ -219,6 +222,7 @@ impl Settings {
         number(&value["alto_escribiendo"], &mut s.chat_focus_height, &CHAT_HEIGHT);
         number(&value["opacidad_chat"], &mut s.chat_opacity, &CHAT_OPACITY);
         flag(&value["chat_ancho"], &mut s.chat_wide);
+        flag(&value["monitor"], &mut s.monitor);
         if let Some((menu, ..)) = MENUS.iter().find(|(_, name, _)| value["menu"] == *name) {
             s.menu = *menu;
         }
@@ -289,6 +293,7 @@ impl Settings {
         put("alto_escribiendo", self.chat_focus_height.into());
         put("opacidad_chat", self.chat_opacity.into());
         put("chat_ancho", self.chat_wide.into());
+        put("monitor", self.monitor.into());
         put("menu", MENUS[self.menu as usize].1.into());
         if let Some(last) = &self.last_room {
             put("ultima_sala", json!({ "id": last.id.as_str(), "nombre": last.name }));
@@ -418,6 +423,7 @@ mod tests {
             chat_opacity: 0.6,
             chat_focus_height: 220.0,
             chat_wide: true,
+            monitor: true,
             menu: Menu::Better,
             last_room: Some(LastRoom { id: RoomId::parse("sala-de-ayer").unwrap(), name: "Futsal ñ".into() }),
             ..Settings::default()

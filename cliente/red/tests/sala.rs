@@ -216,3 +216,37 @@ fn diez_jugadores_con_mala_conexion_ven_la_misma_partida() {
         }
     });
 }
+
+/// Lo que enseña el monitor se parece a lo que le pasa a la red.
+#[test]
+#[ignore = "necesita Node y npm install"]
+fn el_monitor_mide_el_retraso_la_perdida_y_los_cortes() {
+    let monitor = |options: &[&str]| {
+        let host = Host::start(options);
+        let session = host.join("salalocal01", None, Identity::generate());
+        wait(&session, "jugar", |s| *s == Status::Playing);
+        thread::sleep(Duration::from_secs(40));
+        session.monitor()
+    };
+    thread::scope(|scope| {
+        let good = scope.spawn(|| monitor(&[]));
+        let bad = scope.spawn(|| monitor(&["--retraso", "30", "--perdida", "0.08"]));
+        let cut = scope.spawn(|| monitor(&["--retraso", "30", "--cortes", "1200"]));
+        let [good, bad, cut] = [good, bad, cut].map(|m| m.join().unwrap());
+        for (name, m) in [("bien", &good), ("pérdida", &bad), ("cortes", &cut)] {
+            println!(
+                "{name}: perdidos {:?}, peor {:?}, cortes {:.0} ms {:?}",
+                m.lost(),
+                m.worst(),
+                m.cut_time(),
+                m.cuts
+            );
+        }
+        assert_eq!((good.lost(), good.cuts.len()), (Some(0.0), 0));
+        assert!(good.worst().unwrap() < 48.0 && bad.worst().unwrap() >= 48.0);
+        // Ida y vuelta: se pierde alrededor del 15 %, y con 40 medidas la suerte cuenta mucho.
+        assert!((0.01..0.4).contains(&bad.lost().unwrap()));
+        // Un corte de 1,2 segundos cada 5: unos 8 en este rato.
+        assert!((6..=11).contains(&cut.cuts.len()) && cut.cut_time() > 6000.0);
+    });
+}

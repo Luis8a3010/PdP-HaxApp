@@ -28,6 +28,7 @@ use crate::{
     hud::{self, Banner},
     keys,
     look::{Look, Mode},
+    monitor,
     options::Options,
     recordings::{self, Saving},
     settings::{self, CHAT_HEIGHT, Settings, VIEW_WIDTH},
@@ -167,7 +168,19 @@ impl Playing {
         let chat = self.chat_rect(ui, full, typing, settings);
         let clear = Rect::from_min_max(full.min + size(0.0, hud::BAR), pos2(full.right(), chat.top()));
         self.draw_field(ui, &room, me, clear, chat, settings);
-        self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0));
+        if self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0)) {
+            settings.monitor = !settings.monitor;
+            if shared.trial.is_none() {
+                settings.save();
+            }
+        }
+        if settings.monitor {
+            // Al lado del chat si cabe; si no, encima, para no taparlo.
+            let beside = !settings.chat_wide && chat.left() - full.left() > monitor::SIZE.x + 12.0;
+            let bottom = if beside { full.bottom() - 100.0 } else { chat.top() - 10.0 };
+            let (link, own) = (self.session.monitor(), self.session.hosted().is_some());
+            monitor::show(ui, pos2(full.left() + 4.0, bottom), &link, self.session.health().ping, own);
+        }
         self.offer_return(ui, clear);
         if self.menu_button(ui, full) {
             (self.menu, self.confirm_exit) = (!self.menu, false);
@@ -354,8 +367,8 @@ impl Playing {
         }
     }
 
-    /// Ping, imágenes por segundo y si se graba, en la esquina de abajo.
-    fn draw_health(&self, ui: &Ui, corner: egui::Pos2) {
+    /// Ping, imágenes por segundo y si se graba, en la esquina de abajo. Devuelve si se ha pulsado.
+    fn draw_health(&self, ui: &Ui, corner: egui::Pos2) -> bool {
         let health = self.session.health();
         let fps = 1.0 / ui.input(|i| i.stable_dt).max(0.001);
         let mut lines =
@@ -377,6 +390,7 @@ impl Playing {
             let at = rect.left_top() + size(6.0, 4.0 + 19.0 * i as f32);
             ui.painter().text(at, Align2::LEFT_TOP, text, egui::FontId::proportional(13.5), color);
         }
+        ui.interact(rect, ui.scope_id().with("medidas"), Sense::CLICK).on_hover_text("Monitor de conexión").clicked()
     }
 
     /// Una partida que ya no coincide solo se arregla entrando de nuevo.
