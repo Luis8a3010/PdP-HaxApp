@@ -561,6 +561,8 @@ impl Screen {
             Choice::Host(password) => self.host(password),
             Choice::Nick => self.naming = true,
             Choice::Analysis => self.menu.open_analysis(),
+            Choice::Skins => self.menu.open_skins(),
+            Choice::Board => self.menu.open_board(),
             Choice::Create => {
                 self.settings.name_room();
                 self.create = Some(Create::default());

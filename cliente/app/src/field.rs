@@ -13,6 +13,7 @@ use nucleo::{
 use crate::{
     chat::readable,
     look::{BLUE, Look, Mode, RED, Rgb},
+    skin::{self, Wardrobe, Worn},
     theme,
 };
 
@@ -85,7 +86,7 @@ impl View<'_> {
 }
 
 /// `me` es tu jugador: lleva un aro.
-pub fn draw(painter: &Painter, room: &Room, me: i32, shot: &Shot, mode: Mode, look: &Look) {
+pub fn draw(painter: &Painter, room: &Room, me: i32, shot: &Shot, mode: Mode, look: &Look, wardrobe: &Wardrobe) {
     let rect = painter.clip_rect();
     let view = View { painter, shot, gray: room.game.as_ref().is_some_and(|g| g.pause > 0) };
     ground(&view, rect, &room.stadium.background, mode, look);
@@ -120,7 +121,7 @@ pub fn draw(painter: &Painter, room: &Room, me: i32, shot: &Shot, mode: Mode, lo
         draw_name(&view, disc, player, player.id == me, look);
     }
     for (disc, player) in players().filter(|(d, _)| visible(&view, rect, d)) {
-        draw_player(&view, disc, player, &room.colors, player.id == me, look);
+        draw_player(&view, disc, player, &room.colors, player.id == me, look, wardrobe);
     }
     for disc in game.discs.iter().filter(|d| d.player.is_none() && visible(&view, rect, d)) {
         if disc.color as i32 != TRANSPARENT {
@@ -318,26 +319,88 @@ fn draw_name(view: &View, disc: &Disc, player: &Player, own: bool, look: &Look) 
     }
 }
 
-fn draw_player(view: &View, disc: &Disc, player: &Player, colors: &[TeamColors; 2], own: bool, look: &Look) {
+/// Lo que lleva puesto un jugador.
+struct Outfit<'a> {
+    /// El color de su equipo, que es el del borde y el del fondo.
+    base: Color32,
+    text: Color32,
+    /// La camiseta de la sala, si la ha puesto y no se ve una skin encima.
+    kit: Option<&'a TeamColors>,
+    worn: Option<Worn<'a>>,
+    avatar: String,
+}
+
+fn outfit<'a>(
+    player: &Player,
+    colors: &'a [TeamColors; 2],
+    own: bool,
+    look: &Look,
+    wardrobe: &'a Wardrobe,
+) -> Outfit<'a> {
+    let team = &colors[usize::from(player.team == Team::Blue)];
+    let (plain, avatar) = (plain(team, player.team, look), avatar(player, look));
+    let worn = wardrobe.worn(player, own, !plain, &avatar);
+    let (base, text) =
+        if plain { (team_color(look, player.team), Color32::WHITE) } else { (rgb(team.stripes[0]), rgb(team.text)) };
+    Outfit { base, text, kit: (!plain && worn.is_none()).then_some(team), worn, avatar }
+}
+
+/// La ficha de un jugador fuera de la cancha.
+#[allow(clippy::too_many_arguments)]
+pub fn badge(
+    painter: &Painter,
+    center: Pos2,
+    radius: f32,
+    player: &Player,
+    colors: &[TeamColors; 2],
+    own: bool,
+    look: &Look,
+    wardrobe: &Wardrobe,
+) {
+    let outfit = outfit(player, colors, own, look, wardrobe);
+    if let Some(worn) = &outfit.worn {
+        return skin::disc(painter, center, radius, outfit.base, worn);
+    }
+    painter.circle_filled(center, radius, outfit.base);
+    for (points, color) in outfit.kit.into_iter().flat_map(|kit| slices(kit, |angle| around(center, radius, angle))) {
+        painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
+    }
+    painter.circle_stroke(center, radius, Stroke::new((radius * 0.1).max(1.5), Color32::BLACK));
+    painter.text(center, Align2::CENTER_CENTER, outfit.avatar, theme::heavy(radius), outfit.text);
+}
+
+fn draw_player(
+    view: &View,
+    disc: &Disc,
+    player: &Player,
+    colors: &[TeamColors; 2],
+    own: bool,
+    look: &Look,
+    wardrobe: &Wardrobe,
+) {
     let (center, radius) = (view.at(disc.pos), view.len(disc.radius));
     let painter = view.painter;
     if own && look.ring > 0.0 {
         let color = Color32::from_white_alpha((look.ring * 255.0) as u8);
         painter.circle_stroke(center, radius + view.len(10.0), view.stroke(3.0, color));
     }
-    let team = &colors[usize::from(player.team == Team::Blue)];
-    let mut text = Color32::WHITE;
-    if plain(team, player.team, look) {
-        view.disc(center, radius, team_color(look, player.team));
-    } else {
-        text = view.tone(rgb(team.text));
-        kit(view, center, radius, team);
+    let outfit = outfit(player, colors, own, look, wardrobe);
+    match (&outfit.worn, outfit.kit) {
+        (None, Some(team)) => kit(view, center, radius, team),
+        _ => view.disc(center, radius, outfit.base),
+    }
+    if let Some(worn) = &outfit.worn {
+        skin::face(painter, worn.wear, view.gray, |at| center + at * radius * skin::INNER);
     }
     let edge = if player.kicking && !view.gray { Color32::WHITE } else { Color32::BLACK };
     painter.circle_stroke(center, radius, view.stroke(2.0, edge));
 
-    let avatar = avatar(player, look);
-    painter.text(center, Align2::CENTER_CENTER, avatar, theme::heavy((radius * 1.0625).clamp(6.0, 60.0)), text);
+    let font = theme::heavy((radius * 1.0625).clamp(6.0, 60.0));
+    if let Some(worn) = &outfit.worn {
+        skin::letters(painter, center, &worn.letters, font, view.gray);
+    } else {
+        painter.text(center, Align2::CENTER_CENTER, outfit.avatar, font, view.tone(outfit.text));
+    }
     if player.typing && look.typing {
         bubble(view, center - size(0.0, radius + view.len(16.0)));
     }

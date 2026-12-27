@@ -8,9 +8,11 @@ use serde_json::{Map, Value, json};
 use winit::keyboard::KeyCode;
 
 use crate::{
+    board::Board,
     keys::{ACTIONS, Controls},
     library::Sources,
     look::{Look, MODES, Mode},
+    skin::Wardrobe,
 };
 
 pub const MAX_NICK: usize = 25;
@@ -102,6 +104,8 @@ pub struct Settings {
     pub mode: Mode,
     /// Un aspecto por modo, en el orden de `MODES`.
     pub looks: [Look; MODES.len()],
+    pub board: Board,
+    pub wardrobe: Wardrobe,
     pub extrapolation: i32,
     pub record_matches: bool,
     /// Otros nicks con los que ha jugado, para encontrarle en los replays.
@@ -142,6 +146,8 @@ impl Default for Settings {
             menu: Menu::Clean,
             mode: Mode::Classic,
             looks: MODES.map(|(mode, ..)| Look::new(mode)),
+            board: Board::default(),
+            wardrobe: Wardrobe::default(),
             extrapolation: 0,
             record_matches: false,
             nicks: Vec::new(),
@@ -158,7 +164,7 @@ impl Default for Settings {
     }
 }
 
-fn limited(text: &str, max: usize) -> String {
+pub fn limited(text: &str, max: usize) -> String {
     text.chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
@@ -280,6 +286,8 @@ impl Settings {
             s.mode = *mode;
         }
         s.looks = MODES.map(|(mode, name, _)| Look::read(mode, &value["aspecto"][name]));
+        s.board = Board::read(&value["marcador"]);
+        s.wardrobe = Wardrobe::read(&value["skins"]);
         flag(&value["pantalla_completa"], &mut s.fullscreen);
         flag(&value["sonido_chat"], &mut s.chat_sound);
         flag(&value["sonido_mencion"], &mut s.mention_sound);
@@ -351,6 +359,8 @@ impl Settings {
         put("modo", MODES[self.mode as usize].1.into());
         let looks = MODES.iter().zip(&self.looks).map(|((_, name, _), look)| ((*name).to_owned(), look.write()));
         put("aspecto", Value::Object(looks.collect()));
+        put("marcador", self.board.write());
+        put("skins", self.wardrobe.write());
         put("pantalla_completa", self.fullscreen.into());
         put("sonido_chat", self.chat_sound.into());
         put("sonido_mencion", self.mention_sound.into());
@@ -450,7 +460,11 @@ mod tests {
     use nucleo::room::input;
 
     use super::*;
-    use crate::look::{Depth, NIGHT, STYLES};
+    use crate::{
+        board::Style,
+        look::{Depth, NIGHT, STYLES},
+        skin::{Design, Wear},
+    };
 
     #[test]
     fn se_guarda_y_se_recupera() {
@@ -467,6 +481,8 @@ mod tests {
             volume: 0.25,
             chat_sound: false,
             crowd_sound: true,
+            board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
+            wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
             extrapolation: 40,
             record_matches: true,
             nicks: vec!["Otro nick".into()],

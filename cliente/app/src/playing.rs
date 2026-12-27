@@ -24,13 +24,14 @@ use crate::{
     Shared,
     admin::{self, Admin},
     backdrop::Mask,
+    board::Style as BoardStyle,
     camera::Camera,
     chat::{Chat, Entry, Style, mentions, readable},
     clean,
     field::{self, Shot, depth::Effects, team_color},
-    hud::{self, Banner},
+    hud::{self, Banner, Cheer},
     keys,
-    look::{Look, Mode},
+    look::Mode,
     monitor,
     options::Options,
     recordings::{self, Saving},
@@ -55,6 +56,10 @@ pub struct Playing {
     options: Option<Options>,
     confirm_exit: bool,
     banner: Option<Banner>,
+    /// El gol que anuncia el marcador.
+    cheer: Option<Cheer>,
+    /// Hasta dónde baja el marcador.
+    covered: f32,
     effects: Effects,
     /// Segundos de partida en la imagen anterior.
     time: f64,
@@ -85,6 +90,8 @@ impl Playing {
             options: None,
             confirm_exit: false,
             banner: None,
+            cheer: None,
+            covered: 0.0,
             effects: Effects::default(),
             time: 0.0,
             told: (false, settings.record_matches, settings.extrapolation),
@@ -350,11 +357,18 @@ impl Playing {
         let painter = ui.painter_at(ui.max_rect());
         let (mode, look) = (settings.mode, settings.look());
         if mode == Mode::Experimental {
-            self.effects.draw(&painter, room, me, &shot, look);
+            self.effects.draw(&painter, room, me, &shot, look, &settings.wardrobe);
         } else {
-            field::draw(&painter, room, me, &shot, mode, look);
+            field::draw(&painter, room, me, &shot, mode, look, &settings.wardrobe);
         }
-        hud::score(&painter, room, mode, look);
+        let spot = hud::score(&painter, room, mode, look, &settings.board);
+        self.covered = spot.map_or(0.0, |(rect, _)| rect.bottom());
+        if let (Some(spot), Some(cheer)) = (spot, &self.cheer) {
+            let ours = (&settings.board, &settings.wardrobe);
+            if !cheer.show(&painter, spot, room, me, look, ours) {
+                self.cheer = None;
+            }
+        }
         let Some(game) = &room.game else {
             self.time = 0.0;
             return;
@@ -413,7 +427,8 @@ impl Playing {
         if self.ignored || self.room.is_none() || self.menu || self.options.is_some() {
             return;
         }
-        let rect = Rect::from_center_size(clear.center_top() + size(0.0, 26.0), size(470.0, 36.0));
+        let rect =
+            Rect::from_center_size(pos2(clear.center().x, clear.top().max(self.covered) + 26.0), size(470.0, 36.0));
         ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
         ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(size(10.0, 4.0))), |ui| {
             ui.horizontal_centered(|ui| {
@@ -640,10 +655,15 @@ impl Playing {
         match notice {
             Notice::GameStarted => self.menu = false,
             Notice::Kick => self.effects.kick(),
-            Notice::Goal(scorer) => self.effects.goal(*scorer),
+            Notice::Goal { team, author } => {
+                self.effects.goal(*team);
+                let board = &settings.board;
+                self.cheer =
+                    (board.announce && board.style != BoardStyle::Original).then(|| Cheer::new(*team, author.clone()));
+            }
             _ => {}
         }
-        if let Some(banner) = banner(notice, settings.look()) {
+        if let Some(banner) = banner(notice, settings) {
             self.banner = Some(banner);
         }
         if let Some(sound) = sound(notice, mention, settings) {
@@ -718,7 +738,7 @@ fn sound(notice: &Notice, mention: bool, settings: &Settings) -> Option<Sound> {
     let highlight = if settings.mention_sound { Some(Sound::Mention) } else { chat };
     match notice {
         Notice::Kick => Some(Sound::Kick),
-        Notice::Goal(_) => Some(Sound::Goal),
+        Notice::Goal { .. } => Some(Sound::Goal),
         Notice::Joined(_) => Some(Sound::Join),
         Notice::Left { .. } => Some(Sound::Leave),
         Notice::Chat { .. } => {
@@ -743,13 +763,15 @@ fn team_name(team: Team) -> &'static str {
     }
 }
 
-fn banner(notice: &Notice, look: &Look) -> Option<Banner> {
+fn banner(notice: &Notice, settings: &Settings) -> Option<Banner> {
+    let board = &settings.board;
     let (first, team) = match notice {
-        Notice::Goal(team) => ("Gol del", team),
+        // Los demás marcadores lo anuncian ellos.
+        Notice::Goal { team, .. } if board.announce && board.style == BoardStyle::Original => ("Gol del", team),
         Notice::Won(team) => ("Gana el", team),
         _ => return None,
     };
-    Some(Banner::new([first, if *team == Team::Red { "rojo" } else { "azul" }], team_color(look, *team)))
+    Some(Banner::new([first, if *team == Team::Red { "rojo" } else { "azul" }], team_color(settings.look(), *team)))
 }
 
 /// Cómo se cuenta cada cosa en el chat.
@@ -779,7 +801,7 @@ fn line(notice: &Notice) -> Option<(String, Color32, Style)> {
         Notice::Desynced(true) => ("Tu partida ya no coincide con la del anfitrión".into(), theme::BAD),
         Notice::Desynced(false) => ("Tu partida vuelve a coincidir con la del anfitrión".into(), quiet),
         // El gol ya se ve en grande.
-        Notice::Goal(_) | Notice::Kick => return None,
+        Notice::Goal { .. } | Notice::Kick => return None,
     };
     Some((text, color, Style::default()))
 }

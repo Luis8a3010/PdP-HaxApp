@@ -3,11 +3,18 @@
 use std::time::Instant;
 
 use egui::{Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, pos2, vec2 as size};
-use nucleo::room::{Game, Room};
+use nucleo::{
+    room::{Game, Room, phase},
+    stadium::Team,
+};
+use red::scorer::Author;
 
 use crate::{
+    board::{self, Board, Facts, Style, Tick},
+    chat::readable,
     field,
     look::{Look, Mode},
+    skin::Wardrobe,
     theme,
 };
 
@@ -93,8 +100,85 @@ fn time(game: &Game, minutes: i32) -> Time {
     }
 }
 
-pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look) {
-    let Some(game) = &room.game else { return };
+/// Lo que marca el reloj. Contando hacia atrás, en el tiempo extra vuelve a sumar.
+fn reading(game: &Game, minutes: i32, left: bool) -> String {
+    let limit = f64::from(minutes) * 60.0;
+    if !left || minutes <= 0 {
+        return clock(game.time);
+    }
+    if game.time < limit { clock((limit - game.time).ceil()) } else { format!("+{}", clock(game.time - limit)) }
+}
+
+/// Los colores de los dos equipos.
+fn teams(look: &Look) -> [Color32; 2] {
+    [field::opaque(look.red), field::opaque(look.blue)]
+}
+
+/// El aviso de gol de los marcadores elegibles.
+pub struct Cheer {
+    team: Team,
+    author: Option<Author>,
+    since: Instant,
+}
+
+/// Segundos que dura el aviso de gol.
+const CHEER: f32 = 3.6;
+
+impl Cheer {
+    pub fn new(team: Team, author: Option<Author>) -> Self {
+        Self { team, author, since: Instant::now() }
+    }
+
+    /// Debajo del marcador, que está en `spot`. Devuelve si sigue en pantalla.
+    pub fn show(
+        &self,
+        painter: &Painter,
+        spot: (Rect, f32),
+        room: &Room,
+        me: i32,
+        look: &Look,
+        (board, wardrobe): (&Board, &Wardrobe),
+    ) -> bool {
+        let elapsed = self.since.elapsed().as_secs_f32();
+        let seen = (elapsed / 0.2).min((CHEER - elapsed) / 0.35).clamp(0.0, 1.0);
+        let names = self.author.as_ref().map(|author| (readable(&author.name), author.assist.as_deref().map(readable)));
+        let author = names.as_ref().map(|(name, assist)| (name.as_str(), assist.as_deref()));
+        let goal = board::Goal { team: usize::from(self.team == Team::Blue), author };
+        board::announce(painter, spot, board, teams(look), &goal, seen, |painter, center, radius| {
+            // Quien marcó puede haberse ido ya.
+            if let Some(player) = self.author.as_ref().and_then(|author| room.player(author.id)) {
+                field::badge(painter, center, radius, player, &room.colors, player.id == me, look, wardrobe);
+            }
+        });
+        elapsed < CHEER
+    }
+}
+
+/// Dibuja el marcador elegido. Devuelve dónde ha quedado y a qué escala.
+pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look, board: &Board) -> Option<(Rect, f32)> {
+    let game = room.game.as_ref()?;
+    if board.style == Style::Original {
+        original(painter, room, game, mode, look, board);
+        return None;
+    }
+    let time = time(game, room.time_limit);
+    // El último medio minuto parpadea.
+    let blink = (game.time * 3.0).fract() < 0.5 && game.phase == phase::PLAYING;
+    let tick = match time {
+        Time::Ending if blink => Tick::Alarm,
+        Time::Extra => Tick::Extra,
+        _ => Tick::Normal,
+    };
+    let title = readable(&room.name.as_ref().map(ToString::to_string).unwrap_or_default());
+    let clock = reading(game, room.time_limit, board.time_left);
+    let facts = Facts { goals: [game.red, game.blue], clock, tick, title: &title };
+    let (rect, scale) = board::show(painter, painter.clip_rect(), board, teams(look), &facts);
+    let rect = if time == Time::Extra { board::extra(painter, rect, scale) } else { rect };
+    Some((rect, scale))
+}
+
+fn original(painter: &Painter, room: &Room, game: &Game, mode: Mode, look: &Look, board: &Board) {
+    let shown = reading(game, room.time_limit, board.time_left);
     let time = time(game, room.time_limit);
     let clock_color = match time {
         // Late, como avisa el original.
@@ -103,10 +187,17 @@ pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look) {
     };
     let top = painter.clip_rect().center_top();
     if mode == Mode::Experimental {
-        return wide_score(painter, game, top, look, clock_color, time == Time::Extra);
+        return wide_score(painter, game, shown, top, look, clock_color, time == Time::Extra);
     }
     if mode == Mode::Light {
-        return small_score(painter, game, top, look, if time == Time::Extra { theme::GOLD } else { clock_color });
+        return small_score(
+            painter,
+            game,
+            shown,
+            top,
+            look,
+            if time == Time::Extra { theme::GOLD } else { clock_color },
+        );
     }
     let extra = time == Time::Extra;
     let bar = Rect::from_min_size(top - size(if extra { 195.0 } else { 125.0 }, 0.0), size(250.0, BAR));
@@ -125,7 +216,7 @@ pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look) {
     text(76.0, Align2::CENTER_CENTER, "-".into(), Color32::WHITE);
     text(108.0, Align2::CENTER_CENTER, game.blue.to_string(), Color32::WHITE);
     let right = bar.width() - 10.0;
-    text(right, Align2::RIGHT_CENTER, clock(game.time), clock_color);
+    text(right, Align2::RIGHT_CENTER, shown, clock_color);
     if extra {
         let at = pos2(bar.left() + right - 78.0, y);
         painter.text(at, Align2::RIGHT_CENTER, "TIEMPO EXTRA", theme::heavy(13.0), theme::GOLD);
@@ -133,7 +224,15 @@ pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look) {
 }
 
 /// Cada equipo a un lado del reloj, con su color en el borde.
-fn wide_score(painter: &Painter, game: &Game, top: Pos2, look: &Look, clock_color: Color32, extra: bool) {
+fn wide_score(
+    painter: &Painter,
+    game: &Game,
+    clock: String,
+    top: Pos2,
+    look: &Look,
+    clock_color: Color32,
+    extra: bool,
+) {
     let bar = Rect::from_min_size(top - size(126.0, 0.0), size(252.0, BAR));
     let (left, right) = (CornerRadius { sw: 7, ..CornerRadius::ZERO }, CornerRadius { se: 7, ..CornerRadius::ZERO });
     painter.rect_filled(bar, CornerRadius { sw: 7, se: 7, ..CornerRadius::ZERO }, Color32::from_rgb(12, 16, 21));
@@ -146,14 +245,14 @@ fn wide_score(painter: &Painter, game: &Game, top: Pos2, look: &Look, clock_colo
     }
     let (up, clock_color) = if extra { (5.0, theme::GOLD) } else { (0.0, clock_color) };
     let at = bar.center() - size(0.0, up);
-    painter.text(at, Align2::CENTER_CENTER, clock(game.time), theme::bold(20.0 - up * 0.6), clock_color);
+    painter.text(at, Align2::CENTER_CENTER, clock, theme::bold(20.0 - up * 0.6), clock_color);
     if extra {
         let at = bar.center() + size(0.0, 10.0);
         painter.text(at, Align2::CENTER_CENTER, "TIEMPO EXTRA", theme::heavy(10.0), theme::GOLD);
     }
 }
 
-fn small_score(painter: &Painter, game: &Game, top: Pos2, look: &Look, clock_color: Color32) {
+fn small_score(painter: &Painter, game: &Game, clock: String, top: Pos2, look: &Look, clock_color: Color32) {
     let bar = Rect::from_center_size(top + size(0.0, 20.0), size(210.0, 32.0));
     painter.rect_filled(bar, 6.0, Color32::from_black_alpha(170));
     let font = FontId::proportional(20.0);
@@ -165,7 +264,7 @@ fn small_score(painter: &Painter, game: &Game, top: Pos2, look: &Look, clock_col
         painter.rect_filled(icon, 3.0, field::opaque(color));
         text(x + 20.0, goals.to_string(), Color32::WHITE);
     }
-    text(62.0, clock(game.time), clock_color);
+    text(62.0, clock, clock_color);
 }
 
 #[cfg(test)]

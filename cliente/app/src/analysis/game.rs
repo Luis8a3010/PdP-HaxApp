@@ -1,6 +1,6 @@
 //! Una partida: su repetición, las cifras de cada jugador, por dónde se movió y qué puede mejorar.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{borrow::Cow, path::PathBuf, sync::Arc};
 
 use analisis::{
     evolution::accuracy,
@@ -262,15 +262,20 @@ impl Viewer {
         let shot = Shot { camera: self.camera.follow(&room, me, view, seconds * rate), scale, clear: area };
         let painter = ui.painter_at(area);
         let look = settings.look();
+        // Tu skin es tuya: si se sigue a otro, no la lleva él.
+        let name = room.player(me).and_then(|player| player.name.as_ref()).map(ToString::to_string);
+        let mine = name.is_some_and(|name| settings.is_me(&name));
+        let wardrobe =
+            if mine { Cow::Borrowed(&settings.wardrobe) } else { Cow::Owned(settings.wardrobe.without_own()) };
         if settings.mode == Mode::Experimental {
-            self.effects.draw(&painter, &room, me, &shot, look);
+            self.effects.draw(&painter, &room, me, &shot, look, &wardrobe);
         } else {
-            field::draw(&painter, &room, me, &shot, settings.mode, look);
+            field::draw(&painter, &room, me, &shot, settings.mode, look, &wardrobe);
         }
         if let Some(mask) = mask {
             mask.round(&painter.with_clip_rect(area.expand(1.0).intersect(ui.clip_rect())), area, 24.0);
         } else {
-            hud::score(&painter, &room, settings.mode, look);
+            hud::score(&painter, &room, settings.mode, look, &settings.board);
         }
         if response.double_clicked() {
             self.big = !self.big;

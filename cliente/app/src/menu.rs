@@ -10,15 +10,18 @@ use crate::{
     Shared,
     analysis::{self, Analysis, Story},
     backdrop::Backdrop,
+    board::Style,
     clean::{self, Plan, QUIET, row, slider, strong, tapped, text, toggle},
     create::MAX_PASSWORD,
+    dresser::{self, Dresser},
     lobby::{Choice, Lobby},
     look::MODES,
     options::{self, Options},
     settings::{FrameRate, MAX_ROOM_NAME, ROOM_PLAYERS, Settings},
+    skin,
 };
 
-const HOME: [&str; 4] = ["Jugar", "Análisis", "Ajustes", "Salir"];
+const HOME: [&str; 6] = ["Jugar", "Análisis", "Skins", "Marcador", "Ajustes", "Salir"];
 const PLAY: [&str; 4] = ["Salas", "Favoritas", "Crear sala", "Con enlace"];
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -27,6 +30,8 @@ enum Page {
     Home,
     Play,
     Analysis,
+    Skins,
+    Board,
     Options,
 }
 
@@ -46,6 +51,7 @@ pub struct Around<'a> {
 pub struct Menu {
     page: Page,
     pub analysis: Analysis,
+    dresser: Dresser,
     at: usize,
     play: usize,
     password: String,
@@ -74,9 +80,9 @@ impl Menu {
         Self { analysis, ..Self::default() }
     }
 
-    /// Los ajustes y el análisis son los mismos con los dos menús.
+    /// Todo menos el inicio y Jugar es lo mismo con los dos menús.
     pub fn is_shared(&self) -> bool {
-        matches!(self.page, Page::Options | Page::Analysis)
+        !matches!(self.page, Page::Home | Page::Play)
     }
 
     pub fn is_playing(&self) -> bool {
@@ -88,6 +94,14 @@ impl Menu {
         self.analysis.close_viewer();
         self.analysis.go(0);
         self.analysis.refresh();
+    }
+
+    pub fn open_skins(&mut self) {
+        self.page = Page::Skins;
+    }
+
+    pub fn open_board(&mut self) {
+        self.page = Page::Board;
     }
 
     pub fn open_options(&mut self) {
@@ -105,6 +119,7 @@ impl Menu {
             Page::Home => self.home(ui, &mut around, keys),
             Page::Play => self.play(ui, &mut around, keys),
             Page::Analysis => self.analyze(ui, &mut around, keys),
+            Page::Skins | Page::Board => self.dress(ui, &mut around, keys),
             Page::Options => self.options(ui, &mut around, keys),
         };
         self.busy = ui.memory(|m| m.focused().is_some());
@@ -146,7 +161,9 @@ impl Menu {
                     around.lobby.refresh(ui.ctx());
                 }
                 1 => self.open_analysis(),
-                2 => self.page = Page::Options,
+                2 => self.open_skins(),
+                3 => self.open_board(),
+                4 => self.page = Page::Options,
                 _ => choice = Some(Choice::Quit),
             }
         }
@@ -175,6 +192,16 @@ impl Menu {
                 Showcase { title, detail, button: Some(button) }
             }
             2 => Showcase {
+                title: around.settings.wardrobe.own.as_ref().map_or("Sin skin", |wear| wear.design.name()).into(),
+                detail: "Camisetas, materiales, escudos o tu propia imagen. Solo las ves tú.".into(),
+                button: None,
+            },
+            3 => Showcase {
+                title: around.settings.board.style.name().into(),
+                detail: "El diseño, los nombres, los colores y el aviso de gol.".into(),
+                button: None,
+            },
+            4 => Showcase {
                 title: "Personalizado".into(),
                 detail: "Gráficos, teclas, sonido, conexión y tu perfil.".into(),
                 button: None,
@@ -358,6 +385,44 @@ impl Menu {
         choice
     }
 
+    /// Skins y Marcador.
+    fn dress(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
+        let mut choice = None;
+        self.backdrop.inside(ui.painter(), ui.max_rect());
+        // Con una lista o un color abiertos, el teclado es suyo.
+        let keys = keys && !egui::Popup::is_any_open(ui.ctx());
+        let escape = keys && tapped(ui, Key::Escape);
+        let skins = self.page == Page::Skins;
+        let settings = &mut *around.settings;
+        let (plan, back) = if skins {
+            let tab = self.dresser.skin_tab;
+            let (plan, clicked, back) = frame(ui, settings, "Skins", &dresser::SKIN_TABS, tab, &mut choice);
+            self.dresser.skin_tab = clicked.unwrap_or(tab);
+            self.dresser.skins(ui, &plan, settings, keys);
+            (plan, back)
+        } else {
+            let tab = self.dresser.board_tab;
+            let (plan, clicked, back) = frame(ui, settings, "Marcador", &dresser::BOARD_TABS, tab, &mut choice);
+            self.dresser.board_tab = clicked.unwrap_or(tab);
+            self.dresser.boards(ui, &plan, settings, keys);
+            (plan, back)
+        };
+        let mut foot = vec![("Enter", "Usar"), ("Esc", "Volver")];
+        let nothing = self.dresser.skin_tab == 3 && !skin::has_picture(ui.ctx());
+        if skins && (self.dresser.skin_tab == 4 || nothing) {
+            foot.remove(0);
+        } else if skins {
+            foot.insert(1, ("N", "Cambiar el número"));
+        }
+        clean::foot(ui, plan.foot, &foot);
+        if back || escape {
+            self.page = Page::Home;
+            self.dresser.close();
+            choice = Some(Choice::Keep);
+        }
+        choice
+    }
+
     fn options(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
         let mut choice = None;
         let mask = self.backdrop.inside(ui.painter(), ui.max_rect());
@@ -462,6 +527,16 @@ fn draw(painter: &Painter, free: Rect, at: usize, settings: &Settings) {
             clean::disc(painter, at(0.9, 0.49), height * 0.036, Color32::from_rgb(245, 245, 240), "");
         }
         2 => {
+            let radius = (free.height() * 0.46).min(130.0);
+            let center = pos2(free.left() + free.width() * 0.4, free.top() + radius * 1.05);
+            shadow(center, radius);
+            dresser::draw_skin(painter, center, radius, settings);
+        }
+        3 if settings.board.style != Style::Original => {
+            let place = free.with_max_y(free.top() + free.height().min(170.0));
+            dresser::draw_board(painter, place, settings.board.style, settings, 1.3);
+        }
+        4 => {
             let rate = match settings.frame_rate {
                 FrameRate::Screen => "Por defecto".into(),
                 FrameRate::Limit(limit) => format!("Hasta {limit}"),

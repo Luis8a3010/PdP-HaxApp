@@ -15,6 +15,7 @@ use std::{
 use nucleo::{
     bytes::{Malformed, Reader, Text, Writer},
     event::{Action, Event},
+    physics::Touch,
     room::{Observer, Room, phase},
     stadium::Team,
 };
@@ -23,6 +24,7 @@ use replays::recorder::Recorder;
 use crate::{
     link::{Link, Monitor},
     repair::Celebration,
+    scorer::{Author, Touches},
 };
 
 pub(crate) const FRAMES_PER_MS: f64 = 0.06;
@@ -110,7 +112,11 @@ pub enum Notice {
     },
     GameStarted,
     GameStopped,
-    Goal(Team),
+    Goal {
+        team: Team,
+        /// Quién ha marcado, si está claro.
+        author: Option<Author>,
+    },
     Won(Team),
     /// Alguien ha dado a la pelota.
     Kick,
@@ -343,6 +349,7 @@ pub struct Timeline {
     record_matches: bool,
     recordings: Vec<Recording>,
     notices: Vec<Notice>,
+    touches: Touches,
     outgoing: Vec<(Channel, Vec<u8>)>,
 }
 
@@ -380,6 +387,7 @@ impl Timeline {
             record_matches: false,
             recordings: Vec::new(),
             notices: Vec::new(),
+            touches: Touches::default(),
             outgoing: Vec::new(),
         };
         while !r.is_empty() {
@@ -485,11 +493,12 @@ impl Timeline {
             let (seen, playing) = (notices.len(), self.room.game.is_some());
             let celebrating = |room: &Room| room.game.as_ref().is_some_and(|g| g.phase == phase::AFTER_GOAL);
             let celebrated = celebrating(&self.room);
-            self.room.step(&mut Noted(&mut notices));
-            if let Some((recorder, _)) = &mut self.recorder {
-                for notice in &notices[seen..] {
-                    if let Notice::Goal(scorer) = notice {
-                        recorder.goal(self.frame + 1, *scorer);
+            self.room.step(&mut Noted { notices: &mut notices, touches: &mut self.touches, frame: self.frame });
+            for notice in &mut notices[seen..] {
+                if let Notice::Goal { team, author } = notice {
+                    *author = self.touches.author(&self.room, *team, self.frame);
+                    if let Some((recorder, _)) = &mut self.recorder {
+                        recorder.goal(self.frame + 1, *team);
                     }
                 }
             }
@@ -638,7 +647,7 @@ impl Timeline {
             _ => None,
         };
         let mut notices = std::mem::take(&mut self.notices);
-        self.room.apply(event, &mut Noted(&mut notices));
+        self.room.apply(event, &mut Noted { notices: &mut notices, touches: &mut self.touches, frame: self.frame });
         self.notices = notices;
         if self.room.game.is_some() && paused(&self.room) != was_paused {
             self.notices.push(Notice::Paused(!was_paused));
@@ -890,23 +899,38 @@ impl Snapshot {
     }
 }
 
-struct Noted<'a>(&'a mut Vec<Notice>);
+struct Noted<'a> {
+    notices: &'a mut Vec<Notice>,
+    touches: &'a mut Touches,
+    frame: u32,
+}
 
 impl Observer for Noted<'_> {
     fn game_started(&mut self) {
-        self.0.push(Notice::GameStarted);
+        *self.touches = Touches::default();
+        self.notices.push(Notice::GameStarted);
     }
     fn game_stopped(&mut self) {
-        self.0.push(Notice::GameStopped);
+        self.notices.push(Notice::GameStopped);
+    }
+    fn kicked_off(&mut self) {
+        self.touches.kicked_off();
     }
     fn goal(&mut self, scorer: Team) {
-        self.0.push(Notice::Goal(scorer));
+        self.notices.push(Notice::Goal { team: scorer, author: None });
     }
     fn game_won(&mut self, winner: Team) {
-        self.0.push(Notice::Won(winner));
+        self.notices.push(Notice::Won(winner));
     }
-    fn ball_kicked(&mut self, _player: i32) {
-        self.0.push(Notice::Kick);
+    fn ball_kicked(&mut self, player: i32) {
+        self.touches.touch(player, self.frame, true);
+        self.notices.push(Notice::Kick);
+    }
+    fn collision(&mut self, a: Touch, b: Touch) {
+        // La pelota es el disco 0, y siempre llega primero el de menor número.
+        if let ((0, _), (_, Some(player))) = (a, b) {
+            self.touches.touch(player, self.frame, false);
+        }
     }
 }
 
@@ -1340,7 +1364,7 @@ mod tests {
         assert_eq!((recording.seconds(), recording.by_hand), (20, true));
         let (room, goals) = replay(recording);
         assert_eq!(room.checksum(), client.room().checksum());
-        let seen = client.take_notices().iter().filter(|n| matches!(n, Notice::Goal(_))).count();
+        let seen = client.take_notices().iter().filter(|n| matches!(n, Notice::Goal { .. })).count();
         assert_eq!((goals, seen > 0), (seen, true));
         assert!(!client.recording() && client.take_recordings().is_empty());
     }

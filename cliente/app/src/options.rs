@@ -603,9 +603,9 @@ impl Preview {
         let shot = Shot { camera: vec2(222.0, 0.0), scale: 1.1, clear: rect };
         let painter = ui.painter_at(rect);
         if settings.mode == Mode::Experimental {
-            self.1.draw(&painter, &self.0, 10, &shot, settings.look());
+            self.1.draw(&painter, &self.0, 10, &shot, settings.look(), &settings.wardrobe);
         } else {
-            field::draw(&painter, &self.0, 10, &shot, settings.mode, settings.look());
+            field::draw(&painter, &self.0, 10, &shot, settings.mode, settings.look(), &settings.wardrobe);
         }
         mask.round(&painter.with_clip_rect(rect.expand(1.0).intersect(ui.clip_rect())), rect, radius);
     }

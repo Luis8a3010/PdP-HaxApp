@@ -18,13 +18,14 @@ use nucleo::{
 };
 
 use super::{
-    Colors, Shot, TRANSPARENT, View, arrow, avatar, bubble, colors, draw_arrow, outline, plain, rgb, slices, stripes,
+    Colors, Outfit, Shot, TRANSPARENT, View, arrow, bubble, colors, draw_arrow, outfit, outline, rgb, slices, stripes,
     team_color,
 };
 use crate::{
     brush::{blades, glow, white},
     chat::readable,
     look::{Depth, Look, Mode},
+    skin::{self, Wardrobe},
     theme,
 };
 
@@ -308,7 +309,7 @@ impl Effects {
     }
 
     /// Lo mismo que `field::draw`, con volumen.
-    pub fn draw(&mut self, painter: &Painter, room: &Room, me: i32, shot: &Shot, look: &Look) {
+    pub fn draw(&mut self, painter: &Painter, room: &Room, me: i32, shot: &Shot, look: &Look, wardrobe: &Wardrobe) {
         let now = Instant::now();
         self.follow(room, look, now);
         let depth = look.depth.unwrap_or(crate::look::NIGHT);
@@ -328,6 +329,7 @@ impl Effects {
             lamps: lamps(&room.stadium),
             ball: room.stadium.discs.first().map_or((0, 0), |ball| (ball.mask, ball.group)),
             look,
+            wardrobe,
         };
         scene.ground(grass.id(), &room.stadium.background);
         scene.marks(room);
@@ -421,6 +423,7 @@ struct Scene<'a> {
     /// Con qué choca la pelota, y de qué grupos es.
     ball: (i32, i32),
     look: &'a Look,
+    wardrobe: &'a Wardrobe,
 }
 
 impl Scene<'_> {
@@ -778,13 +781,15 @@ impl Scene<'_> {
         if own && self.look.ring > 0.0 {
             self.ring(place, radius + 8.0, 0.0, 2.4, white(self.look.ring));
         }
-        let team = &colors[usize::from(player.team == Team::Blue)];
-        let plain = plain(team, player.team, self.look);
-        let base = if plain { team_color(self.look, player.team) } else { rgb(team.stripes[0]) };
-        let text = if plain { Color32::WHITE } else { rgb(team.text) };
+        let Outfit { base, text, kit, worn, avatar } = outfit(player, colors, own, self.look, self.wardrobe);
         self.puck(disc, height, base, |face| {
             self.fill(face, base);
-            if !plain && team.stripes.len() > 1 {
+            if let Some(worn) = &worn {
+                skin::face(self.painter, worn.wear, false, |at| {
+                    self.stage.at(place + at * radius * skin::INNER, height)
+                });
+            }
+            if let Some(team) = kit.filter(|team| team.stripes.len() > 1) {
                 for (slice, color) in slices(team, |a| self.stage.at(place + Size::angled(a) * radius, height)) {
                     self.fill(slice, color);
                 }
@@ -797,7 +802,12 @@ impl Scene<'_> {
             self.ring(place, radius + share * 16.0, height, 2.4, white((1.0 - share) * 0.85));
         }
         let font = theme::heavy(letters(self.stage.len(radius, place.y) * 1.0625, 6.0, 60.0));
-        self.painter.text(self.stage.at(place, height), Align2::CENTER_CENTER, avatar(player, self.look), font, text);
+        let at = self.stage.at(place, height);
+        if let Some(worn) = &worn {
+            skin::letters(self.painter, at, &worn.letters, font, false);
+        } else {
+            self.painter.text(at, Align2::CENTER_CENTER, avatar, font, text);
+        }
     }
 
     fn name(&self, disc: &Disc, player: &Player, own: bool) {

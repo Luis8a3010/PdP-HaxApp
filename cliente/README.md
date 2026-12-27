@@ -46,6 +46,16 @@ Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cos
 - **Grabaciones:** en `Documentos\HaxBall`. Se puede grabar a mano o todas las partidas; las automáticas de menos de 30 segundos se descartan.
 - **Captcha:** si una sala lo pide, se abre la página oficial en una ventana aparte. Lo resuelve el jugador; el programa solo recoge el permiso que da la página. Hace falta WebView2, que ya viene con Windows 11.
 
+## Marcador y skins
+
+Se eligen en **Marcador** y **Skins**, en los dos menús. Mientras no elijas nada, todo se ve como siempre.
+
+- **Marcador:** uno propio, Central, y dieciséis al estilo de las ligas, dibujados desde cero y sin logotipos. Se cambian los nombres de los equipos, los colores, el tamaño, el sitio y si el reloj cuenta lo jugado o lo que queda. Con cualquiera de ellos, el aviso de gol dice quién marcó y quién asistió. Sale de los últimos toques: si fue en contra o no está claro, nombra solo al equipo.
+- **Skins:** camisetas, materiales, escudos o una imagen tuya en PNG o JPG, con colores y número. Solo las ves tú: a la sala no se le manda nada. El borde de la ficha conserva el color del equipo.
+- **Equipos:** apagado de serie, viste también a los dos equipos. Si la sala pone camisetas o avatares, manda la sala, salvo que enciendas «Mostrar mis skins siempre».
+
+La imagen se recorta por el centro y se guarda reducida como `skin.png` junto a los ajustes. La original no se toca.
+
 ## Análisis
 
 Se abre desde **Análisis**, en los dos menús. Los replays se leen donde están, sin copiarlos, y nada sale de tu PC.

@@ -12,14 +12,16 @@ use crate::look::Rgb;
 pub const TEXT: &str = "limpia";
 const STRONG: &str = "limpia-negrita";
 const WIDE: &str = "ancha";
+const NARROW: &str = "estrecha";
 
 type Coords = &'static [(&'static [u8; 4], f32)];
 
 /// Las letras propias: su nombre, el archivo y el grosor y ancho que se usan de él.
-pub const LETTERS: [(&str, &[u8], Coords); 3] = [
+pub const LETTERS: [(&str, &[u8], Coords); 4] = [
     (TEXT, include_bytes!("../letras/SchibstedGrotesk.ttf"), &[(b"wght", 450.0)]),
     (STRONG, include_bytes!("../letras/SchibstedGrotesk.ttf"), &[(b"wght", 700.0)]),
     (WIDE, include_bytes!("../letras/Archivo.ttf"), &[(b"wght", 800.0), (b"wdth", 125.0)]),
+    (NARROW, include_bytes!("../letras/Archivo.ttf"), &[(b"wght", 700.0), (b"wdth", 72.0)]),
 ];
 
 /// Lo que se lee sobre blanco.
@@ -54,6 +56,11 @@ pub fn strong(points: f32) -> FontId {
 /// La letra ancha de los títulos. Va siempre en mayúsculas, salvo las unidades.
 pub fn wide(points: f32) -> FontId {
     font(points, WIDE)
+}
+
+/// La de los marcadores.
+pub fn narrow(points: f32) -> FontId {
+    font(points, NARROW)
 }
 
 /// Pone este aspecto a todo lo que se dibuje en `ui`.

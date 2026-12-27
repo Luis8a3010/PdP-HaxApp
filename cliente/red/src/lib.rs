@@ -6,6 +6,7 @@ pub mod identity;
 pub mod link;
 mod repair;
 pub mod rooms;
+pub mod scorer;
 pub mod session;
 mod signaling;
 pub mod sync;
