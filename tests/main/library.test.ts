@@ -1,0 +1,64 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { createLibrary, MAX_REPLAY_BYTES } from '../../src/main/library'
+
+let dir: string
+const bytes = (...values: number[]) => new Uint8Array(values)
+
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'biblioteca-')) })
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+it('guarda un replay y lo devuelve igual', async () => {
+  const library = createLibrary(dir)
+  const { entry, duplicate } = await library.add('final.hbr2', bytes(1, 2, 3))
+  expect(duplicate).toBe(false)
+  expect(entry).toMatchObject({ name: 'final', summary: null })
+  expect([...(await library.read(entry.id))]).toEqual([1, 2, 3])
+})
+
+it('no duplica el mismo contenido con otro nombre', async () => {
+  const library = createLibrary(dir)
+  await library.add('a.hbr2', bytes(1))
+  const second = await library.add('b.hbr2', bytes(1))
+  expect(second.duplicate).toBe(true)
+  expect(second.entry.name).toBe('a')
+  expect(await library.list()).toHaveLength(1)
+})
+
+it('conserva las dos entradas de importaciones simultáneas', async () => {
+  const library = createLibrary(dir)
+  await Promise.all([library.add('a.hbr2', bytes(1)), library.add('b.hbr2', bytes(2))])
+  expect(await createLibrary(dir).list()).toHaveLength(2)
+})
+
+it('recuerda el resumen al volver a abrir', async () => {
+  const library = createLibrary(dir)
+  const { entry } = await library.add('a.hbr2', bytes(1))
+  const summary = { stadium: 'Classic', minutes: 5, matches: [{ red: 1, blue: 0 }] }
+  await library.saveSummary(entry.id, summary)
+  expect((await createLibrary(dir).list())[0]!.summary).toEqual(summary)
+})
+
+it('rechaza archivos demasiado grandes', async () => {
+  const library = createLibrary(dir)
+  await expect(library.add('a.hbr2', new Uint8Array(MAX_REPLAY_BYTES + 1))).rejects.toThrow('20 MB')
+  expect(await library.list()).toEqual([])
+})
+
+it('rechaza identificadores que no son un hash', async () => {
+  const library = createLibrary(dir)
+  for (const id of ['../x', '', 'A'.repeat(64)]) {
+    await expect(library.read(id)).rejects.toThrow('Identificador')
+  }
+})
+
+it('reconstruye la lista si el índice está dañado', async () => {
+  const { entry } = await createLibrary(dir).add('a.hbr2', bytes(1))
+  writeFileSync(join(dir, 'index.json'), '{ roto')
+  const list = await createLibrary(dir).list()
+  expect(list.map((e) => e.id)).toEqual([entry.id])
+  expect(readFileSync(join(dir, 'index.json.bak'), 'utf8')).toBe('{ roto')
+  expect(existsSync(join(dir, 'index.json'))).toBe(true)
+})
