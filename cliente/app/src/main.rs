@@ -9,6 +9,7 @@ mod chat;
 mod create;
 mod field;
 mod gl;
+mod hero;
 mod hud;
 mod keys;
 mod lobby;

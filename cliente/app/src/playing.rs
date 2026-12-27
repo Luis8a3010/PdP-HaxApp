@@ -23,7 +23,7 @@ use crate::{
     Shared,
     admin::{self, Admin},
     camera::Camera,
-    chat::{Chat, Entry, Style, mentions},
+    chat::{Chat, Entry, Style, mentions, readable},
     field::{self, Shot, team_color},
     hud::{self, Banner},
     keys,
@@ -43,7 +43,7 @@ pub struct Playing {
     announced: Option<RoomId>,
     pub admin: Admin,
     /// Nombre de la sala, para las grabaciones.
-    name: String,
+    pub name: String,
     camera: Camera,
     pub chat: Chat,
     audio: Audio,
@@ -459,7 +459,7 @@ impl Playing {
                     self.toggle_recording();
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Label::new(RichText::new(&self.name).font(theme::bold(19.0))).truncate());
+                    ui.add(Label::new(RichText::new(readable(&self.name)).font(theme::bold(19.0))).truncate());
                 });
             });
         });
@@ -540,7 +540,7 @@ impl Playing {
                 let flag = player.flag.as_ref().map(|f| f.to_string().to_uppercase()).unwrap_or_default();
                 ui.add_sized([20.0, 20.0], Label::new(RichText::new(flag).size(11.0).color(theme::QUIET)));
                 let font = if player.id == me { theme::bold(14.5) } else { egui::FontId::proportional(14.5) };
-                let name = player.name.as_ref().map(ToString::to_string).unwrap_or_default();
+                let name = player.name.as_ref().map(|name| readable(&name.to_string())).unwrap_or_default();
                 let name = RichText::new(name).font(font).color(if player.admin { theme::GOLD } else { theme::TEXT });
                 let label = Label::new(name).truncate();
                 if !admin {

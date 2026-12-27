@@ -20,7 +20,7 @@ use crate::{
     lock,
     look::{Look, MODES, Mode, NAME_SIZE, STRIPE},
     recordings,
-    settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, Profile, RESOLUTION, Settings},
+    settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, MENUS, Profile, RESOLUTION, Settings},
     theme,
 };
 
@@ -318,6 +318,12 @@ fn sound(ui: &mut Ui, settings: &mut Settings) {
 }
 
 fn screen(ui: &mut Ui, settings: &mut Settings) {
+    ui.horizontal(|ui| {
+        ui.label("Menú");
+        for (menu, _, name) in MENUS {
+            ui.selectable_value(&mut settings.menu, menu, name);
+        }
+    });
     ui.checkbox(&mut settings.fullscreen, "Pantalla completa (F11)");
     ui.horizontal(|ui| {
         ui.label("Imágenes por segundo");

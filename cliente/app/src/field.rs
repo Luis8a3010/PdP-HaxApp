@@ -11,6 +11,7 @@ use nucleo::{
 };
 
 use crate::{
+    chat::readable,
     look::{Look, Mode, Rgb},
     theme,
 };
@@ -311,7 +312,7 @@ fn draw_name(view: &View, disc: &Disc, player: &Player, own: bool, look: &Look) 
     {
         let font = FontId::proportional((look.name_size * view.shot.scale).clamp(9.0, 40.0));
         let below = center + size(0.0, view.len(disc.radius) + view.len(4.0));
-        view.painter.text(below, Align2::CENTER_TOP, name, font, Color32::WHITE);
+        view.painter.text(below, Align2::CENTER_TOP, readable(&name.to_string()), font, Color32::WHITE);
     }
 }
 

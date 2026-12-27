@@ -2,7 +2,7 @@
 
 use std::{fs, path::PathBuf};
 
-use red::{identity::Identity, sync::EXTRAPOLATION};
+use red::{identity::Identity, session::RoomId, sync::EXTRAPOLATION};
 use serde_json::{Map, Value, json};
 use winit::keyboard::KeyCode;
 
@@ -48,6 +48,23 @@ pub enum Order {
 const ORDERS: [(Order, &str); 3] =
     [(Order::Distance, "distancia"), (Order::Players, "jugadores"), (Order::Name, "nombre")];
 
+/// Cómo es la pantalla de inicio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Classic,
+    Better,
+}
+
+pub const MENUS: [(Menu, &str, &str); 2] =
+    [(Menu::Classic, "clasico", "Clásico"), (Menu::Better, "mejorado", "Mejorado")];
+
+/// La última sala ajena donde se jugó, para volver a ella.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LastRoom {
+    pub id: RoomId,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// Siempre hay al menos uno.
@@ -70,6 +87,7 @@ pub struct Settings {
     pub chat_opacity: f32,
     /// El fondo del chat va de lado a lado.
     pub chat_wide: bool,
+    pub menu: Menu,
     pub mode: Mode,
     /// Un aspecto por modo, en el orden de `MODES`.
     pub looks: [Look; MODES.len()],
@@ -77,6 +95,7 @@ pub struct Settings {
     pub record_matches: bool,
     /// Nombres de sala: el identificador cambia cada vez que se abre.
     pub favorites: Vec<String>,
+    pub last_room: Option<LastRoom>,
     pub order: Order,
     pub only_free: bool,
     pub only_open: bool,
@@ -104,11 +123,13 @@ impl Default for Settings {
             chat_focus_height: 160.0,
             chat_opacity: 0.8,
             chat_wide: false,
+            menu: Menu::Classic,
             mode: Mode::Classic,
             looks: MODES.map(|(mode, ..)| Look::new(mode)),
             extrapolation: 0,
             record_matches: false,
             favorites: Vec::new(),
+            last_room: None,
             order: Order::Distance,
             only_free: false,
             only_open: false,
@@ -193,6 +214,14 @@ impl Settings {
         number(&value["alto_escribiendo"], &mut s.chat_focus_height, &CHAT_HEIGHT);
         number(&value["opacidad_chat"], &mut s.chat_opacity, &CHAT_OPACITY);
         flag(&value["chat_ancho"], &mut s.chat_wide);
+        if let Some((menu, ..)) = MENUS.iter().find(|(_, name, _)| value["menu"] == *name) {
+            s.menu = *menu;
+        }
+        let last = &value["ultima_sala"];
+        s.last_room = last["id"]
+            .as_str()
+            .and_then(RoomId::parse)
+            .map(|id| LastRoom { id, name: limited(last["nombre"].as_str().unwrap_or_default(), MAX_ROOM_NAME) });
         if let Some((mode, ..)) = MODES.iter().find(|(_, name, _)| value["modo"] == *name) {
             s.mode = *mode;
         }
@@ -255,6 +284,10 @@ impl Settings {
         put("alto_escribiendo", self.chat_focus_height.into());
         put("opacidad_chat", self.chat_opacity.into());
         put("chat_ancho", self.chat_wide.into());
+        put("menu", MENUS[self.menu as usize].1.into());
+        if let Some(last) = &self.last_room {
+            put("ultima_sala", json!({ "id": last.id.as_str(), "nombre": last.name }));
+        }
         put("modo", MODES[self.mode as usize].1.into());
         let looks = MODES.iter().zip(&self.looks).map(|((_, name, _), look)| ((*name).to_owned(), look.write()));
         put("aspecto", Value::Object(looks.collect()));
@@ -379,6 +412,8 @@ mod tests {
             chat_opacity: 0.6,
             chat_focus_height: 220.0,
             chat_wide: true,
+            menu: Menu::Better,
+            last_room: Some(LastRoom { id: RoomId::parse("sala-de-ayer").unwrap(), name: "Futsal ñ".into() }),
             ..Settings::default()
         };
         settings.look_mut().grass = Some([1, 2, 255]);
@@ -430,11 +465,12 @@ mod tests {
         }
         let odd = json!({
             "nick": "a".repeat(99), "vista": 1e9, "fps": 5, "extrapolacion": -9999, "sala_plazas": 200,
+            "menu": 3, "ultima_sala": { "id": "no vale/", "nombre": "x" },
             "teclas": [["KeyQ", 16], ["NoExiste", 1], ["KeyE", 99], [], ["Enter", 1]],
         });
         let odd = Settings::parse(&odd.to_string());
         assert_eq!((odd.profile().nick.len(), odd.view_width), (MAX_NICK, *VIEW_WIDTH.end()));
-        assert_eq!(odd.room_players, 20);
+        assert_eq!((odd.room_players, odd.menu, &odd.last_room), (20, Menu::Classic, &None));
         assert_eq!((odd.frame_rate, odd.extrapolation), (FrameRate::Limit(30), -200));
         assert_eq!(odd.controls.game, [(KeyCode::KeyQ, input::KICK)]);
     }

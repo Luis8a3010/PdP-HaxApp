@@ -35,6 +35,7 @@ El programa queda en `cliente/target/release/haxball-cliente.exe`. Solo funciona
 Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cosa, deja de pausar. En el chat funcionan `/avatar`, `/clear_avatar`, `/extrapolation` y `/store`, que guarda el mapa de la sala. Los de administrar están más abajo. Cualquier otra cosa que empiece por `/` se queda en el PC.
 
 - **Gráficos:** en Ajustes se elige entre Clásico, parecido a HaxBall, y Ligero, de colores lisos. Cada modo guarda sus propios colores, franjas, nombres, aro y flechas.
+- **Menú:** en Ajustes → Pantalla se elige entre Clásico, con la tabla de HaxBall, y Mejorado, con tu última sala en portada y tarjetas.
 - **Ajustes:** en `%APPDATA%\haxball-cliente`.
 - **Claves:** cada perfil tiene la suya, que es lo que las salas usan para reconocerte. Las guarda cifradas el Administrador de credenciales de Windows, con el nombre `haxball-cliente`. Para usar la de la web, crea un perfil nuevo y pégala.
 - **Grabaciones:** en `Documentos\HaxBall`. Se puede grabar a mano o todas las partidas; las automáticas de menos de 30 segundos se descartan.

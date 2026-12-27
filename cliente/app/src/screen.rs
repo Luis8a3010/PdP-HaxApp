@@ -6,8 +6,8 @@ use std::{
 };
 
 use egui::{
-    Align, Button, ComboBox, Key, Layout, Margin, Rect, RichText, Role, TextEdit, Ui, UiBuilder, WidgetInfo,
-    vec2 as size,
+    Align, Align2, Button, ComboBox, Id, Key, Layout, Margin, Rect, RichText, Role, TextEdit, Ui, UiBuilder,
+    WidgetInfo, vec2 as size,
 };
 use red::{
     hosting::Notice,
@@ -20,12 +20,13 @@ use crate::{
     Shared,
     captcha::{Captcha, Outcome},
     create::{self, Create},
+    hero::{Hero, Me},
     lobby::{Choice, Lobby},
     lock,
     options::{Options, title},
     playing::Playing,
     recordings::{self, Saving},
-    settings::{self, FrameRate, MAX_NICK, Settings},
+    settings::{self, FrameRate, LastRoom, MAX_NICK, Menu, Settings},
     theme,
 };
 
@@ -62,6 +63,7 @@ pub struct Screen {
     /// Se está eligiendo el nick.
     naming: bool,
     lobby: Lobby,
+    hero: Hero,
     options: Options,
     problem: Option<Problem>,
     /// La sala que pide contraseña, y lo escrito hasta ahora.
@@ -74,6 +76,8 @@ pub struct Screen {
     /// Se acaba de conseguir y todavía no se ha probado.
     fresh_token: bool,
     game: Option<Playing>,
+    /// En la sala de ahora se llegó a entrar.
+    entered: bool,
     saving: Saving,
 }
 
@@ -90,6 +94,7 @@ impl Screen {
             in_options: false,
             naming: false,
             lobby: Lobby::default(),
+            hero: Hero::default(),
             options: Options::default(),
             problem: None,
             asking: None,
@@ -99,6 +104,7 @@ impl Screen {
             host_token: None,
             fresh_token: false,
             game: None,
+            entered: false,
             saving: Saving::new(folder),
         };
         if let Some(trial) = screen.shared.trial.clone() {
@@ -186,6 +192,7 @@ impl Screen {
         self.shared.typing.store(false, Ordering::Relaxed);
         (self.problem, self.asking, self.create) = (None, None, None);
         self.last = Some(target);
+        self.entered = false;
         let maps = self.saving.folder().join("Mapas");
         self.game.insert(Playing::new(session, room, name, maps, &self.settings))
     }
@@ -239,6 +246,10 @@ impl Screen {
         if let Some(mut game) = self.game.take() {
             // También si se cortó la conexión: lo grabado hasta ahí se conserva.
             game.session.stop_recording();
+            if let (true, Some(Target::Visit(visit))) = (self.entered, &self.last) {
+                self.settings.last_room = Some(LastRoom { id: visit.room.clone(), name: game.name.clone() });
+            }
+            self.hero.restart();
             game.update(&self.settings, &mut self.saving);
         }
         self.shared.set_session(None);
@@ -342,6 +353,7 @@ impl Screen {
         self.update(ui.ctx());
         if let Some(game) = &mut self.game {
             if game.session.status() == Status::Playing {
+                self.entered = true;
                 if game.show(ui, &self.shared, &mut self.settings) {
                     self.leave(None);
                     self.lobby.refresh(ui.ctx());
@@ -354,6 +366,7 @@ impl Screen {
                 (None, true) => "Buscando la sala…",
                 (None, false) => "Conectando con el anfitrión…",
             };
+            self.backdrop(ui);
             if waiting(ui, text) {
                 self.leave(None);
             }
@@ -364,6 +377,7 @@ impl Screen {
                 "HaxBall pide un captcha para crear salas. Resuélvelo en la ventana que se ha abierto y pulsa el botón \
                  de enviar. La sala se abrirá sola"
             };
+            self.backdrop(ui);
             if waiting(ui, text) {
                 self.captcha = None;
             }
@@ -372,8 +386,37 @@ impl Screen {
         }
     }
 
+    /// Lo que hay detrás de los cuadros, según el menú.
+    fn backdrop(&mut self, ui: &Ui) {
+        if self.settings.menu == Menu::Classic {
+            theme::stripes(ui.painter());
+        } else {
+            let profile = self.settings.profile();
+            self.hero.backdrop(ui.painter(), ui.max_rect(), &Me::new(&profile.nick, &profile.avatar));
+        }
+    }
+
     fn show_home(&mut self, ui: &mut Ui) {
-        theme::stripes(ui.painter());
+        if self.settings.menu == Menu::Better && !self.in_options {
+            let choice = ui.scope(|ui| self.lobby.show_better(ui, &mut self.settings, &mut self.hero)).inner;
+            if self.problem.is_some() {
+                let place = egui::Area::new(Id::unique("aviso")).anchor(Align2::CENTER_TOP, [0.0, 54.0]);
+                place.show(ui.ctx(), |ui| self.show_problem(ui));
+            }
+            if let Some(choice) = choice {
+                self.choose(choice);
+            }
+        } else {
+            self.show_panel(ui);
+        }
+        self.ask_password(ui);
+        self.ask_room(ui);
+        self.ask_nick(ui);
+    }
+
+    /// El menú clásico y los ajustes: un cuadro en medio.
+    fn show_panel(&mut self, ui: &mut Ui) {
+        self.backdrop(ui);
         let full = ui.max_rect();
         let wanted = if self.in_options { size(700.0, 660.0) } else { size(880.0, 700.0) };
         let area = Rect::from_center_size(full.center(), wanted.min(full.size() - size(20.0, 20.0)));
@@ -386,9 +429,6 @@ impl Screen {
                 self.choose(choice);
             }
         });
-        self.ask_password(ui);
-        self.ask_room(ui);
-        self.ask_nick(ui);
     }
 
     fn show_options(&mut self, ui: &mut Ui) {
@@ -478,6 +518,7 @@ impl Screen {
         match choice {
             Choice::Options => self.in_options = true,
             Choice::Nick => self.naming = true,
+            Choice::Recordings => recordings::show_folder(self.saving.folder()),
             Choice::Create => {
                 if self.settings.room_name.trim().is_empty() {
                     self.settings.room_name = match self.settings.profile().nick.trim() {
@@ -526,7 +567,6 @@ impl Screen {
 
 /// Una espera que se puede cancelar.
 fn waiting(ui: &mut Ui, text: &str) -> bool {
-    theme::stripes(ui.painter());
     let mut cancel = false;
     theme::dialog(ui, "Conectando", 340.0, |ui| {
         ui.vertical_centered(|ui| {

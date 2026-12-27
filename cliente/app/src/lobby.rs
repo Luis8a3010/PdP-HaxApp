@@ -1,5 +1,7 @@
 //! La lista de salas públicas.
 
+mod better;
+
 use std::{
     cmp::Ordering,
     sync::mpsc::{self, Receiver, TryRecvError},
@@ -17,8 +19,8 @@ use red::{
 };
 
 use crate::{
-    chat::plain,
-    settings::{Order, Settings},
+    chat::{plain, readable},
+    settings::{LastRoom, Menu, Order, Settings},
     theme,
 };
 
@@ -37,6 +39,7 @@ pub enum Choice {
     Create,
     Options,
     Nick,
+    Recordings,
 }
 
 /// Una sala con lo que hace falta para buscarla y ordenarla.
@@ -44,6 +47,14 @@ struct Row {
     room: Listed,
     distance: f64,
     search: String,
+    /// El nombre como se enseña.
+    title: String,
+}
+
+/// Sin banderas: Windows no trae su dibujo y saldrían cuadros vacíos. El país va aparte.
+fn title(name: &str) -> String {
+    let clean: String = readable(name).chars().filter(|c| !matches!(c, '\u{1F1E6}'..='\u{1F1FF}')).collect();
+    if clean.trim().is_empty() { name.into() } else { clean.trim().into() }
 }
 
 #[derive(Default)]
@@ -55,6 +66,8 @@ pub struct Lobby {
     updated: Option<Instant>,
     search: String,
     selected: Option<RoomId>,
+    /// Solo lo ofrece el menú mejorado, y no se guarda.
+    only_favorites: bool,
     /// El enlace que se está escribiendo, y si no valía.
     link: Option<(String, bool)>,
     /// Se estaba escribiendo en algún sitio: ese Enter no es para entrar en la sala elegida.
@@ -108,6 +121,7 @@ impl Lobby {
         let row = |room: Listed| Row {
             distance: place.map_or(f64::INFINITY, |place| place.distance(room.place)),
             search: plain(&room.name),
+            title: title(&room.name),
             room,
         };
         self.rows = list.into_iter().map(row).collect();
@@ -119,6 +133,7 @@ impl Lobby {
     fn visible(&self, settings: &Settings) -> Vec<&Row> {
         let words = plain(&self.search);
         let words: Vec<_> = words.split_whitespace().collect();
+        let only_favorites = self.only_favorites && settings.menu == Menu::Better;
         let mut rows: Vec<_> = self
             .rows
             .iter()
@@ -126,6 +141,7 @@ impl Lobby {
                 let room = &row.room;
                 (!settings.only_free || room.players < room.max_players)
                     && (!settings.only_open || !room.password)
+                    && (!only_favorites || settings.favorites.contains(&room.name))
                     && words.iter().all(|word| row.search.contains(word))
             })
             .collect();
@@ -144,6 +160,41 @@ impl Lobby {
         first.sort_by(order);
         rest.sort_by(order);
         rows
+    }
+
+    /// La última sala, si sigue en la lista. Al volver a abrirla cambia de identificador, pero no de nombre.
+    fn find_last(&self, last: &LastRoom) -> Option<&Row> {
+        let same = self.rows.iter().filter(|r| !last.name.is_empty() && r.room.name == last.name);
+        self.rows
+            .iter()
+            .find(|r| r.room.id == last.id)
+            .or_else(|| same.min_by(|a, b| a.distance.total_cmp(&b.distance)))
+    }
+
+    /// La más cercana con gente, sitio y la puerta abierta.
+    fn suggestion(&self) -> Option<&Row> {
+        let open = |r: &&Row| {
+            let room = &r.room;
+            room.version == VERSION && !room.password && (1..room.max_players).contains(&room.players)
+        };
+        self.rows.iter().filter(open).min_by(|a, b| a.distance.total_cmp(&b.distance))
+    }
+
+    /// Entrar en una sala de la lista, si se puede.
+    fn enter(&self, id: &RoomId) -> Option<Choice> {
+        let room = &self.rows.iter().find(|r| r.room.id == *id)?.room;
+        let choice = || Choice::Room { id: room.id.clone(), name: room.name.clone(), password: room.password };
+        (room.version == VERSION).then(choice)
+    }
+
+    fn enter_pressed(&self, ui: &Ui) -> bool {
+        ui.input(|i| i.key_pressed(Key::Enter)) && !self.writing && self.link.is_none()
+    }
+
+    /// Hace cuánto se pidió la lista.
+    fn ago(&self) -> Option<String> {
+        let ago = self.updated?.elapsed().as_secs();
+        Some(if ago < 60 { format!("{ago} s") } else { format!("{} min", ago / 60) })
     }
 
     pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings) -> Option<Choice> {
@@ -166,7 +217,7 @@ impl Lobby {
             if button(ui, self.loading.is_none() && old, "Actualizar") {
                 self.refresh(ui.ctx());
             }
-            let enter_key = ui.input(|i| i.key_pressed(Key::Enter)) && !self.writing && self.link.is_none();
+            let enter_key = self.enter_pressed(ui);
             let chosen = self.rows.iter().find(|r| Some(&r.room.id) == self.selected.as_ref());
             let usable = chosen.is_some_and(|r| r.room.version == VERSION);
             if button(ui, usable, "Entrar") || enter_key && usable {
@@ -188,12 +239,7 @@ impl Lobby {
             });
         });
         self.writing = ui.memory(|m| m.focused().is_some());
-        if let Some(row) = opened.and_then(|id| self.rows.iter().find(|r| r.room.id == id))
-            && row.room.version == VERSION
-        {
-            let room = &row.room;
-            choice = Some(Choice::Room { id: room.id.clone(), name: room.name.clone(), password: room.password });
-        }
+        choice = opened.and_then(|id| self.enter(&id)).or(choice);
         self.ask_link(ui).or(choice)
     }
 
@@ -203,9 +249,7 @@ impl Lobby {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let players: u32 = self.visible(settings).iter().map(|r| u32::from(r.room.players)).sum();
                 let mut text = format!("{players} jugadores en {shown} salas");
-                if let Some(at) = self.updated {
-                    let ago = at.elapsed().as_secs();
-                    let ago = if ago < 60 { format!("{ago} s") } else { format!("{} min", ago / 60) };
+                if let Some(ago) = self.ago() {
                     text += &format!(", hace {ago}");
                     ui.ctx().request_repaint_after(Duration::from_secs(1));
                 }
@@ -252,10 +296,7 @@ impl Lobby {
         });
         self.selected = opened.clone().or(clicked).or(self.selected.take());
         if let Some(name) = starred {
-            match settings.favorites.iter().position(|f| *f == name) {
-                Some(at) => drop(settings.favorites.remove(at)),
-                None => settings.favorites.push(name),
-            }
+            star(settings, name);
         }
         let filters = Rect::from_min_max(ui.max_rect().left_bottom() - size(0.0, below), ui.max_rect().max);
         ui.painter().hline(filters.x_range(), filters.top(), (1.0, theme::RAISED));
@@ -304,6 +345,14 @@ impl Lobby {
             self.link = None;
         }
         room.map(Choice::Link)
+    }
+}
+
+/// Pone o quita una sala de las favoritas.
+fn star(settings: &mut Settings, name: String) {
+    match settings.favorites.iter().position(|f| *f == name) {
+        Some(at) => drop(settings.favorites.remove(at)),
+        None => settings.favorites.push(name),
     }
 }
 
@@ -371,7 +420,7 @@ fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Cl
     painter.text(star_rect.center(), Align2::CENTER_CENTER, if favorite { "★" } else { "☆" }, font.clone(), star_color);
 
     let name_width = (right - COLUMNS[0] - rect.left() - 44.0).max(20.0);
-    let name = WidgetText::from(RichText::new(&room.name).font(font.clone()).color(strong));
+    let name = WidgetText::from(RichText::new(&row.title).font(font.clone()).color(strong));
     let name = name.into_galley(ui, Some(egui::TextWrapMode::Truncate), name_width, font.clone());
     painter.galley(pos2(rect.left() + 34.0, y - name.size().y / 2.0), name, strong);
 
@@ -441,6 +490,45 @@ mod tests {
         assert_eq!(names(&lobby, &settings), ["Entreno", "cerca", "llena", "LEJOS"]);
         settings.order = Order::Name;
         assert_eq!(names(&lobby, &settings), ["Entreno", "cerca", "LEJOS", "llena"]);
+    }
+
+    #[test]
+    fn el_nombre_se_ensena_sin_banderas() {
+        assert_eq!(title("🇪🇨\u{3164} Futsal ⚽"), "Futsal ⚽");
+        assert_eq!(title("🇪🇨"), "🇪🇨");
+    }
+
+    #[test]
+    fn encuentra_la_ultima_sala_aunque_cambie_de_enlace() {
+        let lobby = lobby();
+        let last = |id: &str, name: &str| LastRoom { id: RoomId::parse(id).unwrap(), name: name.into() };
+        let found = |last| lobby.find_last(&last).map(|row| row.room.id.as_str().to_owned());
+        assert_eq!(found(last("sala-clave", "otro nombre")).as_deref(), Some("sala-clave"));
+        assert_eq!(found(last("sala-vieja", "Entreno")).as_deref(), Some("sala-clave"));
+        assert_eq!(found(last("sala-vieja", "cerrada")), None);
+        // De una sala sin nombre no se sabe cuál era.
+        assert_eq!(found(last("sala-vieja", "")), None);
+    }
+
+    #[test]
+    fn propone_la_sala_con_gente_mas_cercana() {
+        let mut lobby = lobby();
+        assert_eq!(lobby.suggestion().map(|r| r.room.id.as_str()), Some("sala-cerca"));
+        // Ni la llena ni la que pide contraseña.
+        lobby.rows.retain(|r| r.room.id.as_str() != "sala-cerca");
+        assert_eq!(lobby.suggestion().map(|r| r.room.id.as_str()), Some("sala-lejos"));
+        lobby.rows[0].room.players = 0;
+        assert_eq!(lobby.suggestion().map(|r| r.room.id.as_str()), None);
+    }
+
+    #[test]
+    fn las_favoritas_solo_filtran_en_el_menu_mejorado() {
+        let (mut lobby, mut settings) = (lobby(), Settings::default());
+        settings.favorites = vec!["Entreno".into()];
+        lobby.only_favorites = true;
+        assert_eq!(lobby.visible(&settings).len(), 4);
+        settings.menu = Menu::Better;
+        assert_eq!(names(&lobby, &settings), ["Entreno"]);
     }
 
     #[test]

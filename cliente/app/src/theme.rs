@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use egui::epaint::text::VariationCoords;
 use egui::{
     Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Id, Key, Label, Margin, Painter,
     Response, RichText, Sense, Shape, Stroke, TextStyle, Ui, pos2, vec2,
@@ -38,6 +39,11 @@ pub fn team(team: Team) -> Color32 {
 /// La letra de los marcadores y los avatares.
 pub fn heavy(points: f32) -> FontId {
     FontId::new(points, FontFamily::Name("gruesa".into()))
+}
+
+/// La letra de los títulos del menú mejorado.
+pub fn headline(points: f32) -> FontId {
+    FontId::new(points, FontFamily::Name("titular".into()))
 }
 
 /// Un título con su raya roja debajo.
@@ -136,11 +142,17 @@ fn fonts() -> FontDefinitions {
     let folder = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_default().join("Fonts");
     let mut load = |name: &str| {
         let bytes = std::fs::read(folder.join(name)).ok()?;
-        fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
+        let mut data = FontData::from_owned(bytes);
+        if name == "bahnschrift.ttf" {
+            // Trae todos los grosores en un archivo.
+            data.tweak.y_offset_factor = 0.12;
+            data.tweak.coords = VariationCoords::new([(b"wght", 700.0)]);
+        }
+        fonts.font_data.insert(name.into(), Arc::new(data));
         Some(name.to_owned())
     };
-    let [normal, bold, black, symbols, emoji] =
-        ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "seguisym.ttf", "seguiemj.ttf"].map(&mut load);
+    let [normal, bold, black, headline, symbols, emoji] =
+        ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "bahnschrift.ttf", "seguisym.ttf", "seguiemj.ttf"].map(&mut load);
     let family = fonts.families.entry(FontFamily::Proportional).or_default();
     family.extend(symbols);
     family.extend(emoji);
@@ -149,6 +161,9 @@ fn fonts() -> FontDefinitions {
     heavy.splice(0..0, bold);
     let mut heaviest = heavy.clone();
     heaviest.splice(0..0, black);
+    let mut headlines = heavy.clone();
+    headlines.splice(0..0, headline);
+    fonts.families.insert(FontFamily::Name("titular".into()), headlines);
     fonts.families.insert(FontFamily::Name("negrita".into()), heavy);
     fonts.families.insert(FontFamily::Name("gruesa".into()), heaviest);
     fonts

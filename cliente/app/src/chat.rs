@@ -134,6 +134,13 @@ pub fn mentions(text: &str, name: &str) -> bool {
     !name.is_empty() && text.contains(&handle(name))
 }
 
+/// Para enseñar nicks, salas y mensajes: los huecos invisibles que mucha gente usa, y que ninguna letra de Windows
+/// dibuja, pasan a ser espacios. Las marcas que dan la vuelta al texto se quitan.
+pub fn readable(text: &str) -> String {
+    let blank = |c| if matches!(c, '\u{115F}' | '\u{1160}' | '\u{2800}' | '\u{3164}' | '\u{FFA0}') { ' ' } else { c };
+    text.chars().filter(|c| !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')).map(blank).collect()
+}
+
 /// Minúsculas y sin tildes, para buscar sin fijarse en ellas.
 pub fn plain(text: &str) -> String {
     let simple = |c| match c {
@@ -176,7 +183,7 @@ pub struct Chat {
 
 impl Chat {
     pub fn add(&mut self, text: String, color: Color32, style: Style) {
-        self.lines.push(Line { text, color, style });
+        self.lines.push(Line { text: readable(&text), color, style });
         let extra = self.lines.len().saturating_sub(LINES);
         self.lines.drain(..extra);
     }
@@ -329,6 +336,12 @@ mod tests {
 
     fn same(read: Option<Entry>, expected: Option<Entry>) {
         assert_eq!(format!("{read:?}"), format!("{expected:?}"));
+    }
+
+    #[test]
+    fn los_huecos_invisibles_se_ensenan_como_espacios() {
+        assert_eq!(readable("\u{3164}Luih\u{3164}10 ñ 🥇"), " Luih 10 ñ 🥇");
+        assert_eq!(readable("a\u{202E}b"), "ab");
     }
 
     #[test]

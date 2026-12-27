@@ -11,6 +11,7 @@ use nucleo::{
 use red::session::{Rejection, Session};
 
 use crate::{
+    chat::readable,
     create::password_box,
     maps::{self, Maps, Picked},
     theme,
@@ -266,7 +267,7 @@ impl Admin {
         }
         let (mut go, mut cancel) = (false, false);
         theme::dialog(ui, "Expulsar", 340.0, |ui| {
-            ui.label(RichText::new(&removal.name).strong());
+            ui.label(RichText::new(readable(&removal.name)).strong());
             let label = ui.label("Motivo (lo verán todos)");
             let edit = TextEdit::singleline(&mut removal.reason).char_limit(MAX_REASON).hint_text("Sin motivo");
             let edit = ui.add(edit.desired_width(f32::INFINITY)).labelled_by(label.id);
