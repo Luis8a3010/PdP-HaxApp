@@ -1,73 +1,91 @@
 //! Dibuja la cancha, los discos y los nombres.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2 as size};
+use egui::{
+    Align2, Color32, FontId, Painter, Pos2, Rect, Rgba, Shape, Stroke, StrokeKind, Vec2 as Size, pos2, vec2 as size,
+};
 use nucleo::{
     room::{Player, Room, TeamColors},
     stadium::{Background, Disc, Shape as Curve, Team, Vec2},
 };
 
-pub const RED: Color32 = Color32::from_rgb(0xe5, 0x6e, 0x56);
-pub const BLUE: Color32 = Color32::from_rgb(0x56, 0x89, 0xe5);
+use crate::{
+    look::{Look, Mode, Rgb},
+    theme,
+};
+
 /// Sin color, en el protocolo.
 const TRANSPARENT: i32 = -1;
-
-pub fn team_color(team: Team) -> Color32 {
-    match team {
-        Team::Red => RED,
-        Team::Blue => BLUE,
-        Team::Spectators => Color32::from_gray(190),
-    }
-}
+/// Lo que se separa del borde una flecha, en unidades del mapa.
+const ARROW_MARGIN: f32 = 25.0;
 
 pub fn rgb(color: i32) -> Color32 {
     let [_, r, g, b] = color.to_be_bytes();
     Color32::from_rgb(r, g, b)
 }
 
-struct Colors {
-    around: Color32,
-    ground: Color32,
-    lines: Color32,
+pub fn opaque([r, g, b]: Rgb) -> Color32 {
+    Color32::from_rgb(r, g, b)
 }
 
-fn colors(background: &Background) -> Colors {
-    let (around, ground, lines) = match background.kind {
-        1 => (rgb(0x5d7a50), rgb(0x688a59), rgb(0xc3dcb8)),
-        2 => (rgb(0x434b59), rgb(0x535d6e), rgb(0xe2c874)),
-        _ => (rgb(background.color), rgb(background.color), rgb(background.color)),
-    };
-    Colors { around, ground, lines }
+pub fn team_color(look: &Look, team: Team) -> Color32 {
+    match team {
+        Team::Red => opaque(look.red),
+        Team::Blue => opaque(look.blue),
+        Team::Spectators => Color32::from_gray(190),
+    }
+}
+
+/// Qué se ve y desde dónde.
+pub struct Shot {
+    pub camera: Vec2,
+    /// Puntos de pantalla por unidad del mapa.
+    pub scale: f32,
+    /// Lo que no tapan el marcador ni el chat. Su centro es el de la cámara.
+    pub clear: Rect,
 }
 
 /// Pasa de unidades del mapa a puntos de la pantalla.
 struct View<'a> {
     painter: &'a Painter,
-    center: Pos2,
-    camera: Vec2,
-    scale: f32,
+    shot: &'a Shot,
+    /// En pausa casi no hay color.
+    gray: bool,
 }
 
 impl View<'_> {
     fn at(&self, pos: Vec2) -> Pos2 {
-        let from_camera = pos - self.camera;
-        self.center + size(from_camera.x as f32, from_camera.y as f32) * self.scale
+        let from_camera = pos - self.shot.camera;
+        self.shot.clear.center() + size(from_camera.x as f32, from_camera.y as f32) * self.shot.scale
     }
 
     fn len(&self, value: f64) -> f32 {
-        value as f32 * self.scale
+        value as f32 * self.shot.scale
+    }
+
+    fn tone(&self, color: Color32) -> Color32 {
+        if !self.gray {
+            return color;
+        }
+        let gray = Color32::from_gray((Rgba::from(color.to_opaque()).intensity().sqrt() * 255.0) as u8);
+        color.to_opaque().lerp_to_gamma(gray, 0.7).gamma_multiply_u8(color.a())
     }
 
     fn stroke(&self, width: f32, color: Color32) -> Stroke {
-        Stroke::new((width * self.scale).max(1.0), color)
+        Stroke::new((width * self.shot.scale).max(1.0), self.tone(color))
+    }
+
+    fn disc(&self, center: Pos2, radius: f32, color: Color32) {
+        self.painter.circle_filled(center, radius, self.tone(color));
     }
 }
 
-pub fn draw(painter: &Painter, room: &Room, me: i32, camera: Vec2, scale: f32) {
+/// `me` es tu jugador: lleva un aro.
+pub fn draw(painter: &Painter, room: &Room, me: i32, shot: &Shot, mode: Mode, look: &Look) {
     let rect = painter.clip_rect();
-    let view = View { painter, center: rect.center(), camera, scale };
-    ground(&view, rect, &room.stadium.background);
+    let view = View { painter, shot, gray: room.game.as_ref().is_some_and(|g| g.pause > 0) };
+    ground(&view, rect, &room.stadium.background, mode, look);
     for segment in room.stadium.segments.iter().filter(|s| s.visible) {
         let stroke = view.stroke(3.0, rgb(segment.color));
         match segment.shape {
@@ -86,14 +104,26 @@ pub fn draw(painter: &Painter, room: &Room, me: i32, camera: Vec2, scale: f32) {
         let [Some(a), Some(b)] = joint.discs.map(|i| game.discs.get(usize::from(i))) else { continue };
         painter.line_segment([view.at(a.pos), view.at(b.pos)], view.stroke(3.0, rgb(joint.color)));
     }
-    for disc in game.discs.iter().filter(|d| visible(&view, rect, d)) {
-        match disc.player.and_then(|id| room.player(id)) {
-            Some(player) => draw_player(&view, disc, player, &room.colors, player.id == me),
-            None if disc.color as i32 != TRANSPARENT => {
-                let (center, radius) = (view.at(disc.pos), view.len(disc.radius));
-                painter.circle(center, radius, rgb(disc.color as i32), view.stroke(2.0, Color32::BLACK));
+    let players = || game.discs.iter().filter_map(|d| Some((d, room.player(d.player?)?)));
+    if look.arrows {
+        let ball = game.discs.first().map(|d| (d.pos, rgb(d.color as i32)));
+        for (pos, color) in ball.into_iter().chain(players().map(|(d, p)| (d.pos, team_color(look, p.team)))) {
+            if let Some((at, angle)) = arrow(shot, view.at(pos)) {
+                draw_arrow(&view, at, angle, color);
             }
-            None => {}
+        }
+    }
+    for (disc, player) in players().filter(|(d, _)| visible(&view, rect, d)) {
+        draw_name(&view, disc, player, player.id == me, look);
+    }
+    for (disc, player) in players().filter(|(d, _)| visible(&view, rect, d)) {
+        draw_player(&view, disc, player, &room.colors, player.id == me, look);
+    }
+    for disc in game.discs.iter().filter(|d| d.player.is_none() && visible(&view, rect, d)) {
+        if disc.color as i32 != TRANSPARENT {
+            let (center, radius) = (view.at(disc.pos), view.len(disc.radius));
+            view.disc(center, radius, rgb(disc.color as i32));
+            painter.circle_stroke(center, radius, view.stroke(2.0, Color32::BLACK));
         }
     }
 }
@@ -103,27 +133,161 @@ fn visible(view: &View, rect: Rect, disc: &Disc) -> bool {
     center.is_finite() && rect.expand(view.len(disc.radius) + 40.0).contains(center)
 }
 
-fn ground(view: &View, rect: Rect, background: &Background) {
-    let Colors { around, ground, lines } = colors(background);
+struct Colors {
+    around: Color32,
+    ground: Color32,
+    lines: Color32,
+}
+
+fn colors(background: &Background, mode: Mode, look: &Look) -> Colors {
+    let map = rgb(background.color);
+    let (mut around, mut ground, lines) = match (background.kind, mode) {
+        (1, Mode::Classic) => (map, rgb(0x718c5a), rgb(0xc7e6bd)),
+        (1, Mode::Light) => (rgb(0x5d7a50), rgb(0x688a59), rgb(0xc3dcb8)),
+        (2, _) => (rgb(0x434b59), rgb(0x535d6e), rgb(0xe9cc6e)),
+        _ => (map, map, map),
+    };
+    if let (Some(grass), true) = (look.grass, background.kind != 2) {
+        ground = opaque(grass);
+        around = if background.kind == 1 { ground.lerp_to_gamma(Color32::BLACK, 0.12) } else { ground };
+    }
+    Colors { around, ground, lines }
+}
+
+fn ground(view: &View, rect: Rect, background: &Background, mode: Mode, look: &Look) {
+    let Colors { around, ground, lines } = colors(background, mode, look);
     let painter = view.painter;
-    painter.rect_filled(rect, 0.0, around);
+    painter.rect_filled(rect, 0.0, view.tone(around));
     if !matches!(background.kind, 1 | 2) || background.width <= 0.0 || background.height <= 0.0 {
         return;
     }
     let half = size(view.len(background.width), view.len(background.height));
     let center = view.at(Vec2::default());
     let field = Rect::from_center_size(center, half * 2.0);
+    let corner = view.len(background.corner_radius).clamp(0.0, 255.0);
     let line = view.stroke(3.0, lines);
-    painter.rect(field, view.len(background.corner_radius).clamp(0.0, 255.0), ground, line, StrokeKind::Middle);
-    painter.vline(center.x, field.y_range(), line);
-    if background.kickoff_radius > 0.0 {
-        painter.circle(center, view.len(background.kickoff_radius), ground, line);
-    }
-    if background.goal_line > 0.0 {
-        for side in [-1.0, 1.0] {
-            let x = center.x + side * (half.x - view.len(background.goal_line));
-            painter.vline(x, field.y_range(), line);
+    painter.rect_filled(field, corner, view.tone(ground));
+    if background.kind == 1 && look.stripes > 0.0 {
+        let color = view.tone(Color32::from_white_alpha((look.stripes * 28.0) as u8));
+        let step = look.stripe_width * view.shot.scale;
+        for stripe in stripes(&outline(field, corner, rect), center, step) {
+            painter.add(Shape::convex_polygon(stripe, color, Stroke::NONE));
         }
+    }
+    painter.rect_stroke(field, corner, line, StrokeKind::Middle);
+    let radius = background.kickoff_radius;
+    if background.kind == 1 {
+        painter.vline(center.x, field.y_range(), line);
+        if radius > 0.0 {
+            painter.circle_stroke(center, view.len(radius), line);
+        }
+        return;
+    }
+    // Hockey: el centro a trazos y, en el color de cada equipo, su medio círculo y su línea de gol.
+    let (dash, middle) = (15.0 * view.shot.scale, [pos2(center.x, field.top()), pos2(center.x, field.bottom())]);
+    if dash > 1.0 && field.height() < 1e5 {
+        painter.extend(Shape::dashed_line(&middle, line, dash, dash));
+    }
+    let behind = if background.goal_line < background.corner_radius { 0.0 } else { background.goal_line };
+    for (side, color) in [(-1.0, 0xe18977), (1.0, 0x85acf3)] {
+        let line = view.stroke(3.0, rgb(color));
+        if radius > 0.0 {
+            arc(view, Vec2::default(), radius, -FRAC_PI_2 * side, FRAC_PI_2 * 2.0, line);
+        }
+        if behind > 0.0 {
+            painter.vline(center.x + side * (half.x - view.len(behind)), field.y_range(), line);
+        }
+    }
+}
+
+/// El trozo de cancha que se ve, como polígono y con sus esquinas redondas.
+fn outline(field: Rect, corner: f32, seen: Rect) -> Vec<Pos2> {
+    let corner = corner.min(field.width() / 2.0).min(field.height() / 2.0);
+    let inner = field.shrink(corner);
+    let corners = [inner.right_bottom(), inner.left_bottom(), inner.left_top(), inner.right_top()];
+    let steps = if corner > 0.0 { 6 } else { 0 };
+    let points = corners.into_iter().zip(0..4).flat_map(|(center, quarter)| {
+        (0..=steps).map(move |i| {
+            let part = if steps == 0 { 0.0 } else { i as f32 / steps as f32 };
+            around(center, corner, (quarter as f32 + part) * FRAC_PI_2)
+        })
+    });
+    let mut points: Vec<_> = points.collect();
+    if !points.iter().all(|p| p.is_finite()) {
+        return Vec::new();
+    }
+    for (side, limit) in [
+        (size(1.0, 0.0), seen.right()),
+        (size(-1.0, 0.0), -seen.left()),
+        (size(0.0, 1.0), seen.bottom()),
+        (size(0.0, -1.0), -seen.top()),
+    ] {
+        points = cut(&points, side, limit);
+    }
+    points
+}
+
+/// Se queda con la parte de un polígono convexo donde `p · side <= limit`.
+fn cut(points: &[Pos2], side: Size, limit: f32) -> Vec<Pos2> {
+    let over = |p: Pos2| p.to_vec2().dot(side) - limit;
+    let mut kept = Vec::with_capacity(points.len() + 2);
+    for (i, &a) in points.iter().enumerate() {
+        let b = points[(i + 1) % points.len()];
+        let (from, to) = (over(a), over(b));
+        if from <= 0.0 {
+            kept.push(a);
+        }
+        if (from < 0.0) != (to < 0.0) && from != to && from != 0.0 && to != 0.0 {
+            kept.push(a + (b - a) * (from / (from - to)));
+        }
+    }
+    kept
+}
+
+/// Una franja en diagonal de cada dos, recortadas a la cancha. `step` es su ancho en pantalla.
+fn stripes(field: &[Pos2], origin: Pos2, step: f32) -> Vec<Vec<Pos2>> {
+    // Más finas que esto no se distinguen, y serían miles.
+    if step < 3.0 || field.len() < 3 {
+        return Vec::new();
+    }
+    let along = |p: &Pos2| p.x + p.y;
+    let origin = along(&origin);
+    let first = field.iter().map(along).fold(f32::INFINITY, f32::min);
+    let last = field.iter().map(along).fold(f32::NEG_INFINITY, f32::max);
+    let diagonal = size(1.0, 1.0);
+    let first = ((first - origin) / (2.0 * step)).floor();
+    let mut all = Vec::new();
+    let mut from = origin + first * 2.0 * step;
+    while from < last && all.len() < 2000 {
+        let stripe = cut(&cut(field, diagonal, from + step), -diagonal, -from);
+        if stripe.len() >= 3 {
+            all.push(stripe);
+        }
+        from += 2.0 * step;
+    }
+    all
+}
+
+/// Dónde va la flecha de algo que está en `target`, y hacia dónde apunta. Nada si ya se ve.
+fn arrow(shot: &Shot, target: Pos2) -> Option<(Pos2, f32)> {
+    let inside = shot.clear.shrink(ARROW_MARGIN * shot.scale);
+    if !target.is_finite() || inside.is_negative() {
+        return None;
+    }
+    let at = inside.clamp(target);
+    let away = target - at;
+    (away.length() > 30.0 * shot.scale).then(|| (at, away.angle()))
+}
+
+fn draw_arrow(view: &View, at: Pos2, angle: f32, color: Color32) {
+    let corners = [size(15.0, 0.0), size(0.0, 7.0), size(0.0, -7.0)];
+    for (shift, color) in [(2.0, Color32::from_black_alpha(128)), (-2.0, view.tone(color))] {
+        let points = corners.map(|c| {
+            at + (size(shift, shift)
+                + size(c.x * angle.cos() - c.y * angle.sin(), c.x * angle.sin() + c.y * angle.cos()))
+                * view.shot.scale
+        });
+        view.painter.add(Shape::convex_polygon(points.to_vec(), color, Stroke::NONE));
     }
 }
 
@@ -139,42 +303,61 @@ fn around(center: Pos2, radius: f32, angle: f32) -> Pos2 {
     center + size(angle.cos(), angle.sin()) * radius
 }
 
-fn draw_player(view: &View, disc: &Disc, player: &Player, colors: &[TeamColors; 2], own: bool) {
+fn draw_name(view: &View, disc: &Disc, player: &Player, own: bool, look: &Look) {
+    let center = view.at(disc.pos);
+    if let Some(name) = &player.name
+        && look.names
+        && (look.own_name || !own)
+    {
+        let font = FontId::proportional((look.name_size * view.shot.scale).clamp(9.0, 40.0));
+        let below = center + size(0.0, view.len(disc.radius) + view.len(4.0));
+        view.painter.text(below, Align2::CENTER_TOP, name, font, Color32::WHITE);
+    }
+}
+
+fn draw_player(view: &View, disc: &Disc, player: &Player, colors: &[TeamColors; 2], own: bool, look: &Look) {
     let (center, radius) = (view.at(disc.pos), view.len(disc.radius));
     let painter = view.painter;
-    if own {
-        painter.circle_stroke(center, radius + view.len(9.0), view.stroke(3.0, Color32::from_white_alpha(90)));
+    if own && look.ring > 0.0 {
+        let color = Color32::from_white_alpha((look.ring * 255.0) as u8);
+        painter.circle_stroke(center, radius + view.len(10.0), view.stroke(3.0, color));
     }
     let team = &colors[usize::from(player.team == Team::Blue)];
     let mut text = Color32::WHITE;
-    if team.stripes.is_empty() {
-        painter.circle_filled(center, radius, team_color(player.team));
+    if team.stripes.is_empty() || !look.room_colors {
+        view.disc(center, radius, team_color(look, player.team));
     } else {
-        text = rgb(team.text);
-        stripes(painter, center, radius, team);
+        text = view.tone(rgb(team.text));
+        kit(view, center, radius, team);
     }
-    let edge = if player.kicking { Color32::WHITE } else { Color32::BLACK };
-    painter.circle_stroke(center, radius, view.stroke(2.5, edge));
+    let edge = if player.kicking && !view.gray { Color32::WHITE } else { Color32::BLACK };
+    painter.circle_stroke(center, radius, view.stroke(2.0, edge));
 
     let avatar = player.room_avatar.as_ref().or(player.avatar.as_ref()).map(ToString::to_string);
-    let avatar = avatar.filter(|a| !a.trim().is_empty()).unwrap_or_else(|| player.id.to_string());
-    painter.text(center, Align2::CENTER_CENTER, avatar, FontId::proportional((radius * 1.05).clamp(6.0, 60.0)), text);
-    if player.typing {
-        let above = center - size(0.0, radius + view.len(12.0));
-        label(painter, above, "…", view.len(26.0).clamp(18.0, 40.0), Color32::WHITE);
+    let avatar = avatar.filter(|a| look.avatars && !a.trim().is_empty()).unwrap_or_else(|| player.id.to_string());
+    painter.text(center, Align2::CENTER_CENTER, avatar, theme::heavy((radius * 1.0625).clamp(6.0, 60.0)), text);
+    if player.typing && look.typing {
+        bubble(view, center - size(0.0, radius + view.len(16.0)));
     }
-    if let Some(name) = &player.name {
-        let font = FontId::proportional(view.len(13.0).clamp(10.0, 22.0));
-        let below = center + size(0.0, radius + view.len(5.0));
-        painter.text(below, Align2::CENTER_TOP, name, font, Color32::from_white_alpha(230));
+}
+
+/// El globo de quien está escribiendo.
+fn bubble(view: &View, center: Pos2) {
+    let unit = view.shot.scale.max(0.6);
+    let body = Rect::from_center_size(center, size(26.0, 14.0) * unit);
+    view.painter.rect_filled(body, 6.0 * unit, Color32::from_white_alpha(230));
+    let tip = [size(-4.0, 6.5), size(4.0, 6.5), size(0.0, 11.0)].map(|p| center + p * unit);
+    view.painter.add(Shape::convex_polygon(tip.to_vec(), Color32::from_white_alpha(230), Stroke::NONE));
+    for x in [-7.0, 0.0, 7.0] {
+        view.painter.circle_filled(center + size(x, 0.0) * unit, 1.9 * unit, Color32::from_gray(50));
     }
 }
 
 /// Reparte el disco en franjas iguales, giradas según el equipo.
-fn stripes(painter: &Painter, center: Pos2, radius: f32, team: &TeamColors) {
+fn kit(view: &View, center: Pos2, radius: f32, team: &TeamColors) {
     let count = team.stripes.len();
     if count == 1 {
-        painter.circle_filled(center, radius, rgb(team.stripes[0]));
+        view.disc(center, radius, rgb(team.stripes[0]));
         return;
     }
     let turn = f32::from(team.angle) * TAU / 256.0;
@@ -185,64 +368,62 @@ fn stripes(painter: &Painter, center: Pos2, radius: f32, team: &TeamColors) {
         let side = |sign: f32| (0..=8).map(move |k| sign * (from + (to - from) * k as f32 / 8.0));
         // El ángulo 0 mira a la derecha: la primera franja es la de la izquierda.
         let points = side(1.0).chain(side(-1.0).rev()).map(|a| around(center, radius, turn + TAU / 2.0 - a));
-        painter.add(Shape::convex_polygon(points.collect(), rgb(color), Stroke::NONE));
+        view.painter.add(Shape::convex_polygon(points.collect(), view.tone(rgb(color)), Stroke::NONE));
     }
-}
-
-/// Minutos y segundos.
-pub fn clock(seconds: f64) -> String {
-    let seconds = seconds.clamp(0.0, 359_999.0) as u32;
-    format!("{:02}:{:02}", seconds / 60, seconds % 60)
-}
-
-pub fn label(painter: &Painter, at: Pos2, text: &str, points: f32, color: Color32) {
-    let font = FontId::proportional(points);
-    painter.text(at + size(2.0, 2.0), Align2::CENTER_CENTER, text, font.clone(), Color32::from_black_alpha(160));
-    painter.text(at, Align2::CENTER_CENTER, text, font, color);
-}
-
-pub fn score(painter: &Painter, room: &Room) {
-    let Some(game) = &room.game else { return };
-    let top = painter.clip_rect().center_top();
-    let bar = Rect::from_center_size(top + size(0.0, 20.0), size(210.0, 32.0));
-    painter.rect_filled(bar, 6.0, Color32::from_black_alpha(170));
-    let font = FontId::proportional(20.0);
-    for (x, goals, color) in [(-80.0, game.red, RED), (-25.0, game.blue, BLUE)] {
-        painter.rect_filled(
-            Rect::from_center_size(pos2(bar.center().x + x, bar.center().y), size(14.0, 14.0)),
-            3.0,
-            color,
-        );
-        painter.text(
-            pos2(bar.center().x + x + 20.0, bar.center().y),
-            Align2::CENTER_CENTER,
-            goals,
-            font.clone(),
-            Color32::WHITE,
-        );
-    }
-    let limit = f64::from(room.time_limit) * 60.0;
-    let extra = limit > 0.0 && game.time > limit;
-    let color = if extra { Color32::from_rgb(255, 200, 90) } else { Color32::WHITE };
-    painter.text(pos2(bar.center().x + 62.0, bar.center().y), Align2::CENTER_CENTER, clock(game.time), font, color);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn el_reloj_aguanta_valores_raros() {
-        assert_eq!(clock(0.0), "00:00");
-        assert_eq!(clock(185.9), "03:05");
-        for odd in [f64::NAN, f64::INFINITY, -5.0] {
-            clock(odd);
-        }
+    fn area(points: &[Pos2]) -> f32 {
+        let next = points.iter().cycle().skip(1);
+        points.iter().zip(next).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<f32>().abs() / 2.0
     }
 
     #[test]
     fn colores_del_protocolo() {
         assert_eq!(rgb(0x123456), Color32::from_rgb(0x12, 0x34, 0x56));
         assert_eq!(rgb(-1), Color32::WHITE);
+    }
+
+    #[test]
+    fn las_franjas_llenan_media_cancha_y_no_se_salen() {
+        let field = Rect::from_min_size(pos2(-300.0, -100.0), size(600.0, 200.0));
+        let seen = Rect::from_min_size(pos2(-200.0, -500.0), size(1000.0, 1000.0));
+        for corner in [0.0, 60.0] {
+            let outline = outline(field, corner, seen);
+            let stripes = stripes(&outline, pos2(0.0, 0.0), 20.0);
+            let limit = field.intersect(seen).expand(0.01);
+            assert!(stripes.iter().flatten().all(|p| limit.contains(*p)));
+            let share = stripes.iter().map(|s| area(s)).sum::<f32>() / area(&outline);
+            assert!((share - 0.5).abs() < 0.03, "{corner}: {share}");
+        }
+        assert!(area(&outline(field, 60.0, seen)) < area(&outline(field, 0.0, seen)));
+    }
+
+    #[test]
+    fn un_cesped_imposible_no_dibuja_franjas_sin_fin() {
+        let seen = Rect::from_min_size(pos2(0.0, 0.0), size(2000.0, 1000.0));
+        let huge = Rect::from_center_size(seen.center(), size(1e9, 1e9));
+        let outline_ = outline(huge, 0.0, seen);
+        assert!(stripes(&outline_, seen.center(), 40.0).len() < 100);
+        assert!(stripes(&outline_, seen.center(), 0.01).is_empty());
+        let odd = Rect::from_center_size(seen.center(), size(f32::INFINITY, f32::NAN));
+        assert!(stripes(&outline(odd, 0.0, seen), seen.center(), 40.0).is_empty());
+        let away = Rect::from_min_size(pos2(5000.0, 0.0), size(100.0, 100.0));
+        assert!(stripes(&outline(away, 0.0, seen), seen.center(), 40.0).is_empty());
+    }
+
+    #[test]
+    fn las_flechas_apuntan_a_lo_que_no_se_ve() {
+        let clear = Rect::from_min_size(pos2(0.0, 0.0), size(400.0, 200.0));
+        let shot = Shot { camera: Vec2::default(), scale: 1.0, clear };
+        assert_eq!(arrow(&shot, pos2(200.0, 100.0)), None);
+        assert_eq!(arrow(&shot, pos2(395.0, 100.0)), None);
+        assert_eq!(arrow(&shot, pos2(900.0, 100.0)), Some((pos2(375.0, 100.0), 0.0)));
+        assert_eq!(arrow(&shot, pos2(f32::NAN, 100.0)), None);
+        let tiny = Shot { clear: Rect::from_min_size(pos2(0.0, 0.0), size(10.0, 10.0)), ..shot };
+        assert_eq!(arrow(&tiny, pos2(900.0, 100.0)), None);
     }
 }

@@ -10,7 +10,7 @@ use std::{
     thread,
 };
 
-use egui::{Align2, Button, Color32, RichText, ScrollArea, Sense, TextEdit, Ui, vec2 as size};
+use egui::{Button, RichText, ScrollArea, Sense, TextEdit, Ui, vec2 as size};
 use nucleo::{
     event::{Action, Event},
     hbs,
@@ -18,7 +18,12 @@ use nucleo::{
     stadium::{Stadium, Vec2},
 };
 
-use crate::{chat::plain, field, recordings, theme};
+use crate::{
+    chat::plain,
+    field,
+    look::{Look, Mode},
+    recordings, theme,
+};
 
 /// Un mapa con todo al máximo ocupa mucho menos.
 const MAX_FILE: u64 = 8 << 20;
@@ -62,7 +67,9 @@ impl Preview {
         let stadium = &self.room.stadium;
         let fit = |available: f32, half: f64| available / (half.max(1.0) as f32 * 2.1);
         let scale = fit(rect.width(), stadium.width).min(fit(rect.height(), stadium.height));
-        field::draw(&ui.painter_at(rect), &self.room, 0, Vec2::default(), scale);
+        let shot = field::Shot { camera: Vec2::default(), scale, clear: rect };
+        let look = Look { arrows: false, ..Look::new(Mode::Classic) };
+        field::draw(&ui.painter_at(rect), &self.room, 0, &shot, Mode::Classic, &look);
     }
 }
 
@@ -144,67 +151,58 @@ impl Maps {
     pub fn show(&mut self, ui: &mut Ui, playing: bool) -> Option<Picked> {
         self.receive();
         let screen = ui.max_rect();
-        let (width, height) = ((screen.width() - 80.0).min(820.0), (screen.height() - 170.0).clamp(150.0, 420.0));
+        let (width, height) = ((screen.width() - 80.0).min(820.0), (screen.height() - 190.0).clamp(150.0, 420.0));
         let mut picked = None;
-        egui::Window::new("Elegir mapa")
-            .title_bar(false)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, size(0.0, 0.0))
-            .show(ui.ctx(), |ui| {
-                ui.set_width(width);
-                ui.horizontal(|ui| {
-                    ui.heading("Elegir mapa");
-                    ui.add(TextEdit::singleline(&mut self.search).hint_text("Buscar mapa").desired_width(200.0));
+        theme::dialog(ui, "Elegir mapa", width, |ui| {
+            ui.add(TextEdit::singleline(&mut self.search).hint_text("Buscar mapa").desired_width(232.0));
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(240.0);
+                    ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink(false).show(
+                        ui,
+                        |ui| {
+                            if self.choices(ui) {
+                                picked = self.usable(playing).map(Picked::Use);
+                            }
+                        },
+                    );
                 });
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(240.0);
-                        ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink(false).show(
-                            ui,
-                            |ui| {
-                                if self.choices(ui) {
-                                    picked = self.usable(playing).map(Picked::Use);
-                                }
-                            },
-                        );
-                    });
-                    ui.vertical(|ui| {
-                        let area = size(ui.available_width(), height - 30.0);
-                        match &self.chosen {
-                            Some((_, Ok(preview))) => {
-                                preview.draw(ui, area);
-                                ui.label(RichText::new(name(&preview.room.stadium)).strong());
-                            }
-                            Some((_, Err(problem))) => {
-                                ui.colored_label(theme::BAD, problem);
-                            }
-                            None => {
-                                ui.weak("Elige un mapa para verlo. También puedes soltar un archivo sobre la ventana");
-                            }
+                ui.vertical(|ui| {
+                    let area = size(ui.available_width(), height - 30.0);
+                    match &self.chosen {
+                        Some((_, Ok(preview))) => {
+                            preview.draw(ui, area);
+                            ui.label(RichText::new(name(&preview.room.stadium)).strong());
                         }
-                    });
-                });
-                ui.horizontal(|ui| {
-                    let usable = self.usable(playing);
-                    let button = Button::new(RichText::new("Usar este mapa").color(Color32::WHITE)).fill(theme::ACCENT);
-                    if ui.add_enabled(usable.is_some(), button).clicked() {
-                        picked = usable.map(Picked::Use);
-                    }
-                    if ui.add_enabled(self.opening.is_none(), Button::new("Abrir archivo…")).clicked() {
-                        self.ask(ui.ctx());
-                    }
-                    if ui.button("Carpeta de mapas").clicked() {
-                        recordings::show_folder(&self.folder);
-                    }
-                    if ui.button("Cancelar").clicked() {
-                        picked = Some(Picked::Close);
-                    }
-                    if playing {
-                        ui.weak("Para la partida para cambiar de mapa");
+                        Some((_, Err(problem))) => {
+                            ui.colored_label(theme::BAD, problem);
+                        }
+                        None => {
+                            ui.weak("Elige un mapa para verlo. También puedes soltar un archivo sobre la ventana");
+                        }
                     }
                 });
             });
+            ui.horizontal(|ui| {
+                let usable = self.usable(playing);
+                let button = Button::new("Usar este mapa");
+                if ui.add_enabled(usable.is_some(), button).clicked() {
+                    picked = usable.map(Picked::Use);
+                }
+                if ui.add_enabled(self.opening.is_none(), Button::new("Abrir archivo…")).clicked() {
+                    self.ask(ui.ctx());
+                }
+                if ui.button("Carpeta de mapas").clicked() {
+                    recordings::show_folder(&self.folder);
+                }
+                if ui.button("Cancelar").clicked() {
+                    picked = Some(Picked::Close);
+                }
+                if playing {
+                    ui.weak("Para la partida para cambiar de mapa");
+                }
+            });
+        });
         picked
     }
 

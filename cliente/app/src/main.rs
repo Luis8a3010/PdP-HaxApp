@@ -9,8 +9,10 @@ mod chat;
 mod create;
 mod field;
 mod gl;
+mod hud;
 mod keys;
 mod lobby;
+mod look;
 mod maps;
 mod options;
 mod playing;
@@ -189,8 +191,10 @@ impl App {
         if typing || !playing {
             return true;
         }
+        // Como en la web, Tab también vale, salvo que ya sirva para otra cosa.
+        let tab = code == KeyCode::Tab && lock(&shared.controls).is_free(code);
         match code {
-            KeyCode::Enter | KeyCode::NumpadEnter => {
+            _ if tab || matches!(code, KeyCode::Enter | KeyCode::NumpadEnter) => {
                 if !repeat {
                     shared.typing.store(true, Ordering::Relaxed);
                     self.release_all();

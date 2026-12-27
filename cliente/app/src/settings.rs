@@ -6,11 +6,15 @@ use red::{identity::Identity, sync::EXTRAPOLATION};
 use serde_json::{Map, Value, json};
 use winit::keyboard::KeyCode;
 
-use crate::keys::{ACTIONS, Controls};
+use crate::{
+    keys::{ACTIONS, Controls},
+    look::{Look, MODES, Mode},
+};
 
 pub const MAX_NICK: usize = 25;
 pub const VIEW_WIDTH: std::ops::RangeInclusive<f32> = 300.0..=2400.0;
 pub const CHAT_HEIGHT: std::ops::RangeInclusive<f32> = 80.0..=400.0;
+pub const CHAT_OPACITY: std::ops::RangeInclusive<f32> = 0.5..=1.0;
 pub const RESOLUTION: std::ops::RangeInclusive<f32> = 0.6..=1.0;
 pub const FPS: std::ops::RangeInclusive<u32> = 30..=1000;
 pub const MAX_ROOM_NAME: usize = 40;
@@ -61,6 +65,14 @@ pub struct Settings {
     pub mention_sound: bool,
     pub crowd_sound: bool,
     pub chat_height: f32,
+    /// Lo que mide como poco mientras se escribe.
+    pub chat_focus_height: f32,
+    pub chat_opacity: f32,
+    /// El fondo del chat va de lado a lado.
+    pub chat_wide: bool,
+    pub mode: Mode,
+    /// Un aspecto por modo, en el orden de `MODES`.
+    pub looks: [Look; MODES.len()],
     pub extrapolation: i32,
     pub record_matches: bool,
     /// Nombres de sala: el identificador cambia cada vez que se abre.
@@ -88,7 +100,12 @@ impl Default for Settings {
             chat_sound: true,
             mention_sound: true,
             crowd_sound: false,
-            chat_height: 132.0,
+            chat_height: 160.0,
+            chat_focus_height: 160.0,
+            chat_opacity: 0.8,
+            chat_wide: false,
+            mode: Mode::Classic,
+            looks: MODES.map(|(mode, ..)| Look::new(mode)),
             extrapolation: 0,
             record_matches: false,
             favorites: Vec::new(),
@@ -106,13 +123,13 @@ fn limited(text: &str, max: usize) -> String {
     text.chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
-fn number(value: &Value, into: &mut f32, range: &std::ops::RangeInclusive<f32>) {
+pub fn number(value: &Value, into: &mut f32, range: &std::ops::RangeInclusive<f32>) {
     if let Some(number) = value.as_f64() {
         *into = (number as f32).clamp(*range.start(), *range.end());
     }
 }
 
-fn flag(value: &Value, into: &mut bool) {
+pub fn flag(value: &Value, into: &mut bool) {
     *into = value.as_bool().unwrap_or(*into);
 }
 
@@ -135,6 +152,14 @@ impl Settings {
 
     pub fn profile_mut(&mut self) -> &mut Profile {
         &mut self.profiles[self.current]
+    }
+
+    pub fn look(&self) -> &Look {
+        &self.looks[self.mode as usize]
+    }
+
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.looks[self.mode as usize]
     }
 
     /// Un archivo dañado o de otra versión no impide abrir: lo que falte toma su valor inicial.
@@ -165,6 +190,13 @@ impl Settings {
         number(&value["resolucion"], &mut s.resolution, &RESOLUTION);
         number(&value["volumen"], &mut s.volume, &(0.0..=1.0));
         number(&value["alto_chat"], &mut s.chat_height, &CHAT_HEIGHT);
+        number(&value["alto_escribiendo"], &mut s.chat_focus_height, &CHAT_HEIGHT);
+        number(&value["opacidad_chat"], &mut s.chat_opacity, &CHAT_OPACITY);
+        flag(&value["chat_ancho"], &mut s.chat_wide);
+        if let Some((mode, ..)) = MODES.iter().find(|(_, name, _)| value["modo"] == *name) {
+            s.mode = *mode;
+        }
+        s.looks = MODES.map(|(mode, name, _)| Look::read(mode, &value["aspecto"][name]));
         flag(&value["pantalla_completa"], &mut s.fullscreen);
         flag(&value["sonido_chat"], &mut s.chat_sound);
         flag(&value["sonido_mencion"], &mut s.mention_sound);
@@ -220,6 +252,12 @@ impl Settings {
         put("resolucion", self.resolution.into());
         put("volumen", self.volume.into());
         put("alto_chat", self.chat_height.into());
+        put("alto_escribiendo", self.chat_focus_height.into());
+        put("opacidad_chat", self.chat_opacity.into());
+        put("chat_ancho", self.chat_wide.into());
+        put("modo", MODES[self.mode as usize].1.into());
+        let looks = MODES.iter().zip(&self.looks).map(|((_, name, _), look)| ((*name).to_owned(), look.write()));
+        put("aspecto", Value::Object(looks.collect()));
         put("pantalla_completa", self.fullscreen.into());
         put("sonido_chat", self.chat_sound.into());
         put("sonido_mencion", self.mention_sound.into());
@@ -337,8 +375,17 @@ mod tests {
             room_name: "Sala de ñandú".into(),
             room_players: 8,
             room_listed: false,
+            mode: Mode::Light,
+            chat_opacity: 0.6,
+            chat_focus_height: 220.0,
+            chat_wide: true,
             ..Settings::default()
         };
+        settings.look_mut().grass = Some([1, 2, 255]);
+        settings.look_mut().red = [200, 0, 9];
+        settings.look_mut().ring = 0.75;
+        settings.looks[0].stripes = 0.25;
+        settings.looks[0].names = false;
         settings.controls.assign(KeyCode::KeyQ, input::KICK);
         settings.controls.assign_message(KeyCode::F1, "gg wp".into());
         assert_eq!(Settings::parse(&settings.text()), settings);
@@ -352,6 +399,28 @@ mod tests {
         assert_eq!(settings.profiles, [Profile { id: 0, nick: "Luih".into(), avatar: "10".into() }]);
         assert_eq!(settings.view_width, 1200.0);
         assert_eq!(settings.controls, Controls::default());
+    }
+
+    #[test]
+    fn cada_modo_recuerda_su_aspecto() {
+        let mut settings = Settings::default();
+        assert_eq!((settings.mode, settings.look()), (Mode::Classic, &Look::new(Mode::Classic)));
+        settings.look_mut().avatars = false;
+        settings.mode = Mode::Light;
+        assert!(settings.look().avatars);
+        settings.mode = Mode::Classic;
+        assert!(!settings.look().avatars);
+    }
+
+    #[test]
+    fn un_aspecto_danado_se_queda_en_su_sitio() {
+        let odd = Settings::parse(
+            r#"{"modo":"experimental","opacidad_chat":0,"aspecto":{"clasico":
+            {"cesped":[1,2],"rojo":[300,0,0],"azul":"x","franjas":7,"ancho_franjas":0,"letra_nombres":1e30},"ligero":3}}"#,
+        );
+        let expected = Look { stripes: 1.0, stripe_width: 16.0, name_size: 24.0, ..Look::new(Mode::Classic) };
+        assert_eq!((odd.mode, odd.look()), (Mode::Classic, &expected));
+        assert_eq!((&odd.looks[1], odd.chat_opacity), (&Look::new(Mode::Light), 0.5));
     }
 
     #[test]

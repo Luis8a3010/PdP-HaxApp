@@ -5,7 +5,10 @@ use std::{
     time::Duration,
 };
 
-use egui::{Align, Align2, Button, Color32, ComboBox, Key, Layout, Margin, RichText, TextEdit, Ui};
+use egui::{
+    Align, Button, ComboBox, Key, Layout, Margin, Rect, RichText, Role, TextEdit, Ui, UiBuilder, WidgetInfo,
+    vec2 as size,
+};
 use red::{
     hosting::Notice,
     identity::Identity,
@@ -45,12 +48,6 @@ enum Target {
     Renew,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Tab {
-    Rooms,
-    Options,
-}
-
 /// Por qué se está de vuelta en la lista, y si tiene sentido volver a entrar.
 struct Problem {
     text: String,
@@ -60,7 +57,10 @@ struct Problem {
 pub struct Screen {
     shared: Arc<Shared>,
     settings: Settings,
-    tab: Tab,
+    /// Los ajustes, o la lista de salas.
+    in_options: bool,
+    /// Se está eligiendo el nick.
+    naming: bool,
     lobby: Lobby,
     options: Options,
     problem: Option<Problem>,
@@ -87,7 +87,8 @@ impl Screen {
         let mut screen = Self {
             shared,
             settings,
-            tab: Tab::Rooms,
+            in_options: false,
+            naming: false,
             lobby: Lobby::default(),
             options: Options::default(),
             problem: None,
@@ -109,6 +110,7 @@ impl Screen {
             }
             screen.enter(Visit { room: trial.room(), name: "Sala local".into(), password: None, token: None });
         } else {
+            screen.naming = screen.settings.profile().nick.trim().is_empty();
             screen.lobby.refresh(context);
         }
         screen
@@ -168,7 +170,7 @@ impl Screen {
         let profile = self.settings.profile();
         let (nick, avatar) = (profile.nick.trim(), profile.avatar.trim());
         if nick.is_empty() {
-            self.problem = Some(Problem { text: "Escribe un nick antes de entrar".into(), retry: false });
+            self.naming = true;
             return None;
         }
         Some(Profile {
@@ -366,24 +368,75 @@ impl Screen {
                 self.captcha = None;
             }
         } else {
-            egui::Frame::new().inner_margin(Margin::same(16)).show(ui, |ui| self.show_home(ui));
+            self.show_home(ui);
         }
     }
 
     fn show_home(&mut self, ui: &mut Ui) {
-        self.tabs(ui);
-        ui.add_space(6.0);
-        self.show_problem(ui);
-        match self.tab {
-            Tab::Options => self.options.show(ui, &mut self.settings, &self.shared, false),
-            Tab::Rooms => {
-                if let Some(choice) = self.lobby.show(ui, &mut self.settings) {
-                    self.choose(choice);
-                }
+        theme::stripes(ui.painter());
+        let full = ui.max_rect();
+        let wanted = if self.in_options { size(700.0, 660.0) } else { size(880.0, 700.0) };
+        let area = Rect::from_center_size(full.center(), wanted.min(full.size() - size(20.0, 20.0)));
+        ui.painter().rect_filled(area, 5.0, theme::BACKGROUND);
+        ui.scope_builder(UiBuilder::new().max_rect(area.shrink2(size(14.0, 10.0))), |ui| {
+            self.show_problem(ui);
+            if self.in_options {
+                self.show_options(ui);
+            } else if let Some(choice) = self.lobby.show(ui, &mut self.settings) {
+                self.choose(choice);
             }
-        }
+        });
         self.ask_password(ui);
         self.ask_room(ui);
+        self.ask_nick(ui);
+    }
+
+    fn show_options(&mut self, ui: &mut Ui) {
+        let waiting = self.shared.capturing.load(Ordering::Relaxed);
+        let mut close = !waiting && ui.input(|i| i.key_pressed(Key::Escape));
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Ajustes").font(theme::bold(19.0)));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| close |= ui.button("Listo").clicked());
+        });
+        theme::line(ui);
+        self.options.show(ui, &mut self.settings, &self.shared, false);
+        if close {
+            self.in_options = false;
+            self.options.close(&self.shared);
+            self.save();
+            self.lobby.refresh(ui.ctx());
+        }
+    }
+
+    /// Elegir nick. Sin uno no se puede entrar en ninguna sala.
+    fn ask_nick(&mut self, ui: &mut Ui) {
+        if !self.naming {
+            return;
+        }
+        let mut done = false;
+        theme::dialog(ui, "Elige tu nick", 320.0, |ui| {
+            let settings = &mut self.settings;
+            if settings.profiles.len() > 1 {
+                ComboBox::from_id_salt("quien").width(300.0).selected_text(title(settings.profile())).show_ui(
+                    ui,
+                    |ui| {
+                        for (i, profile) in settings.profiles.iter().enumerate() {
+                            ui.selectable_value(&mut settings.current, i, title(profile));
+                        }
+                    },
+                );
+            }
+            let nick = &mut settings.profile_mut().nick;
+            let edit = ui.add(TextEdit::singleline(nick).char_limit(MAX_NICK).desired_width(f32::INFINITY));
+            done = theme::focus(ui, &edit);
+            let ready = !nick.trim().is_empty();
+            done |= ui.add_enabled(ready, Button::new("Listo")).clicked();
+            done &= ready;
+        });
+        if done {
+            self.naming = false;
+            self.save();
+        }
     }
 
     fn ask_room(&mut self, ui: &mut Ui) {
@@ -399,42 +452,10 @@ impl Screen {
         }
     }
 
-    fn tabs(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            for (tab, name) in [(Tab::Rooms, "Salas"), (Tab::Options, "Ajustes")] {
-                let text = RichText::new(name).font(theme::bold(16.0));
-                if ui.selectable_label(self.tab == tab, text).clicked() && self.tab != tab {
-                    self.tab = tab;
-                    self.options.close(&self.shared);
-                    self.save();
-                    self.lobby.refresh(ui.ctx());
-                }
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if self.settings.profiles.len() > 1 {
-                    let settings = &mut self.settings;
-                    ComboBox::from_id_salt("quien").selected_text(title(settings.profile())).show_ui(ui, |ui| {
-                        for (i, profile) in settings.profiles.iter().enumerate() {
-                            ui.selectable_value(&mut settings.current, i, title(profile));
-                        }
-                    });
-                } else {
-                    let nick = &mut self.settings.profile_mut().nick;
-                    ui.add(TextEdit::singleline(nick).char_limit(MAX_NICK).hint_text("Tu nick").desired_width(180.0));
-                }
-                if self.settings.profile().nick.trim().is_empty() {
-                    ui.colored_label(theme::GOLD, "Escribe tu nick para poder entrar");
-                } else {
-                    ui.weak("Juegas como");
-                }
-            });
-        });
-    }
-
     fn show_problem(&mut self, ui: &mut Ui) {
         let Some(problem) = &self.problem else { return };
         let (mut again, mut dismiss) = (false, false);
-        egui::Frame::new().fill(theme::RAISED).corner_radius(6).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+        egui::Frame::new().fill(theme::DARK).corner_radius(5).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(theme::BAD, &problem.text);
                 if problem.retry && self.last.is_some() {
@@ -455,6 +476,8 @@ impl Screen {
     fn choose(&mut self, choice: Choice) {
         self.problem = None;
         match choice {
+            Choice::Options => self.in_options = true,
+            Choice::Nick => self.naming = true,
             Choice::Create => {
                 if self.settings.room_name.trim().is_empty() {
                     self.settings.room_name = match self.settings.profile().nick.trim() {
@@ -481,28 +504,17 @@ impl Screen {
     fn ask_password(&mut self, ui: &mut Ui) {
         let Some((visit, typed)) = &mut self.asking else { return };
         let (mut go, mut cancel) = (false, ui.input(|i| i.key_pressed(Key::Escape)));
-        egui::Window::new("Contraseña")
-            .title_bar(false)
-            .resizable(false)
-            .collapsible(false)
-            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ui.ctx(), |ui| {
-                ui.set_width(320.0);
-                ui.label(RichText::new(if visit.name.is_empty() { "Sala privada" } else { &visit.name }).strong());
-                let label = ui.label("Contraseña");
-                let edit = ui
-                    .add(TextEdit::singleline(typed).password(true).char_limit(30).desired_width(f32::INFINITY))
-                    .labelled_by(label.id);
-                if ui.memory(|m| m.focused().is_none()) && !edit.lost_focus() {
-                    edit.request_focus();
-                }
-                go = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                ui.horizontal(|ui| {
-                    let button = Button::new(RichText::new("Entrar").color(Color32::WHITE)).fill(theme::ACCENT);
-                    go |= ui.add(button).clicked();
-                    cancel |= ui.button("Cancelar").clicked();
-                });
+        theme::dialog(ui, "Contraseña", 320.0, |ui| {
+            ui.label(if visit.name.is_empty() { "Sala privada" } else { &visit.name });
+            let edit = TextEdit::singleline(typed).password(true).char_limit(30).desired_width(f32::INFINITY);
+            let edit = ui.add(edit);
+            edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Contraseña"));
+            go = theme::focus(ui, &edit);
+            ui.horizontal(|ui| {
+                go |= ui.button("Entrar").clicked();
+                cancel |= ui.button("Cancelar").clicked();
             });
+        });
         if go && !typed.is_empty() {
             let visit = Visit { password: Some(typed.clone()), ..visit.clone() };
             self.enter(visit);
@@ -514,12 +526,16 @@ impl Screen {
 
 /// Una espera que se puede cancelar.
 fn waiting(ui: &mut Ui, text: &str) -> bool {
-    let cancel = ui.vertical_centered(|ui| {
-        ui.add_space(ui.available_height() * 0.4);
-        ui.spinner();
-        ui.label(text);
-        ui.add_space(12.0);
-        ui.button("Cancelar").clicked()
+    theme::stripes(ui.painter());
+    let mut cancel = false;
+    theme::dialog(ui, "Conectando", 340.0, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space(8.0);
+            ui.spinner();
+            ui.label(text);
+            ui.add_space(8.0);
+            cancel = ui.button("Cancelar").clicked();
+        });
     });
-    cancel.inner
+    cancel
 }

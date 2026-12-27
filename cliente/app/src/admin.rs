@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use egui::{Align2, Button, Color32, ComboBox, Key, Popup, Response, RichText, TextEdit, Ui};
+use egui::{Button, ComboBox, Popup, Response, RichText, TextEdit, Ui};
 use nucleo::{
     event::{Action, MAX_REASON},
     room::{Player, Room},
@@ -12,13 +12,15 @@ use red::session::{Rejection, Session};
 
 use crate::{
     create::password_box,
-    field,
     maps::{self, Maps, Picked},
     theme,
 };
 
 /// Los límites que ofrece la web. 0 es sin límite.
 const LIMITS: std::ops::RangeInclusive<i32> = 0..=14;
+
+/// El ancho de los botones que mueven a todos.
+pub const TOOLS: f32 = 84.0;
 
 /// Una expulsión a medio decidir.
 struct Removal {
@@ -70,25 +72,30 @@ impl Admin {
         self.maps.get_or_insert_with(|| Maps::new(self.folder.clone()))
     }
 
+    /// La columna de la izquierda: mover a todos a la vez.
     pub fn team_tools(ui: &mut Ui, room: &Room, session: &Session) {
-        ui.horizontal(|ui| {
-            let auto = ui.button("Automático").on_hover_text("Manda al primer espectador a cada equipo");
-            if auto.clicked() {
-                session.command(&Action::AutoTeams);
+        let button = |ui: &mut Ui, text: &str, tip: &str| {
+            ui.add_sized([TOOLS, 28.0], Button::new(text)).on_hover_text(tip).clicked()
+        };
+        if button(ui, "Auto", "Manda al primer espectador a cada equipo") {
+            session.command(&Action::AutoTeams);
+        }
+        if button(ui, "Al azar", "Mezcla a quienes están en los equipos") {
+            shuffle(room).iter().for_each(|action| session.command(action));
+        }
+        let (text, tip) = if room.teams_locked {
+            ("Abrir", "Los equipos están cerrados: que cada uno elija el suyo")
+        } else {
+            ("Cerrar", "Que nadie cambie de equipo por su cuenta")
+        };
+        if button(ui, text, tip) {
+            session.command(&Action::LockTeams(!room.teams_locked));
+        }
+        if button(ui, "Vaciar", "Pasa a todos a espectadores") {
+            for player in room.players.iter().filter(|p| p.team != Team::Spectators) {
+                session.command(&Action::SetTeam { player: player.id, team: Team::Spectators });
             }
-            if ui.button("Al azar").on_hover_text("Mezcla a quienes están en los equipos").clicked() {
-                shuffle(room).iter().for_each(|action| session.command(action));
-            }
-            if ui.button("Vaciar").on_hover_text("Pasa a todos a espectadores").clicked() {
-                for player in room.players.iter().filter(|p| p.team != Team::Spectators) {
-                    session.command(&Action::SetTeam { player: player.id, team: Team::Spectators });
-                }
-            }
-            let mut locked = room.teams_locked;
-            if ui.checkbox(&mut locked, "Equipos cerrados").clicked() {
-                session.command(&Action::LockTeams(locked));
-            }
-        });
+        }
     }
 
     /// Lo que se puede hacer con un jugador: arrastrarlo o abrir su menú.
@@ -99,7 +106,7 @@ impl Admin {
         let content = |ui: &mut Ui| {
             for (team, text) in [(Team::Red, "Al rojo"), (Team::Spectators, "A espectadores"), (Team::Blue, "Al azul")]
             {
-                let text = RichText::new(text).color(field::team_color(team));
+                let text = RichText::new(text).color(theme::team(team));
                 if ui.add_enabled(player.team != team, Button::new(text)).clicked() {
                     order = Some(Action::SetTeam { player: player.id, team });
                 }
@@ -131,7 +138,7 @@ impl Admin {
         if !over || !egui::DragAndDrop::has_payload_of_type::<Dragged>(ui.ctx()) {
             return None;
         }
-        ui.painter().rect_stroke(column, 6.0, (1.5, theme::ACCENT), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(column, 6.0, (1.5, theme::HOVER), egui::StrokeKind::Outside);
         if !ui.input(|i| i.pointer.any_released()) {
             return None;
         }
@@ -139,17 +146,25 @@ impl Admin {
         Some(Action::SetTeam { player: dragged.0, team })
     }
 
-    pub fn game_tools(&mut self, ui: &mut Ui, room: &Room, session: &Session) {
+    /// Límites y estadio. Quien no administra solo los ve. Devuelve si quiere guardar el mapa.
+    pub fn limits(&mut self, ui: &mut Ui, room: &Room, session: &Session, admin: bool) -> bool {
         let stopped = room.game.is_none();
-        ui.horizontal(|ui| {
-            for (name, unit, now, action) in [
-                ("Tiempo", " min", room.time_limit, Action::TimeLimit as fn(i32) -> Action),
-                ("Goles", "", room.score_limit, Action::ScoreLimit),
-            ] {
-                let text = |limit| if limit == 0 { "Sin límite".into() } else { format!("{limit}{unit}") };
+        let row = |ui: &mut Ui, name: &str, content: &mut dyn FnMut(&mut Ui)| {
+            ui.horizontal(|ui| {
+                let left = ui.cursor().left();
                 ui.label(name);
-                ui.add_enabled_ui(stopped, |ui| {
-                    ComboBox::from_id_salt(name).selected_text(text(now)).width(92.0).show_ui(ui, |ui| {
+                ui.add_space((left + 90.0 - ui.cursor().left()).max(0.0));
+                content(ui);
+            });
+        };
+        for (name, unit, now, action) in [
+            ("Tiempo", " min", room.time_limit, Action::TimeLimit as fn(i32) -> Action),
+            ("Goles", "", room.score_limit, Action::ScoreLimit),
+        ] {
+            let text = |limit| if limit == 0 { "Sin límite".into() } else { format!("{limit}{unit}") };
+            row(ui, name, &mut |ui| {
+                ui.add_enabled_ui(admin && stopped, |ui| {
+                    ComboBox::from_id_salt(name).selected_text(text(now)).width(100.0).show_ui(ui, |ui| {
                         for limit in LIMITS {
                             if ui.selectable_label(limit == now, text(limit)).clicked() && limit != now {
                                 session.command(&action(limit));
@@ -157,35 +172,40 @@ impl Admin {
                         }
                     });
                 });
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("Mapa");
-            ui.add(egui::Label::new(RichText::new(maps::name(&room.stadium)).strong()).truncate());
-        });
-        ui.horizontal(|ui| {
-            let big = |text: &str| Button::new(RichText::new(text).color(Color32::WHITE)).fill(theme::ACCENT);
-            match &room.game {
-                None => {
-                    if ui.add(big("Empezar partida")).clicked() {
-                        session.command(&Action::StartGame);
-                    }
+            });
+        }
+        let mut save = false;
+        row(ui, "Estadio", &mut |ui| {
+            let own = room.stadium.builtin.is_none();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if admin && ui.add_enabled(stopped, Button::new("Elegir")).clicked() {
+                    self.pick_map();
                 }
-                Some(game) => {
-                    let paused = game.is_paused();
-                    let text = if paused { "Seguir" } else { "Pausar" };
-                    if ui.add(big(text)).on_hover_text("P").clicked() {
-                        session.command(&Action::Pause(!paused));
-                    }
-                    if ui.button("Parar partida").clicked() {
-                        session.command(&Action::StopGame);
-                    }
-                }
-            }
-            if ui.add_enabled(stopped, Button::new("Elegir mapa…")).clicked() {
-                self.pick_map();
-            }
+                save = own && ui.button("Guardar").on_hover_text("En tu carpeta de mapas").clicked();
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let name = RichText::new(maps::name(&room.stadium));
+                    let name = name.color(if own { theme::GOLD } else { theme::TEXT });
+                    ui.add(egui::Label::new(name).truncate());
+                });
+            });
         });
+        save
+    }
+
+    pub fn match_tools(ui: &mut Ui, room: &Room, session: &Session) {
+        let Some(game) = &room.game else {
+            if ui.add(Button::new("▶  Empezar partida")).clicked() {
+                session.command(&Action::StartGame);
+            }
+            return;
+        };
+        if ui.add(Button::new("■  Parar partida")).clicked() {
+            session.command(&Action::StopGame);
+        }
+        let paused = game.is_paused();
+        if ui.button(if paused { "Seguir" } else { "Pausa" }).on_hover_text("P").clicked() {
+            session.command(&Action::Pause(!paused));
+        }
     }
 
     /// Lo que solo puede cambiar quien creó la sala.
@@ -245,12 +265,12 @@ impl Admin {
             return;
         }
         let (mut go, mut cancel) = (false, false);
-        dialog(ui, "Expulsar", |ui| {
-            ui.label(RichText::new(format!("Expulsar a {}", removal.name)).strong());
+        theme::dialog(ui, "Expulsar", 340.0, |ui| {
+            ui.label(RichText::new(&removal.name).strong());
             let label = ui.label("Motivo (lo verán todos)");
             let edit = TextEdit::singleline(&mut removal.reason).char_limit(MAX_REASON).hint_text("Sin motivo");
             let edit = ui.add(edit.desired_width(f32::INFINITY)).labelled_by(label.id);
-            go = focus(ui, &edit);
+            go = theme::focus(ui, &edit);
             ui.checkbox(&mut removal.ban, "Vetar: no podrá volver a entrar");
             ui.horizontal(|ui| {
                 go |= ui.button(if removal.ban { "Vetar" } else { "Expulsar" }).clicked();
@@ -270,9 +290,9 @@ impl Admin {
     fn show_password(&mut self, ui: &mut Ui, session: &Session) -> Option<String> {
         let password = self.password.as_mut()?;
         let (mut go, mut cancel) = (false, false);
-        dialog(ui, "Cambiar contraseña", |ui| {
+        theme::dialog(ui, "Cambiar contraseña", 340.0, |ui| {
             let edit = password_box(ui, password);
-            go = focus(ui, &edit);
+            go = theme::focus(ui, &edit);
             ui.weak("Los que ya están dentro se quedan");
             ui.horizontal(|ui| {
                 go |= ui.button("Guardar").clicked();
@@ -289,26 +309,6 @@ impl Admin {
         }
         news
     }
-}
-
-fn dialog(ui: &mut Ui, name: &str, content: impl FnOnce(&mut Ui)) {
-    egui::Window::new(name)
-        .title_bar(false)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-        .show(ui.ctx(), |ui| {
-            ui.set_width(340.0);
-            content(ui);
-        });
-}
-
-/// Pone el cursor en la única caja de la ventana. Devuelve si se pulsó Enter en ella.
-fn focus(ui: &Ui, edit: &Response) -> bool {
-    if ui.memory(|m| m.focused().is_none()) && !edit.lost_focus() {
-        edit.request_focus();
-    }
-    edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
 }
 
 /// Reparte otra vez a quienes juegan. Si no juega nadie, a todos.

@@ -2,15 +2,25 @@
 
 use std::sync::atomic::Ordering;
 
-use egui::{Align, Button, ComboBox, DragValue, Grid, Layout, RichText, ScrollArea, Slider, TextEdit, Ui};
+use egui::{
+    Align, Button, ComboBox, DragValue, Grid, Layout, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, vec2 as size,
+};
+use nucleo::{
+    event::{Action, Event},
+    room::Room,
+    stadium::{Team, vec2},
+};
 use red::{identity::Identity, sync::EXTRAPOLATION};
 use winit::keyboard::KeyCode;
 
 use crate::{
     Shared,
+    field::{self, Shot},
     keys::{ACTIONS, Controls, label},
-    lock, recordings,
-    settings::{self, CHAT_HEIGHT, FPS, FrameRate, MAX_NICK, Profile, RESOLUTION, Settings},
+    lock,
+    look::{Look, MODES, Mode, NAME_SIZE, STRIPE},
+    recordings,
+    settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, Profile, RESOLUTION, Settings},
     theme,
 };
 
@@ -22,8 +32,32 @@ enum Wanted {
     Message,
 }
 
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Tab {
+    #[default]
+    Graphics,
+    Screen,
+    Chat,
+    Sound,
+    Keys,
+    Game,
+    Profile,
+}
+
+const TABS: [(Tab, &str); 7] = [
+    (Tab::Graphics, "Gráficos"),
+    (Tab::Screen, "Pantalla"),
+    (Tab::Chat, "Chat"),
+    (Tab::Sound, "Sonido"),
+    (Tab::Keys, "Teclas"),
+    (Tab::Game, "Partida"),
+    (Tab::Profile, "Perfil"),
+];
+
 #[derive(Default)]
 pub struct Options {
+    tab: Tab,
+    preview: Option<Preview>,
     wanted: Option<Wanted>,
     key_problem: bool,
     new_message: String,
@@ -39,16 +73,31 @@ impl Options {
     /// `playing` esconde lo que no se puede cambiar dentro de una sala.
     pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared, playing: bool) {
         self.take_key(settings, shared);
-        ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
-            ui.set_max_width(640.0);
-            if !playing {
-                section(ui, "Perfil", |ui| self.profile(ui, settings, shared));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for (tab, name) in TABS {
+                if (tab != Tab::Profile || !playing) && ui.add(Button::selectable(self.tab == tab, name)).clicked() {
+                    self.tab = tab;
+                }
             }
-            section(ui, "Teclas", |ui| self.keys(ui, settings, shared));
-            section(ui, "Atajos de chat", |ui| self.messages(ui, settings, shared));
-            section(ui, "Sonido", |ui| sound(ui, settings));
-            section(ui, "Imagen", |ui| video(ui, settings));
-            section(ui, "Partida", |ui| game(ui, settings));
+        });
+        ui.add_space(6.0);
+        ScrollArea::vertical().id_salt(self.tab as u8).auto_shrink(false).show(ui, |ui| match self.tab {
+            Tab::Graphics => {
+                let preview = self.preview.get_or_insert_with(Preview::new);
+                graphics(ui, settings, preview);
+            }
+            Tab::Screen => screen(ui, settings),
+            Tab::Chat => {
+                chat(ui, settings);
+                ui.add_space(8.0);
+                ui.label(RichText::new("Atajos").font(theme::bold(15.0)));
+                self.messages(ui, settings, shared);
+            }
+            Tab::Sound => sound(ui, settings),
+            Tab::Keys => self.keys(ui, settings, shared),
+            Tab::Game => game(ui, settings),
+            Tab::Profile => self.profile(ui, settings, shared),
         });
         *lock(&shared.controls) = settings.controls.clone();
     }
@@ -231,7 +280,7 @@ impl Options {
                 settings.profiles.push(Profile { id, nick, avatar: String::new() });
                 settings.current = settings.profiles.len() - 1;
                 settings.save();
-                *self = Self { news: Some(("Perfil creado".into(), false)), ..Self::default() };
+                *self = Self { news: Some(("Perfil creado".into(), false)), tab: Tab::Profile, ..Self::default() };
             }
             Err(_) => self.news = Some(("Windows no dejó guardar la clave. No se ha creado el perfil".into(), true)),
         }
@@ -255,14 +304,6 @@ pub fn title(profile: &Profile) -> String {
     if profile.nick.trim().is_empty() { "Sin nick".into() } else { profile.nick.clone() }
 }
 
-fn section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
-    ui.add_space(10.0);
-    ui.label(RichText::new(title).font(theme::bold(16.0)));
-    content(ui);
-    ui.add_space(8.0);
-    ui.separator();
-}
-
 fn percent(ui: &mut Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>, name: &str) {
     let slider = Slider::new(value, range).custom_formatter(|v, _| format!("{:.0} %", v * 100.0));
     let parse = |text: &str| text.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0);
@@ -276,7 +317,7 @@ fn sound(ui: &mut Ui, settings: &mut Settings) {
     ui.checkbox(&mut settings.crowd_sound, "Público, según lo cerca que esté la pelota de una portería");
 }
 
-fn video(ui: &mut Ui, settings: &mut Settings) {
+fn screen(ui: &mut Ui, settings: &mut Settings) {
     ui.checkbox(&mut settings.fullscreen, "Pantalla completa (F11)");
     ui.horizontal(|ui| {
         ui.label("Imágenes por segundo");
@@ -295,7 +336,6 @@ fn video(ui: &mut Ui, settings: &mut Settings) {
 }
 
 fn game(ui: &mut Ui, settings: &mut Settings) {
-    ui.add(Slider::new(&mut settings.chat_height, CHAT_HEIGHT).fixed_decimals(0).text("Alto del chat"));
     // Los valores raros se quedan para el comando: en la barra solo estorban.
     let range = settings.extrapolation.min(0)..=settings.extrapolation.max(100).min(*EXTRAPOLATION.end());
     ui.add(Slider::new(&mut settings.extrapolation, range).suffix(" ms").text("Extrapolación"));
@@ -307,4 +347,110 @@ fn game(ui: &mut Ui, settings: &mut Settings) {
             recordings::open_folder();
         }
     });
+}
+
+fn chat(ui: &mut Ui, settings: &mut Settings) {
+    percent(ui, &mut settings.chat_opacity, CHAT_OPACITY, "Opacidad del fondo");
+    ui.add(Slider::new(&mut settings.chat_height, CHAT_HEIGHT).fixed_decimals(0).text("Alto"));
+    ui.add(Slider::new(&mut settings.chat_focus_height, CHAT_HEIGHT).fixed_decimals(0).text("Alto al escribir"));
+    ui.checkbox(&mut settings.chat_wide, "Fondo de lado a lado");
+}
+
+/// El modo y todo lo que se puede cambiar en él.
+fn graphics(ui: &mut Ui, settings: &mut Settings, preview: &Preview) {
+    ui.horizontal(|ui| {
+        for (mode, _, name) in MODES {
+            ui.selectable_value(&mut settings.mode, mode, name);
+        }
+        ui.weak(match settings.mode {
+            Mode::Classic => "Como HaxBall",
+            Mode::Light => "Colores lisos: lo que menos cuesta dibujar",
+        });
+    });
+    preview.draw(ui, settings);
+    let mode = settings.mode;
+    let look = settings.look_mut();
+    ui.columns(2, |columns| {
+        let ui = &mut columns[0];
+        let mut own = look.grass.is_some();
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut own, "Césped de otro color").clicked() {
+                look.grass = own.then_some([0x4f, 0x8a, 0x58]);
+            }
+            if let Some(grass) = &mut look.grass {
+                ui.color_edit_button_srgb(grass);
+            }
+        });
+        for (color, name) in [(&mut look.red, "Equipo rojo"), (&mut look.blue, "Equipo azul")] {
+            ui.horizontal(|ui| {
+                ui.color_edit_button_srgb(color);
+                ui.label(name);
+            });
+        }
+        ui.checkbox(&mut look.room_colors, "Usar los colores que ponga la sala");
+        percent(ui, &mut look.stripes, 0.0..=1.0, "Franjas");
+        if look.stripes > 0.0 {
+            ui.add(Slider::new(&mut look.stripe_width, STRIPE).fixed_decimals(0).text("Ancho de franja"));
+        }
+        let ui = &mut columns[1];
+        percent(ui, &mut look.ring, 0.0..=1.0, "Tu aro");
+        ui.checkbox(&mut look.names, "Nombres");
+        ui.add_enabled_ui(look.names, |ui| {
+            ui.checkbox(&mut look.own_name, "También el tuyo");
+            ui.add(Slider::new(&mut look.name_size, NAME_SIZE).fixed_decimals(0).text("Tamaño del nombre"));
+        });
+        ui.checkbox(&mut look.avatars, "Avatares");
+        ui.checkbox(&mut look.typing, "Globo de quien escribe");
+        ui.checkbox(&mut look.arrows, "Flechas hacia lo que no se ve");
+    });
+    let original = Look::new(mode);
+    if ui.add_enabled(*look != original, Button::new("Dejarlo como venía")).clicked() {
+        *look = original;
+    }
+    ui.weak("Cada modo recuerda lo suyo. Los cambios solo los ves tú.");
+}
+
+/// Una jugada quieta donde se ve cada cambio.
+struct Preview(Room);
+
+impl Preview {
+    fn new() -> Self {
+        let mut room = Room::new("".into());
+        let mut apply = |action| room.apply(Event { by: 0, action }, &mut ());
+        let players =
+            [(7, "Tato", Team::Red), (10, "Luih", Team::Red), (5, "Kaiser", Team::Blue), (1, "Gato", Team::Blue)];
+        for (id, name, team) in players {
+            apply(Action::Join {
+                id,
+                name: Some(name.into()),
+                flag: None,
+                avatar: Some(id.to_string().as_str().into()),
+            });
+            apply(Action::SetTeam { player: id, team });
+        }
+        apply(Action::StartGame);
+        let places = [(7, (150.0, -45.0)), (10, (235.0, 15.0)), (5, (290.0, -26.0)), (1, (350.0, 20.0))];
+        for player in &mut room.players {
+            player.typing = player.id == 5;
+        }
+        let discs = room.players.iter().map(|p| (p.id, p.disc)).collect::<Vec<_>>();
+        if let Some(game) = &mut room.game {
+            for (id, (x, y)) in places {
+                let disc = discs.iter().find(|(player, _)| *player == id).and_then(|(_, disc)| *disc);
+                if let Some(disc) = disc.and_then(|disc| game.discs.get_mut(disc)) {
+                    disc.pos = vec2(x, y);
+                }
+            }
+            if let Some(ball) = game.discs.first_mut() {
+                ball.pos = vec2(268.0, 22.0);
+            }
+        }
+        Self(room)
+    }
+
+    fn draw(&self, ui: &mut Ui, settings: &Settings) {
+        let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 150.0), Sense::hover());
+        let shot = Shot { camera: vec2(260.0, 0.0), scale: 1.1, clear: rect };
+        field::draw(&ui.painter_at(rect), &self.0, 10, &shot, settings.mode, settings.look());
+    }
 }

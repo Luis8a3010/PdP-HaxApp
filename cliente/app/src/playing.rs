@@ -3,16 +3,15 @@
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::Ordering},
-    time::Instant,
 };
 
 use egui::{
-    Align2, Button, Color32, CursorIcon, FontId, Key, Label, Rect, RichText, ScrollArea, Sense, Ui, UiBuilder, pos2,
-    vec2 as size,
+    Align, Align2, Button, Color32, CornerRadius, CursorIcon, Id, Key, Label, Layout, Margin, Rect, RichText,
+    ScrollArea, Sense, Ui, UiBuilder, pos2, vec2 as size,
 };
 use nucleo::{
     event::Action,
-    room::{Room, phase},
+    room::{Player, Room},
     stadium::{Team, vec2},
 };
 use red::{
@@ -22,10 +21,13 @@ use red::{
 
 use crate::{
     Shared,
-    admin::Admin,
+    admin::{self, Admin},
     camera::Camera,
     chat::{Chat, Entry, Style, mentions},
-    field,
+    field::{self, Shot, team_color},
+    hud::{self, Banner},
+    keys,
+    look::Look,
     options::Options,
     recordings::Saving,
     settings::{CHAT_HEIGHT, Settings, VIEW_WIDTH},
@@ -48,13 +50,19 @@ pub struct Playing {
     menu: bool,
     options: Option<Options>,
     confirm_exit: bool,
-    banner: Option<(String, Color32, Instant)>,
+    banner: Option<Banner>,
+    /// Segundos de partida en la imagen anterior.
+    time: f64,
     /// Lo que la sala sabe: si se escribe, si se graba sola y la extrapolación.
     told: (bool, bool, i32),
 }
 
 impl Playing {
     pub fn new(session: Arc<Session>, room: Option<RoomId>, name: String, maps: PathBuf, settings: &Settings) -> Self {
+        let mut chat = Chat::default();
+        for line in help(settings) {
+            chat.say(line);
+        }
         Self {
             session,
             room,
@@ -62,12 +70,13 @@ impl Playing {
             admin: Admin::new(maps),
             name,
             camera: Camera::default(),
-            chat: Chat::default(),
+            chat,
             audio: Audio::open(),
             menu: false,
             options: None,
             confirm_exit: false,
             banner: None,
+            time: 0.0,
             told: (false, settings.record_matches, settings.extrapolation),
         }
     }
@@ -136,13 +145,15 @@ impl Playing {
         self.audio.set(settings.volume, if settings.crowd_sound { excitement(&room) } else { 0.0 });
 
         let full = ui.max_rect();
-        let split = (full.bottom() - settings.chat_height).max(full.top() + full.height() * 0.3);
-        let field_rect = Rect::from_min_max(full.min, pos2(full.right(), split));
-        let chat_rect = Rect::from_min_max(pos2(full.left(), split), full.max);
-        self.draw_field(ui, &room, me, field_rect, settings);
-        divider(ui, full, split, settings);
-
         let mut typing = was_typing;
+        let chat = self.chat_rect(ui, full, typing, settings);
+        let clear = Rect::from_min_max(full.min + size(0.0, hud::BAR), pos2(full.right(), chat.top()));
+        self.draw_field(ui, &room, me, clear, chat, settings);
+        self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0));
+        if self.menu_button(ui, full) {
+            (self.menu, self.confirm_exit) = (!self.menu, false);
+        }
+
         let names: Vec<_> = room
             .players
             .iter()
@@ -150,7 +161,11 @@ impl Playing {
             .filter_map(|p| p.name.as_ref())
             .map(ToString::to_string)
             .collect();
-        let builder = UiBuilder::new().max_rect(chat_rect.shrink(8.0));
+        let back = if settings.chat_wide { chat.with_min_x(full.left()).with_max_x(full.right()) } else { chat };
+        let fill = theme::BACKGROUND.gamma_multiply(settings.chat_opacity);
+        ui.painter().rect_filled(back, CornerRadius { nw: 5, ne: 5, ..CornerRadius::ZERO }, fill);
+        handle(ui, chat, settings);
+        let builder = UiBuilder::new().max_rect(chat.shrink2(size(10.0, 6.0)));
         let entry = ui.scope_builder(builder, |ui| self.chat.show(ui, &mut typing, &names)).inner;
         if let Some(entry) = entry {
             self.run(entry, &room, me, settings);
@@ -188,7 +203,7 @@ impl Playing {
         } else {
             self.admin.cancel();
         }
-        let leave = (self.menu || room.game.is_none()) && self.show_menu(ui, &room, me, field_rect, shared);
+        let leave = (self.menu || room.game.is_none()) && self.show_menu(ui, &room, me, clear, shared);
         if let Some(news) = self.admin.windows(ui, &room, &self.session) {
             self.chat.say(news);
         }
@@ -266,9 +281,19 @@ impl Playing {
         }
     }
 
-    fn draw_field(&mut self, ui: &mut Ui, room: &Room, me: i32, rect: Rect, settings: &mut Settings) {
+    /// Dónde va el chat. Crece si hace falta mientras se escribe.
+    fn chat_rect(&self, ui: &Ui, full: Rect, typing: bool, settings: &Settings) -> Rect {
+        let wanted = if typing { settings.chat_height.max(settings.chat_focus_height) } else { settings.chat_height };
+        let height = ui.ctx().animate_value_with_time(Id::unique("alto-chat"), wanted, 0.12);
+        // A los lados caben las medidas de la conexión.
+        let width = (full.width() - 2.0 * SIDE).clamp(200.0, 800.0);
+        let size = size(width, height.min(full.height() * 0.6));
+        Rect::from_min_size(pos2(full.center().x - width / 2.0, full.bottom() - size.y), size)
+    }
+
+    fn draw_field(&mut self, ui: &mut Ui, room: &Room, me: i32, clear: Rect, chat: Rect, settings: &mut Settings) {
         let (wheel, inside) =
-            ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos().is_some_and(|p| rect.contains(p))));
+            ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos().is_some_and(|p| !chat.contains(p))));
         if wheel != 0.0 && inside && !self.menu && self.options.is_none() && room.game.is_some() {
             let width = settings.view_width * (-wheel / 400.0).exp();
             settings.view_width = width.clamp(*VIEW_WIDTH.start(), *VIEW_WIDTH.end());
@@ -276,43 +301,57 @@ impl Playing {
         // El mapa puede limitar cuánto se ve, para que nadie juegue con ventaja.
         let limit = f32::from(room.stadium.max_view_width);
         let width = if limit > 0.0 { settings.view_width.min(limit) } else { settings.view_width };
-        let scale = rect.width() / width;
-        let view = vec2(f64::from(width), f64::from(rect.height() / scale));
+        let scale = clear.width() / width;
+        let view = vec2(f64::from(width), f64::from(clear.height() / scale));
         let seconds = f64::from(ui.input(|i| i.stable_dt.min(0.1)));
-        let camera = self.camera.follow(room, me, view, seconds);
+        let shot = Shot { camera: self.camera.follow(room, me, view, seconds), scale, clear };
 
-        let painter = ui.painter_at(rect);
-        field::draw(&painter, room, me, camera, scale);
-        field::score(&painter, room);
-        self.draw_health(ui, &painter, rect);
-        let Some(game) = &room.game else { return };
-        let (middle, high) = (rect.center(), pos2(rect.center().x, rect.top() + rect.height() * 0.25));
-        if game.pause > 0 {
-            field::label(&painter, middle, "PAUSA", 44.0, Color32::WHITE);
-        } else if let Some((text, color, until)) = &self.banner
-            && Instant::now() < *until
-        {
-            field::label(&painter, high, text, 40.0, *color);
-        } else if game.phase == phase::KICKOFF && room.player(me).is_some_and(|p| p.team == Team::Spectators) {
-            field::label(&painter, high, "Saque", 24.0, Color32::from_white_alpha(200));
+        let painter = ui.painter_at(ui.max_rect());
+        let (mode, look) = (settings.mode, settings.look());
+        field::draw(&painter, room, me, &shot, mode, look);
+        hud::score(&painter, room, mode, look);
+        let Some(game) = &room.game else {
+            self.time = 0.0;
+            return;
+        };
+        let limit = f64::from(room.time_limit) * 60.0;
+        if limit > 0.0 && self.time > 0.0 && self.time < limit && game.time >= limit && game.red == game.blue {
+            self.banner = Some(Banner::new(["Se acabó", "el tiempo"], Color32::WHITE));
+        }
+        self.time = game.time;
+        // Con la sala abierta el rótulo quedaría detrás de ella.
+        if game.pause > 0 && !self.menu {
+            hud::paused(&painter, clear, game.pause);
+        } else if self.banner.as_ref().is_some_and(|banner| !banner.show(&painter, clear)) {
+            self.banner = None;
         }
     }
 
-    fn draw_health(&self, ui: &Ui, painter: &egui::Painter, rect: Rect) {
+    /// Ping, imágenes por segundo y si se graba, en la esquina de abajo.
+    fn draw_health(&self, ui: &Ui, corner: egui::Pos2) {
         let health = self.session.health();
         let fps = 1.0 / ui.input(|i| i.stable_dt).max(0.001);
-        let mut text = format!("{:.0} ms · {fps:.0} FPS", health.ping);
-        let mut color = Color32::from_white_alpha(170);
-        if health.desynced {
-            text = format!("Desincronizado · {text}");
-            color = theme::BAD;
-        }
-        let corner = rect.right_top() + size(-10.0, 10.0);
-        let drawn = painter.text(corner, Align2::RIGHT_TOP, text, FontId::proportional(13.0), color);
+        let mut lines =
+            vec![(format!("Ping: {:.0}", health.ping), Color32::WHITE), (format!("FPS: {fps:.0}"), Color32::WHITE)];
         if health.recording {
-            let at = drawn.left_center() - size(12.0, 0.0);
-            painter.circle_filled(at, 5.0, Color32::from_rgb(235, 70, 60));
+            lines.insert(0, ("● Grabando".into(), Color32::from_rgb(255, 110, 100)));
         }
+        if health.desynced {
+            lines.insert(0, ("Sin sincronía".into(), theme::BAD));
+        }
+        let area = size(SIDE - 12.0, 8.0 + 19.0 * lines.len() as f32);
+        let rect = Rect::from_min_size(corner - size(0.0, area.y), area);
+        ui.painter().rect_filled(rect, 0.0, theme::BACKGROUND.gamma_multiply(0.45));
+        for (i, (text, color)) in lines.into_iter().enumerate() {
+            let at = rect.left_top() + size(6.0, 4.0 + 19.0 * i as f32);
+            ui.painter().text(at, Align2::LEFT_TOP, text, egui::FontId::proportional(13.5), color);
+        }
+    }
+
+    fn menu_button(&self, ui: &mut Ui, full: Rect) -> bool {
+        let rect = Rect::from_min_size(full.right_top() - size(78.0, 0.0), size(78.0, hud::BAR));
+        ui.painter().rect_filled(rect, CornerRadius { sw: 5, ..CornerRadius::ZERO }, theme::BACKGROUND);
+        ui.put(rect.shrink2(size(6.0, 4.0)), Button::new("Menú")).on_hover_text("Esc").clicked()
     }
 
     fn show_options(&mut self, ui: &mut Ui, shared: &Shared, settings: &mut Settings) -> bool {
@@ -323,111 +362,134 @@ impl Playing {
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
+            .frame(theme::frame())
             .anchor(Align2::CENTER_CENTER, size(0.0, 0.0))
             .show(ui.ctx(), |ui| {
                 ui.set_width((screen.width() - 80.0).min(660.0));
-                ui.set_max_height(screen.height() - 90.0);
+                // Siempre igual de alta, para que las pestañas no salten de sitio.
+                ui.set_height((screen.height() - 90.0).min(640.0));
                 ui.horizontal(|ui| {
-                    ui.heading("Ajustes");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new("Ajustes").font(theme::bold(19.0)));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         done = ui.button("Listo").clicked();
                     });
                 });
+                theme::line(ui);
                 options.show(ui, settings, shared, true);
             });
         done
     }
 
-    fn show_menu(&mut self, ui: &mut Ui, room: &Room, me: i32, rect: Rect, shared: &Shared) -> bool {
+    fn show_menu(&mut self, ui: &mut Ui, room: &Room, me: i32, clear: Rect, shared: &Shared) -> bool {
         let mut leave = false;
         let admin = room.player(me).is_some_and(|p| p.admin);
         let own = self.session.hosted();
-        // Con los mandos de administrador no cabe solo sobre la cancha.
+        // Deja ver el chat, menos en una ventana tan pequeña que no cabría.
         let screen = ui.max_rect();
-        let middle = if admin { screen.center() } else { rect.center() };
-        let others = if own.is_some() { 370.0 } else { 330.0 };
-        let list = if admin { (screen.height() - others).clamp(50.0, 240.0) } else { 240.0 };
-        egui::Window::new("Equipos")
+        let area = if clear.height() < 380.0 { screen } else { clear }.shrink(6.0);
+        let width = area.width().min(900.0) - 24.0;
+        let below = 216.0 + if admin { 34.0 } else { 0.0 } + if own.is_some() { 32.0 } else { 0.0 };
+        let list = (area.height() - below).clamp(70.0, 330.0);
+        egui::Window::new("Sala")
             .title_bar(false)
             .resizable(false)
             .collapsible(false)
-            .anchor(Align2::CENTER_CENTER, middle - screen.center())
-            // En una ventana pequeña no cabe entero.
+            .frame(theme::frame().inner_margin(Margin::symmetric(12, 8)))
+            .anchor(Align2::CENTER_CENTER, area.center() - screen.center())
             .show(ui.ctx(), |ui| {
-                let area = ScrollArea::vertical().max_height(screen.height() - 30.0);
-                area.min_scrolled_height(screen.height() - 30.0).show(ui, |ui| {
-                    ui.vertical_centered(|ui| ui.heading(&self.name));
-                    if room.game.is_none() {
-                        ui.vertical_centered(|ui| ui.weak("La partida no ha empezado"));
+                ui.set_width(width);
+                let spacing = ui.spacing_mut();
+                (spacing.button_padding.y, spacing.interact_size.y, spacing.item_spacing.y) = (3.0, 24.0, 5.0);
+                let height = area.height() - 16.0;
+                ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
+                    leave = self.header(ui, own.is_some(), shared);
+                    theme::line(ui);
+                    self.teams(ui, room, me, admin, list);
+                    ui.add_space(4.0);
+                    let mut save = false;
+                    centered(ui, 330.0, |ui| save = self.admin.limits(ui, room, &self.session, admin));
+                    if save {
+                        self.save_map(room);
                     }
-                    ui.add_space(8.0);
                     if admin {
-                        Admin::team_tools(ui, room, &self.session);
-                    }
-                    ui.columns(3, |columns| {
-                        let teams = [(Team::Red, "Rojo"), (Team::Spectators, "Espectadores"), (Team::Blue, "Azul")];
-                        for (ui, (team, name)) in columns.iter_mut().zip(teams) {
-                            ui.set_min_width(170.0);
-                            self.team(ui, room, me, team, name, list);
-                        }
-                    });
-                    ui.add_space(8.0);
-                    if admin {
-                        self.admin.game_tools(ui, room, &self.session);
                         self.admin.own_room(ui, &self.session);
-                        ui.separator();
-                    } else {
-                        if room.teams_locked {
-                            ui.weak("Equipos cerrados: solo los cambia un administrador");
-                        } else if room.game.is_some() {
-                            ui.weak("Con la partida en marcha solo un administrador cambia los equipos");
-                        }
+                        let width = if room.game.is_some() { 210.0 } else { 160.0 };
+                        centered(ui, width, |ui| {
+                            ui.horizontal(|ui| Admin::match_tools(ui, room, &self.session));
+                        });
+                    } else if room.teams_locked || room.game.is_some() {
+                        let why =
+                            if room.teams_locked { "Los equipos están cerrados" } else { "Hay partida en marcha" };
+                        ui.vertical_centered(|ui| ui.weak(format!("{why}: solo un administrador te cambia de equipo")));
                     }
-                    ui.horizontal(|ui| {
-                        if self.confirm_exit {
-                            let (question, yes) = if own.is_some() {
-                                ("¿Cerrar la sala? Saldrán todos", "Sí, cerrarla")
-                            } else {
-                                ("¿Salir de la sala?", "Sí, salir")
-                            };
-                            ui.label(question);
-                            leave = ui.button(yes).clicked();
-                            if ui.button("No").clicked() {
-                                self.confirm_exit = false;
-                            }
-                            return;
-                        }
-                        if room.game.is_some() && ui.button("Volver").clicked() {
-                            self.menu = false;
-                        }
-                        let recording = self.session.health().recording;
-                        if ui.button(if recording { "Dejar de grabar" } else { "Grabar" }).on_hover_text("F9").clicked()
-                        {
-                            self.toggle_recording();
-                        }
-                        let link = self.room.clone().or(own.as_ref().and_then(|h| h.room.clone()));
-                        if let Some(link) = link
-                            && ui.button("Copiar enlace").clicked()
-                        {
-                            ui.ctx().copy_text(address(&link));
-                            self.chat.say("Enlace de la sala copiado");
-                        }
-                        if room.stadium.builtin.is_none()
-                            && ui.button("Guardar mapa").on_hover_text("En tu carpeta de mapas").clicked()
-                        {
-                            self.save_map(room);
-                        }
-                        if ui.button("Ajustes").clicked() {
-                            self.options = Some(Options::default());
-                            // Las teclas dejan de mover mientras se cambian.
-                            shared.changing.store(true, Ordering::Relaxed);
-                        }
-                        self.confirm_exit =
-                            ui.button(if own.is_some() { "Cerrar la sala" } else { "Salir de la sala" }).clicked();
-                    });
                 });
             });
         leave
+    }
+
+    /// El nombre de la sala y sus botones. Devuelve si se quiere salir.
+    fn header(&mut self, ui: &mut Ui, own: bool, shared: &Shared) -> bool {
+        let mut leave = false;
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if self.confirm_exit {
+                    if ui.button("No").clicked() {
+                        self.confirm_exit = false;
+                    }
+                    leave = ui.button(if own { "Sí, cerrarla" } else { "Sí, salir" }).clicked();
+                    ui.label(if own { "¿Cerrar la sala? Saldrán todos" } else { "¿Salir de la sala?" });
+                    return;
+                }
+                self.confirm_exit = ui.button(if own { "Cerrar sala" } else { "Salir" }).clicked();
+                if ui.button("Ajustes").clicked() {
+                    self.options = Some(Options::default());
+                    // Las teclas dejan de mover mientras se cambian.
+                    shared.changing.store(true, Ordering::Relaxed);
+                }
+                let link = self.room.clone().or(self.session.hosted().and_then(|h| h.room));
+                if let Some(link) = link
+                    && ui.button("Enlace").on_hover_text("Copia el enlace de la sala").clicked()
+                {
+                    ui.ctx().copy_text(address(&link));
+                    self.chat.say("Enlace de la sala copiado");
+                }
+                let recording = self.session.health().recording;
+                let dot = if recording { Color32::from_rgb(235, 70, 60) } else { theme::QUIET };
+                if ui.button(RichText::new("● Grabar").color(dot)).on_hover_text("F9").clicked() {
+                    self.toggle_recording();
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(Label::new(RichText::new(&self.name).font(theme::bold(19.0))).truncate());
+                });
+            });
+        });
+        leave
+    }
+
+    fn teams(&mut self, ui: &mut Ui, room: &Room, me: i32, admin: bool, height: f32) {
+        const GAP: f32 = 8.0;
+        let tools = if admin { admin::TOOLS + GAP } else { 0.0 };
+        let width = ((ui.available_width() - tools - 2.0 * GAP) / 3.0).min(220.0);
+        let used = tools + 3.0 * width + 2.0 * GAP;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space((ui.available_width() - used).max(0.0) / 2.0);
+            if admin {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    ui.add_space(((height + 34.0 - 130.0) / 2.0).max(0.0));
+                    Admin::team_tools(ui, room, &self.session);
+                });
+                ui.add_space(GAP);
+            }
+            for (team, name) in [(Team::Red, "Rojo"), (Team::Spectators, "Espectadores"), (Team::Blue, "Azul")] {
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    self.team(ui, room, me, team, name, height);
+                });
+                ui.add_space(GAP);
+            }
+        });
     }
 
     fn team(&mut self, ui: &mut Ui, room: &Room, me: i32, team: Team, name: &str, height: f32) {
@@ -435,64 +497,74 @@ impl Playing {
         let admin = own.is_some_and(|p| p.admin);
         let free = admin || !room.teams_locked && room.game.is_none();
         let allowed = free && own.is_some_and(|p| p.team != team);
-        let button = Button::new(RichText::new(name).color(field::team_color(team)).strong());
-        if ui.add_enabled(allowed, button.min_size(size(170.0, 30.0))).clicked() {
-            self.session.set_team(team);
-        }
-        let top = ui.min_rect().left_top();
-        let mut order = None;
-        ScrollArea::vertical().id_salt(name).max_height(height).auto_shrink([false, true]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.spacing_mut().interact_size.y = 24.0;
-            for player in room.players.iter().filter(|p| p.team == team) {
-                let mut text = player.name.as_ref().map(ToString::to_string).unwrap_or_default();
-                if player.admin {
-                    text.push_str(" ★");
-                }
-                let mut text = RichText::new(text);
-                if player.id == me {
-                    text = text.font(theme::bold(14.5));
-                }
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new(player.ping.to_string()).small().color(theme::QUIET));
-                        let flag = player.flag.as_ref().map(|f| f.to_string().to_uppercase()).unwrap_or_default();
-                        ui.label(RichText::new(flag).small().color(theme::QUIET));
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            if !admin {
-                                ui.add(Label::new(text).truncate());
-                                return;
-                            }
-                            let label = Label::new(text).truncate().selectable(false);
-                            let label = ui.add(label.sense(Sense::click_and_drag()));
-                            let label = label.on_hover_cursor(CursorIcon::PointingHand);
-                            order = self.admin.player(&label, player, me).or(order.take());
-                        });
-                    });
-                });
+        let button = Button::new(RichText::new(name).color(theme::team(team)));
+        ui.vertical_centered(|ui| {
+            if ui.add_enabled(allowed, button.min_size(size(110.0, 28.0))).clicked() {
+                self.session.set_team(team);
             }
         });
+        let list = Rect::from_min_size(ui.cursor().left_top(), size(ui.available_width(), height));
+        ui.painter().rect_filled(list, 0.0, theme::DARK);
+        let mut order = None;
+        let inside = UiBuilder::new().max_rect(list.shrink(3.0));
+        ui.scope_builder(inside, |ui| {
+            ScrollArea::vertical().id_salt(name).max_height(height - 6.0).auto_shrink(false).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for player in room.players.iter().filter(|p| p.team == team) {
+                    order = self.row(ui, player, me, admin).or(order.take());
+                }
+            });
+        });
+        ui.expand_to_include_rect(list);
         if admin {
-            // Las tres columnas valen enteras, también la de un equipo vacío.
-            let tallest = (room.players.len() as f32 * 24.0).max(60.0).min(height) + 40.0;
-            let column = Rect::from_min_size(top, size(ui.available_width(), tallest));
-            // Y miden lo mismo para que la ventana no salte bajo el ratón al mover a alguien.
-            ui.add_space((column.bottom() - ui.min_rect().bottom()).max(0.0));
-            order = Admin::drop_zone(ui, column, team).or(order);
+            order = Admin::drop_zone(ui, list, team).or(order);
         }
         if let Some(order) = order {
             self.session.command(&order);
         }
     }
 
+    /// Un jugador de la lista: país, nombre y ping. Los administradores van en dorado.
+    fn row(&mut self, ui: &mut Ui, player: &Player, me: i32, admin: bool) -> Option<Action> {
+        let mut order = None;
+        let area = Rect::from_min_size(ui.cursor().left_top(), size(ui.available_width(), 26.0));
+        if ui.rect_contains_pointer(area) {
+            ui.painter().rect_filled(area, 0.0, theme::ROW_HOVER.gamma_multiply(0.6));
+        }
+        ui.allocate_ui_with_layout(area.size(), Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.add_space(3.0);
+            ui.label(RichText::new(player.ping.to_string()).size(13.0));
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add_space(3.0);
+                let flag = player.flag.as_ref().map(|f| f.to_string().to_uppercase()).unwrap_or_default();
+                ui.add_sized([20.0, 20.0], Label::new(RichText::new(flag).size(11.0).color(theme::QUIET)));
+                let font = if player.id == me { theme::bold(14.5) } else { egui::FontId::proportional(14.5) };
+                let name = player.name.as_ref().map(ToString::to_string).unwrap_or_default();
+                let name = RichText::new(name).font(font).color(if player.admin { theme::GOLD } else { theme::TEXT });
+                let label = Label::new(name).truncate();
+                if !admin {
+                    ui.add(label);
+                    return;
+                }
+                let label = ui.add(label.selectable(false).sense(Sense::click_and_drag()));
+                order = self.admin.player(&label.on_hover_cursor(CursorIcon::PointingHand), player, me);
+            });
+        });
+        order
+    }
+
     fn note(&mut self, notice: &Notice, settings: &Settings) {
         let mention = matches!(notice, Notice::Chat { text, .. } if mentions(text, settings.profile().nick.trim()));
         if let Some((text, color, mut style)) = line(notice) {
-            style.mention = mention;
+            style.bold |= mention;
             self.chat.add(text, color, style);
         }
-        if let Some((text, color)) = banner(notice) {
-            self.banner = Some((text, color, Instant::now() + std::time::Duration::from_millis(2500)));
+        if *notice == Notice::GameStarted {
+            self.menu = false;
+        }
+        if let Some(banner) = banner(notice, settings.look()) {
+            self.banner = Some(banner);
         }
         if let Some(sound) = sound(notice, mention, settings) {
             self.audio.play(sound);
@@ -504,17 +576,43 @@ fn address(room: &RoomId) -> String {
     format!("https://www.haxball.com/play?c={}", room.as_str())
 }
 
-/// La raya entre la cancha y el chat: se arrastra para cambiar su alto.
-fn divider(ui: &mut Ui, full: Rect, split: f32, settings: &mut Settings) {
-    let rect = Rect::from_min_max(pos2(full.left(), split - 3.0), pos2(full.right(), split + 4.0));
+/// Lo que ocupan las medidas de la conexión a cada lado del chat.
+const SIDE: f32 = 116.0;
+
+/// Las teclas de cada cosa, para quien entra por primera vez.
+fn help(settings: &Settings) -> [String; 2] {
+    let actions = keys::ACTIONS.iter().map(|(action, name)| {
+        let used = settings.controls.game.iter().filter(|(_, a)| a == action);
+        let used: Vec<_> = used.map(|(key, _)| keys::label(*key)).collect();
+        format!("{name}: {}", if used.is_empty() { "sin tecla".into() } else { used.join(", ") })
+    });
+    let actions: Vec<_> = actions.collect();
+    [actions.join(" · "), "Enter o Tab: escribir · Esc: sala y ajustes · Rueda: acercar".into()]
+}
+
+/// Reserva un hueco centrado de ese ancho.
+fn centered(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            content(ui);
+        });
+    });
+}
+
+/// El tirador de encima del chat: se arrastra para cambiar su alto.
+fn handle(ui: &mut Ui, chat: Rect, settings: &mut Settings) {
+    let rect = Rect::from_center_size(chat.center_top(), size(chat.width() - 20.0, 10.0));
     let response =
         ui.interact(rect, ui.scope_id().with("alto-chat"), Sense::drag()).on_hover_cursor(CursorIcon::ResizeVertical);
     if response.dragged() {
         let height = settings.chat_height - response.drag_delta().y;
         settings.chat_height = height.clamp(*CHAT_HEIGHT.start(), *CHAT_HEIGHT.end());
     }
-    let color = if response.hovered() || response.dragged() { theme::ACCENT } else { theme::RAISED };
-    ui.painter().hline(full.x_range(), split, (1.5, color));
+    let strong = response.hovered() || response.dragged();
+    let grip = Rect::from_center_size(chat.center_top() + size(0.0, 3.0), size(20.0, 4.0));
+    ui.painter().rect_filled(grip, 2.0, Color32::from_white_alpha(if strong { 130 } else { 50 }));
 }
 
 /// Cuánto ruge el público: más cuanto más cerca está la pelota de una portería.
@@ -562,20 +660,20 @@ fn team_name(team: Team) -> &'static str {
     }
 }
 
-fn banner(notice: &Notice) -> Option<(String, Color32)> {
-    let (text, team) = match notice {
-        Notice::Goal(team) => ("Gol", team),
-        Notice::Won(team) => ("Gana", team),
+fn banner(notice: &Notice, look: &Look) -> Option<Banner> {
+    let (first, team) = match notice {
+        Notice::Goal(team) => ("Gol del", team),
+        Notice::Won(team) => ("Gana el", team),
         _ => return None,
     };
-    Some((format!("{text} {}", team_name(*team)), field::team_color(*team)))
+    Some(Banner::new([first, if *team == Team::Red { "rojo" } else { "azul" }], team_color(look, *team)))
 }
 
 /// Cómo se cuenta cada cosa en el chat.
 fn line(notice: &Notice) -> Option<(String, Color32, Style)> {
-    let quiet = theme::QUIET;
+    let quiet = theme::NOTICE;
     let (text, color) = match notice {
-        Notice::Chat { from, team, text } => (format!("{from}: {text}"), field::team_color(*team)),
+        Notice::Chat { from, text, .. } => (format!("{from}: {text}"), theme::TEXT),
         Notice::Announcement { text, color, style, .. } => {
             return Some((text.clone(), field::rgb(*color), Style::from_protocol(*style)));
         }
@@ -594,13 +692,13 @@ fn line(notice: &Notice) -> Option<(String, Color32, Style)> {
         Notice::GameStopped => ("Partida detenida".into(), quiet),
         Notice::Paused(true) => ("Partida en pausa".into(), quiet),
         Notice::Paused(false) => ("Sigue la partida".into(), quiet),
-        Notice::Goal(team) => (format!("Gol del equipo {}", team_name(*team)), field::team_color(*team)),
-        Notice::Won(team) => (format!("Gana el equipo {}", team_name(*team)), field::team_color(*team)),
+        Notice::Won(team) => (format!("Gana el equipo {}", team_name(*team)), quiet),
         Notice::Desynced(true) => {
             ("Tu partida ya no coincide con la del anfitrión. Sal y vuelve a entrar".into(), theme::BAD)
         }
         Notice::Desynced(false) => ("Tu partida vuelve a coincidir con la del anfitrión".into(), quiet),
-        Notice::Kick => return None,
+        // El gol ya se ve en grande.
+        Notice::Goal(_) | Notice::Kick => return None,
     };
     Some((text, color, Style::default()))
 }

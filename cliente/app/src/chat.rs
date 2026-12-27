@@ -1,7 +1,8 @@
 //! El chat: lo que se lee, lo que se escribe y los comandos que no salen de este PC.
 
 use egui::{
-    Align, Color32, FontId, Id, Key, Label, Layout, Modifiers, RichText, ScrollArea, TextEdit, Ui, text::CCursor,
+    Align, Align2, Color32, FontId, Id, Key, Label, LayerId, Layout, Margin, Modifiers, Order, Pos2, Rect, RichText,
+    ScrollArea, TextEdit, Ui, text::CCursor, vec2 as size,
 };
 use nucleo::{event::Action, room::TeamColors, stadium::Team};
 use red::sync::EXTRAPOLATION;
@@ -17,8 +18,8 @@ pub struct Style {
     pub bold: bool,
     pub italic: bool,
     pub small: bool,
-    /// Te nombran a ti.
-    pub mention: bool,
+    /// Lo anuncia la sala: lleva una raya al lado.
+    pub announcement: bool,
 }
 
 impl Style {
@@ -28,7 +29,7 @@ impl Style {
             bold: matches!(style, 1 | 4),
             italic: matches!(style, 2 | 5),
             small: matches!(style, 3..=5),
-            mention: false,
+            announcement: true,
         }
     }
 }
@@ -181,7 +182,7 @@ impl Chat {
     }
 
     pub fn say(&mut self, text: impl Into<String>) {
-        self.add(text.into(), theme::QUIET, Style::default());
+        self.add(text.into(), theme::NOTICE, Style::default());
     }
 
     fn recall(&mut self, older: bool) {
@@ -214,8 +215,9 @@ impl Chat {
             }
             let edit = TextEdit::singleline(&mut self.message)
                 .id(id)
-                .hint_text("Enter para escribir · Esc para equipos y salir")
                 .char_limit(MAX_CHAT)
+                .margin(Margin::symmetric(8, 1))
+                .align(egui::Align2::LEFT_CENTER)
                 // El tabulador completa nombres en vez de saltar a otro sitio.
                 .lock_focus(true)
                 .desired_width(f32::INFINITY);
@@ -238,34 +240,55 @@ impl Chat {
             } else if *typing && !response.has_focus() {
                 response.request_focus();
             }
-            if *typing && let Some((_, found)) = suggestions(&self.message, names) {
-                ui.horizontal(|ui| {
-                    for (i, name) in found.iter().enumerate() {
-                        let color = if i == self.chosen % found.len() { theme::TEXT } else { theme::QUIET };
-                        ui.label(RichText::new(name).color(color).small());
-                    }
-                    ui.label(RichText::new("Tab para completar").color(theme::QUIET).small().italics());
-                });
-            }
+            ui.add_space(2.0);
             ui.with_layout(Layout::top_down(Align::Min), |ui| self.log(ui));
+            if *typing && let Some((_, found)) = suggestions(&self.message, names) {
+                self.show_names(ui, response.rect.left_top(), &found);
+            }
         });
         entry
     }
 
+    /// Los nombres que encajan con lo escrito, encima de la caja.
+    fn show_names(&self, ui: &Ui, corner: Pos2, found: &[String]) {
+        let painter = ui.ctx().layer_painter(LayerId::new(Order::Foreground, Id::unique("nombres")));
+        let row = size(220.0, 22.0);
+        let top = corner - size(0.0, row.y * found.len() as f32 + 3.0);
+        for (i, name) in found.iter().enumerate() {
+            let rect = Rect::from_min_size(top + size(0.0, row.y * i as f32), row);
+            let chosen = i == self.chosen % found.len();
+            painter.rect_filled(rect, 0.0, if chosen { theme::HOVER } else { theme::DARK });
+            let painter = painter.with_clip_rect(rect);
+            let at = rect.left_center() + size(8.0, 0.0);
+            painter.text(at, Align2::LEFT_CENTER, name, FontId::proportional(14.0), theme::TEXT);
+        }
+    }
+
     fn log(&self, ui: &mut Ui) {
         ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().item_spacing.y = 3.0;
             for line in &self.lines {
-                let points = if line.style.small { 12.0 } else { 14.5 };
+                let points = if line.style.small { 12.0 } else { 14.0 };
                 let font = if line.style.bold { theme::bold(points) } else { FontId::proportional(points) };
                 let mut text = RichText::new(&line.text).font(font).color(line.color);
                 if line.style.italic {
                     text = text.italics();
                 }
-                if line.style.mention {
-                    text = text.background_color(theme::SELECTED);
+                if !line.style.announcement {
+                    ui.add(Label::new(text).wrap());
+                    continue;
                 }
-                ui.add(Label::new(text).wrap());
+                let (left, width) = (ui.cursor().left(), ui.available_width() - 8.0);
+                let label = ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.add_space(8.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(width);
+                        ui.add(Label::new(text).wrap());
+                    });
+                });
+                let bar = Rect::from_x_y_ranges(left..=left + 3.0, label.response.rect.y_range());
+                ui.painter().rect_filled(bar, 0.0, theme::LINE);
             }
         });
     }

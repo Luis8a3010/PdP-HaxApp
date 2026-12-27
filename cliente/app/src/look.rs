@@ -1,0 +1,116 @@
+//! Los modos gráficos y lo que se puede personalizar en cada uno.
+
+use serde_json::{Value, json};
+
+use crate::settings::{flag, number};
+
+pub type Rgb = [u8; 3];
+
+pub const RED: Rgb = [0xe5, 0x6e, 0x56];
+pub const BLUE: Rgb = [0x56, 0x89, 0xe5];
+pub const STRIPE: std::ops::RangeInclusive<f32> = 16.0..=160.0;
+pub const NAME_SIZE: std::ops::RangeInclusive<f32> = 8.0..=24.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Como HaxBall.
+    Classic,
+    /// Colores lisos, lo que menos cuesta dibujar.
+    Light,
+}
+
+pub const MODES: [(Mode, &str, &str); 2] = [(Mode::Classic, "clasico", "Clásico"), (Mode::Light, "ligero", "Ligero")];
+
+/// Cambia lo que se ve, nunca dónde está nadie.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    /// `None` deja el del mapa.
+    pub grass: Option<Rgb>,
+    /// Cuánto se notan las franjas del césped. Con 0 no se dibujan.
+    pub stripes: f32,
+    /// En unidades del mapa.
+    pub stripe_width: f32,
+    pub red: Rgb,
+    pub blue: Rgb,
+    /// Los colores que ponga la sala mandan sobre los de los equipos.
+    pub room_colors: bool,
+    /// El aro que marca a tu jugador. Con 0 no se dibuja.
+    pub ring: f32,
+    pub names: bool,
+    pub own_name: bool,
+    pub name_size: f32,
+    pub avatars: bool,
+    /// Un globo sobre quien está escribiendo.
+    pub typing: bool,
+    /// Flechas hacia la pelota y los jugadores que quedan fuera.
+    pub arrows: bool,
+}
+
+impl Look {
+    pub fn new(mode: Mode) -> Self {
+        let classic = mode == Mode::Classic;
+        Self {
+            grass: None,
+            stripes: if classic { 0.5 } else { 0.0 },
+            stripe_width: 46.0,
+            red: RED,
+            blue: BLUE,
+            room_colors: true,
+            ring: 0.3,
+            names: true,
+            own_name: !classic,
+            name_size: 13.0,
+            avatars: true,
+            typing: true,
+            arrows: true,
+        }
+    }
+}
+
+impl Look {
+    /// Lo que falte o no tenga sentido se queda como venga el modo.
+    pub fn read(mode: Mode, value: &Value) -> Self {
+        let mut look = Self::new(mode);
+        let color = |name: &str| -> Option<Rgb> { serde_json::from_value(value[name].clone()).ok() };
+        look.grass = color("cesped");
+        look.red = color("rojo").unwrap_or(look.red);
+        look.blue = color("azul").unwrap_or(look.blue);
+        for (name, into, range) in [
+            ("franjas", &mut look.stripes, 0.0..=1.0),
+            ("ancho_franjas", &mut look.stripe_width, STRIPE),
+            ("aro", &mut look.ring, 0.0..=1.0),
+            ("letra_nombres", &mut look.name_size, NAME_SIZE),
+        ] {
+            number(&value[name], into, &range);
+        }
+        for (name, into) in [
+            ("colores_sala", &mut look.room_colors),
+            ("nombres", &mut look.names),
+            ("mi_nombre", &mut look.own_name),
+            ("avatares", &mut look.avatars),
+            ("escribiendo", &mut look.typing),
+            ("flechas", &mut look.arrows),
+        ] {
+            flag(&value[name], into);
+        }
+        look
+    }
+
+    pub fn write(&self) -> Value {
+        json!({
+            "cesped": self.grass,
+            "rojo": self.red,
+            "azul": self.blue,
+            "franjas": self.stripes,
+            "ancho_franjas": self.stripe_width,
+            "aro": self.ring,
+            "letra_nombres": self.name_size,
+            "colores_sala": self.room_colors,
+            "nombres": self.names,
+            "mi_nombre": self.own_name,
+            "avatares": self.avatars,
+            "escribiendo": self.typing,
+            "flechas": self.arrows,
+        })
+    }
+}

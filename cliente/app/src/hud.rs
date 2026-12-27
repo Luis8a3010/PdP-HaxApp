@@ -1,0 +1,167 @@
+//! Lo que se pone encima de la cancha: marcador, rótulos y pausa.
+
+use std::time::Instant;
+
+use egui::{Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, pos2, vec2 as size};
+use nucleo::room::{Game, Room};
+
+use crate::{
+    field,
+    look::{Look, Mode},
+    theme,
+};
+
+/// Lo que ocupa la barra del marcador.
+pub const BAR: f32 = 35.0;
+/// Segundos que dura un rótulo.
+const BANNER: f32 = 2.4;
+
+/// Un rótulo en dos líneas.
+pub struct Banner {
+    lines: [&'static str; 2],
+    color: Color32,
+    since: Instant,
+}
+
+impl Banner {
+    pub fn new(lines: [&'static str; 2], color: Color32) -> Self {
+        Self { lines, color, since: Instant::now() }
+    }
+
+    /// Devuelve si sigue en pantalla.
+    pub fn show(&self, painter: &Painter, clear: Rect) -> bool {
+        let elapsed = self.since.elapsed().as_secs_f32();
+        two_lines(painter, clear, self.lines, |line| {
+            let (shift, alpha) = slide((elapsed - 0.12 * line as f32) / BANNER);
+            // Una entra por cada lado.
+            (if line == 0 { shift } else { -shift }, self.color.gamma_multiply(alpha), alpha)
+        });
+        elapsed < BANNER + 0.12
+    }
+}
+
+/// Cuánto se aparta una línea y cuánto se ve, según la parte del tiempo que ha pasado.
+fn slide(time: f32) -> (f32, f32) {
+    let (enter, leave) = ((time / 0.18).clamp(0.0, 1.0), 1.0 - ((1.0 - time) / 0.2).clamp(0.0, 1.0));
+    let shift = 180.0 * (leave * leave - (1.0 - enter) * (1.0 - enter));
+    (shift, enter * (1.0 - leave))
+}
+
+fn two_lines(painter: &Painter, clear: Rect, lines: [&str; 2], style: impl Fn(usize) -> (f32, Color32, f32)) {
+    let points = (clear.width() * 0.085).min(clear.height() * 0.2).clamp(18.0, 70.0);
+    for (i, line) in lines.into_iter().enumerate() {
+        let (shift, color, alpha) = style(i);
+        let at = clear.center() + size(shift, points * (i as f32 - 0.5));
+        let shadow = Color32::BLACK.gamma_multiply(alpha);
+        painter.text(at + size(1.0, 1.0) * points * 0.08, Align2::CENTER_CENTER, line, theme::heavy(points), shadow);
+        painter.text(at, Align2::CENTER_CENTER, line, theme::heavy(points), color);
+    }
+}
+
+/// `pause` es 120 parada, y baja hasta 0 al reanudar.
+pub fn paused(painter: &Painter, clear: Rect, pause: i32) {
+    two_lines(painter, clear, ["Partida", "en pausa"], |_| (0.0, Color32::WHITE, 1.0));
+    if pause < 120 {
+        let left = 200.0 * pause as f32 / 120.0;
+        let bar = Rect::from_center_size(clear.center() + size(0.0, clear.height() * 0.3), size(left, 14.0));
+        painter.rect_filled(bar, 0.0, Color32::WHITE);
+    }
+}
+
+/// Minutos y segundos.
+pub fn clock(seconds: f64) -> String {
+    let seconds = seconds.clamp(0.0, 359_999.0) as u32;
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Time {
+    Normal,
+    /// Queda menos de medio minuto.
+    Ending,
+    Extra,
+}
+
+fn time(game: &Game, minutes: i32) -> Time {
+    let left = f64::from(minutes) * 60.0 - game.time;
+    if minutes <= 0 || left > 30.0 {
+        Time::Normal
+    } else if left > 0.0 {
+        Time::Ending
+    } else {
+        Time::Extra
+    }
+}
+
+pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look) {
+    let Some(game) = &room.game else { return };
+    let time = time(game, room.time_limit);
+    let clock_color = match time {
+        // Late, como avisa el original.
+        Time::Ending if (game.time * 3.0).fract() < 0.5 => theme::BAD,
+        _ => Color32::WHITE,
+    };
+    let top = painter.clip_rect().center_top();
+    if mode == Mode::Light {
+        return small_score(painter, game, top, look, if time == Time::Extra { theme::GOLD } else { clock_color });
+    }
+    let extra = time == Time::Extra;
+    let bar = Rect::from_min_size(top - size(if extra { 195.0 } else { 125.0 }, 0.0), size(250.0, BAR));
+    let bar = if extra { bar.with_max_x(bar.left() + 390.0) } else { bar };
+    let round = CornerRadius { sw: 5, se: 5, ..CornerRadius::ZERO };
+    painter.rect_filled(bar, round, theme::BACKGROUND);
+    let (font, y) = (theme::heavy(20.0), bar.center().y);
+    let text = |x: f32, align: Align2, text: String, color: Color32| {
+        painter.text(pos2(bar.left() + x, y), align, text, font.clone(), color)
+    };
+    for (x, team) in [(16.5, look.red), (136.5, look.blue)] {
+        let icon = Rect::from_center_size(pos2(bar.left() + x, y), size(23.0, 23.0));
+        painter.rect_filled(icon, 5.0, field::opaque(team));
+    }
+    text(45.0, Align2::CENTER_CENTER, game.red.to_string(), Color32::WHITE);
+    text(76.0, Align2::CENTER_CENTER, "-".into(), Color32::WHITE);
+    text(108.0, Align2::CENTER_CENTER, game.blue.to_string(), Color32::WHITE);
+    let right = bar.width() - 10.0;
+    text(right, Align2::RIGHT_CENTER, clock(game.time), clock_color);
+    if extra {
+        let at = pos2(bar.left() + right - 78.0, y);
+        painter.text(at, Align2::RIGHT_CENTER, "TIEMPO EXTRA", theme::heavy(13.0), theme::GOLD);
+    }
+}
+
+fn small_score(painter: &Painter, game: &Game, top: Pos2, look: &Look, clock_color: Color32) {
+    let bar = Rect::from_center_size(top + size(0.0, 20.0), size(210.0, 32.0));
+    painter.rect_filled(bar, 6.0, Color32::from_black_alpha(170));
+    let font = FontId::proportional(20.0);
+    let text = |x: f32, text: String, color| {
+        painter.text(bar.center() + size(x, 0.0), Align2::CENTER_CENTER, text, font.clone(), color);
+    };
+    for (x, goals, color) in [(-80.0, game.red, look.red), (-25.0, game.blue, look.blue)] {
+        let icon = Rect::from_center_size(bar.center() + size(x, 0.0), size(14.0, 14.0));
+        painter.rect_filled(icon, 3.0, field::opaque(color));
+        text(x + 20.0, goals.to_string(), Color32::WHITE);
+    }
+    text(62.0, clock(game.time), clock_color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_reloj_aguanta_valores_raros() {
+        assert_eq!(clock(0.0), "00:00");
+        assert_eq!(clock(185.9), "03:05");
+        for odd in [f64::NAN, f64::INFINITY, -5.0] {
+            clock(odd);
+        }
+    }
+
+    #[test]
+    fn los_rotulos_entran_se_quedan_y_se_van() {
+        assert_eq!(slide(0.0), (-180.0, 0.0));
+        assert_eq!(slide(0.5), (0.0, 1.0));
+        assert_eq!(slide(1.0), (180.0, 0.0));
+        assert_eq!(slide(-3.0), slide(0.0));
+    }
+}
