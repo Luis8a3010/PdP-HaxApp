@@ -1,6 +1,6 @@
 {
   "name": "haxball-appversionluih",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Analizador de replays de HaxBall",
   "author": "Luis8a3010",
   "private": true,
@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "electron-vite build && playwright test",
-    "dist": "electron-vite build && electron-builder --win portable --x64"
+    "dist": "electron-vite build && electron-builder --win --x64"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

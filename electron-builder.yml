@@ -10,6 +10,13 @@ npmRebuild: false
 electronLanguages: [es, en-US]
 win:
   # Sin certificado de firma: Windows mostrará el aviso de SmartScreen.
-  target: [{ target: portable, arch: [x64] }]
+  target: [{ target: nsis, arch: [x64] }, { target: portable, arch: [x64] }]
+nsis:
+  artifactName: Instalar-Analizador-HaxBall-${version}.exe
+  # Para el usuario actual y sin permisos de administrador.
+  oneClick: true
+  perMachine: false
+  # Desinstalar conserva la biblioteca de replays.
+  deleteAppDataOnUninstall: false
 portable:
   artifactName: Analizador-HaxBall-${version}.exe

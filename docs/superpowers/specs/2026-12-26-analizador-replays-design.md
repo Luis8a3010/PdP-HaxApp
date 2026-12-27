@@ -85,7 +85,9 @@ Los clientes actuales ya ofrecen FPS libres, temas y grabación, y Haxora tambi�
 
 ### Evolución
 
-Gráficas por partida de las estadísticas propias, filtradas por mapa y tamaño de equipo. No se mezclan modos distintos. Con menos de 5 partidas comparables se muestran los datos, pero no se afirma ninguna tendencia.
+Gráficas por partida de las estadísticas propias, filtradas por mapa y tamaño de equipo. No se mezclan modos distintos. Con menos de 5 partidas comparables se muestran los datos, pero no se afirma ninguna tendencia. Con 5 o más se usa la prueba de Mann-Kendall al 95 %; si no la supera, se dice que no hay una tendencia clara.
+
+Las partidas incompletas quedan fuera salvo que el usuario marque una casilla. Se añadió porque muchas grabaciones reales se cortan antes del final y las cifras ya son por cada 10 minutos.
 
 ### Ajustes
 
@@ -108,7 +110,7 @@ Son definiciones iniciales. Los umbrales estarán en un solo lugar y se ajustar�
 Casos que debe manejar:
 
 - Un replay con varias partidas: cada una se analiza por separado.
-- Un replay que empieza o termina a mitad de partida: se marca como parcial y no entra en Evolución.
+- Un replay que empieza o termina a mitad de partida: se marca como parcial y no entra en Evolución, salvo que el usuario lo pida. Si se grabó desde el saque inicial, o ya hubo un ganador, ese extremo no cuenta como cortado.
 - Jugadores que entran, salen o cambian de equipo: solo cuenta el tiempo jugado y las cifras se comparan por minuto.
 - Mapas sin porterías reconocibles o con más de un balón: se pueden ver, pero la app avisa de qué estadísticas no están disponibles.
 - Pausas: no suman tiempo.
