@@ -25,7 +25,7 @@ export interface HaxStadium {
   bgHeight: number
   bgKickOffRadius: number
   bgCornerRadius: number
-  segments: { v0: { pos: Point }; v1: { pos: Point }; curveF: number; color: number; vis: boolean }[]
+  segments: { v0: { pos: Point }; v1: { pos: Point }; arcCenter: Point | null; arcRadius: number; color: number; vis: boolean }[]
   goals: { p0: Point; p1: Point; team: { id: number } }[]
 }
 export interface HaxGameState {
@@ -66,9 +66,15 @@ export interface ReplayEngine {
   destroy(): void
 }
 
+const MESSAGES = {
+  invalid: 'No es un replay válido',
+  version: 'Versión de replay no compatible',
+  tooLong: 'El replay es demasiado largo'
+}
+
 export class ReplayError extends Error {
-  constructor(readonly code: 'invalid' | 'version', cause?: unknown) {
-    super(code === 'version' ? 'Versión de replay no compatible' : 'No es un replay válido', { cause })
+  constructor(readonly code: keyof typeof MESSAGES, cause?: unknown) {
+    super(MESSAGES[code], { cause })
     this.name = 'ReplayError'
   }
 }

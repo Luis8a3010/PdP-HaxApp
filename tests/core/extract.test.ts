@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { extractReplay } from '../../src/core/replay/extract'
+import { DISC_STRIDE, type ReplayData } from '../../src/core/replay/types'
+import { realReplay } from '../helpers/replays'
+
+const cases = [
+  { file: 'HBReplay-2026-05-02-21h32m.hbr2', goals: [2, 1, 2, 2, 1] },
+  { file: 'HBReplay-2024-09-07-20h29m.hbr2', goals: [2, 2, 2, 2, 2, 1, 2, 1, 2, 1, 2, 2, 2] },
+  { file: 'HBReplay-2026-06-07-20h47m.hbr2', goals: [1, 1, 1], maxPlayers: 22 },
+  { file: 'MrHOST_2026-07-10T02-02-02-711.hbr2', goals: [2, 2, 2, 2, 1, 2, 2, 1, 1] }
+]
+
+function playersAt(data: ReplayData, frame: number): number {
+  return data.players.filter((p) => p.team[frame] !== 0).length
+}
+
+for (const { file, goals, maxPlayers } of cases) {
+  const bytes = realReplay(file)
+  describe.skipIf(!bytes)(file, () => {
+    const progress: number[] = []
+    const started = performance.now()
+    const data = bytes ? extractReplay(bytes, { onProgress: (r) => progress.push(r) }) : (null as never)
+    const elapsed = performance.now() - started
+
+    it('encuentra los goles y quién los marca', () => {
+      expect(data.matches.flatMap((m) => m.goals.map((g) => g.team))).toEqual(goals)
+    })
+
+    it('sube el marcador de uno en uno', () => {
+      for (const match of data.matches) {
+        match.goals.forEach((goal, i) => {
+          const before = match.goals[i - 1]
+          if (!before) return
+          expect(goal.red + goal.blue).toBe(before.red + before.blue + 1)
+          expect(goal.team === 1 ? goal.red - before.red : goal.blue - before.blue).toBe(1)
+        })
+        const last = match.goals.at(-1)
+        if (last) expect([match.red, match.blue]).toEqual([last.red, last.blue])
+      }
+    })
+
+    it('deja NaN solo a quien no está en la cancha', () => {
+      for (const player of data.players) {
+        for (let f = 0; f < data.frameCount; f++) {
+          if (Number.isNaN(player.pos[f * 2]!) !== (player.team[f] === 0)) {
+            throw new Error(`${player.id} en el fotograma ${f}`)
+          }
+        }
+      }
+    })
+
+    it('tiene balón en todos los fotogramas de cada partida', () => {
+      for (const m of data.matches) {
+        expect(m.endFrame).toBeGreaterThan(m.startFrame)
+        expect(m.discs.length).toBe((m.endFrame - m.startFrame + 1) * m.discCount * DISC_STRIDE)
+        for (let i = 0; i < m.discs.length; i += m.discCount * DISC_STRIDE) {
+          if (!Number.isFinite(m.discs[i]!) || !(m.discs[i + 2]! > 0)) throw new Error(`sin balón en ${i}`)
+        }
+      }
+    })
+
+    it('marca como parcial solo lo que falta por un extremo', () => {
+      data.matches.forEach((m) => {
+        const cut = m.startFrame === 0 || m.endFrame === data.frameCount - 1
+        expect(m.partial).toBe(cut)
+      })
+    })
+
+    it('no mezcla el final de una partida con el inicio de la siguiente', () => {
+      data.matches.forEach((m, i) => {
+        const next = data.matches[i + 1]
+        if (next) expect(m.endFrame).toBeLessThan(next.startFrame)
+        if (m.goals.length) expect(data.clock[m.endFrame]).toBeGreaterThan(0)
+      })
+    })
+
+    it('informa del progreso sin retroceder', () => {
+      expect(progress).toEqual([...progress].sort((a, b) => a - b))
+      expect(progress.at(-1)).toBe(1)
+      expect(progress.length).toBeLessThan(200)
+    })
+
+    it('termina en menos de 15 segundos', () => expect(elapsed).toBeLessThan(15_000))
+
+    if (maxPlayers) {
+      it(`ve a los ${maxPlayers} jugadores a la vez`, () => {
+        let max = 0
+        for (let f = 0; f < data.frameCount; f += 30) max = Math.max(max, playersAt(data, f))
+        expect(max).toBe(maxPlayers)
+      })
+    }
+  })
+}
+
+const empty = realReplay('HBReplay-2024-03-23-21h14m.hbr2')
+it.skipIf(!empty)('un replay sin partidas da una lista vacía', () => {
+  expect(extractReplay(empty!).matches).toEqual([])
+})
