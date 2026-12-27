@@ -5,7 +5,7 @@ use std::fmt;
 
 use nucleo::{
     bytes::{Malformed, Reader, Result as ReadResult},
-    event::Event,
+    event::{Action, Event},
     room::{Observer, Room},
     stadium::Team,
 };
@@ -48,7 +48,16 @@ pub struct Replay {
     frame: u32,
     total_frames: u32,
     goals: Vec<(u32, Team)>,
+    checks: Checks,
     room: Room,
+}
+
+/// Las sumas que mandó el anfitrión, comparadas con las de aquí.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Checks {
+    pub equal: u32,
+    /// Fotograma, suma propia y suma del anfitrión.
+    pub wrong: Vec<(u32, i32, i32)>,
 }
 
 impl Replay {
@@ -83,7 +92,16 @@ impl Replay {
             frame = next_frame(&mut r, frame)?;
             Event::read(&mut r)?;
         }
-        let mut replay = Self { content, position: start, next_frame: None, frame: 0, total_frames, goals, room };
+        let mut replay = Self {
+            content,
+            position: start,
+            next_frame: None,
+            frame: 0,
+            total_frames,
+            goals,
+            checks: Checks::default(),
+            room,
+        };
         replay.read_next_frame(0)?;
         Ok(replay)
     }
@@ -99,6 +117,12 @@ impl Replay {
             self.position = self.content.len() - r.remaining();
             // Al abrir ya se comprobó que todos se leen bien.
             if let Ok(event) = event {
+                if let (0, &Action::ConsistencyCheck(expected)) = (event.by, &event.action) {
+                    match self.room.checksum() {
+                        own if own == expected => self.checks.equal += 1,
+                        own => self.checks.wrong.push((self.frame, own, expected)),
+                    }
+                }
                 self.room.apply(event, observer);
             }
             if self.read_next_frame(self.frame).is_err() {
@@ -128,6 +152,10 @@ impl Replay {
     /// Goles apuntados en el archivo: fotograma y equipo que lo recibió.
     pub fn goals(&self) -> &[(u32, Team)] {
         &self.goals
+    }
+
+    pub fn checks(&self) -> &Checks {
+        &self.checks
     }
 
     pub fn room(&self) -> &Room {

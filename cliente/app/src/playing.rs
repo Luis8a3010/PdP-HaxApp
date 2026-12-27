@@ -101,6 +101,9 @@ impl Playing {
                 format!("sala: {}, ping {ping:.0}, extrapolación {}\n{report}", self.name, settings.extrapolation);
             // Si no se puede apuntar, no hay nada más que hacer.
             let _ = recordings::log(&folder, &text);
+            if let Some(black_box) = self.session.take_black_box() {
+                let _ = recordings::keep_black_box(&folder.join("separadas"), &black_box.into_file());
+            }
         }
         for recording in self.session.take_recordings() {
             saving.save(recording, &self.name);

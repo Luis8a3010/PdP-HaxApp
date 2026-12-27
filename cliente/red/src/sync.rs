@@ -273,16 +273,20 @@ impl Recording {
     }
 }
 
-/// Tras el aviso del protocolo, nadie espera una extrapolación mayor de un segundo.
 /// Lo que ha pasado desde la última vez que la partida coincidía, para saber qué la separó.
 #[derive(Default)]
 struct Trace {
     good: Option<u32>,
     /// Fotograma y tipo de cada mensaje, sin su contenido: ahí van nombres y chat.
+    /// Los que llegan solo para nosotros suman 100.
     events: Vec<(u32, u8)>,
     report: Option<String>,
+    /// La partida desde la última comprobación buena, por si la siguiente falla.
+    black_box: Option<Recorder>,
+    separated: Option<Recording>,
 }
 
+/// Tras el aviso del protocolo, nadie espera una extrapolación mayor de un segundo.
 pub const EXTRAPOLATION: std::ops::RangeInclusive<i32> = -200..=1000;
 
 pub struct Timeline {
@@ -323,8 +327,10 @@ impl Timeline {
         let mut r = Reader::new(&content);
         let (me, frame, closed) = (r.u16()?.into(), r.u32()?, r.u32()?);
         let applied = r.varint()? as u32;
+        let room = Room::read(&mut r)?;
+        let black_box = Some(Recorder::new(&room, frame));
         let mut timeline = Self {
-            room: Room::read(&mut r)?,
+            room,
             me,
             frame,
             closed,
@@ -338,7 +344,7 @@ impl Timeline {
             next_sequence: 1,
             desynced: false,
             checks: 0,
-            trace: Trace::default(),
+            trace: Trace { black_box, ..Trace::default() },
             advanced: None,
             extrapolation: 0,
             recorder: None,
@@ -391,7 +397,9 @@ impl Timeline {
             5 => return Err(kicked(&mut r)?),
             // Mensaje solo para nosotros, fuera del orden de la partida.
             6 => {
+                let kind = 100 + message.get(1).copied().unwrap_or_default() % 100;
                 let event = Event { by: 0, action: Action::read(&mut r)? };
+                self.note(kind);
                 self.apply(event);
             }
             _ => {}
@@ -469,13 +477,24 @@ impl Timeline {
         if let Some((recorder, _)) = &mut self.recorder {
             recorder.event(self.frame, scheduled.event.by, &scheduled.bytes);
         }
-        let kind = scheduled.bytes.first().copied().unwrap_or_default();
-        if !matches!(scheduled.event.action, Action::ConsistencyCheck(_)) && self.trace.events.len() < MAX_TRACE {
-            self.trace.events.push((self.frame, kind));
+        if let Some(black_box) = &mut self.trace.black_box {
+            black_box.event(self.frame, scheduled.event.by, &scheduled.bytes);
+        }
+        if self.trace.black_box.as_ref().is_some_and(Recorder::full) {
+            self.trace.black_box = None;
+        }
+        if !matches!(scheduled.event.action, Action::ConsistencyCheck(_)) {
+            self.note(scheduled.bytes.first().copied().unwrap_or_default());
         }
         let playing = self.room.game.is_some();
         self.apply(scheduled.event);
         self.match_changed(playing);
+    }
+
+    fn note(&mut self, kind: u8) {
+        if self.trace.events.len() < MAX_TRACE {
+            self.trace.events.push((self.frame, kind));
+        }
     }
 
     /// Empieza y termina las grabaciones automáticas.
@@ -554,10 +573,15 @@ impl Timeline {
                 let desynced = sum != expected;
                 if desynced && !self.desynced {
                     self.trace.report = Some(self.describe(sum, expected));
+                    let black_box = self.trace.black_box.take();
+                    // El fotograma de más es para que se repita también esta comprobación.
+                    self.trace.separated =
+                        black_box.map(|recorder| Recording { recorder, end: self.frame + 1, by_hand: false });
                 }
                 self.trace.events.clear();
                 if !desynced {
                     self.trace.good = Some(self.frame);
+                    self.trace.black_box = Some(Recorder::new(&self.room, self.frame));
                 }
                 if desynced != self.desynced {
                     self.desynced = desynced;
@@ -682,6 +706,11 @@ impl Timeline {
     /// Qué pasó antes de separarse, una sola vez.
     pub fn take_report(&mut self) -> Option<String> {
         self.trace.report.take()
+    }
+
+    /// La partida desde la última vez que coincidía hasta que se separó, una sola vez.
+    pub fn take_black_box(&mut self) -> Option<Recording> {
+        self.trace.separated.take()
     }
 
     /// Milisegundos desde que la partida confirmada no avanza.
@@ -1007,6 +1036,41 @@ mod tests {
         assert!(report.contains(&format!("última comprobación buena: fotograma {}", client.frame())), "{report}");
         assert!(report.contains(&format!("mensajes desde entonces: {}:18", client.frame())), "{report}");
         assert_eq!(client.take_report(), None);
+    }
+
+    #[test]
+    fn al_separarse_queda_grabado_como_repetirlo() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        let mut say = |client: &mut Timeline, action: Option<Action>| {
+            for _ in 0..90 {
+                host.step();
+            }
+            let mark = host.mark();
+            client.receive(&mark, 0.0).unwrap();
+            let message = match action {
+                Some(action) => host.command(1, 0, &action),
+                None => host.check(),
+            };
+            client.receive(&message, 0.0).unwrap();
+        };
+        // Lo anterior a la última comprobación buena no hace falta.
+        say(&mut client, Some(Action::Input(input::RIGHT)));
+        say(&mut client, None);
+        say(&mut client, None);
+        assert!(client.take_black_box().is_none());
+        say(&mut client, Some(Action::Input(input::LEFT)));
+        // El anfitrión lleva otra cuenta: su suma no puede salir repitiendo los mensajes.
+        client.room.score_limit = 9;
+        say(&mut client, None);
+        let mut repeated = replays::Replay::open(&client.take_black_box().unwrap().into_file()).unwrap();
+        while repeated.step(&mut ()) {}
+        assert_eq!(repeated.frame(), 181);
+        assert_eq!((repeated.checks().equal, repeated.checks().wrong.len()), (1, 0));
+        assert!(client.take_black_box().is_none());
+        // Mientras siga separada no hay nada nuevo que contar.
+        say(&mut client, None);
+        assert!(client.take_black_box().is_none());
     }
 
     #[test]

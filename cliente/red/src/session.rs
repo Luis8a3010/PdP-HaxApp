@@ -377,6 +377,11 @@ impl Session {
         self.timeline(Timeline::take_report).flatten()
     }
 
+    /// Y lo que hace falta para repetirla. Lleva nombres y chat: no debe salir de este PC.
+    pub fn take_black_box(&self) -> Option<Recording> {
+        self.timeline(Timeline::take_black_box).flatten()
+    }
+
     pub fn health(&self) -> Health {
         let state = self.shared.lock();
         state.timeline.as_ref().map_or_else(Health::default, |t| Health {

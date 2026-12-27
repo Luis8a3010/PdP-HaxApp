@@ -77,6 +77,17 @@ pub fn log(folder: &Path, text: &str) -> io::Result<()> {
     writeln!(file, "{}\n{text}", system::timestamp())
 }
 
+/// Guarda los segundos en que se separó una partida, para poder repetirla. Se quedan las últimas.
+pub fn keep_black_box(folder: &Path, file: &[u8]) -> io::Result<()> {
+    const KEPT: usize = 10;
+    write(folder, &system::timestamp(), "hbr2", file)?;
+    let files = fs::read_dir(folder)?.filter_map(|entry| Some(entry.ok()?.path()));
+    let mut files: Vec<_> = files.filter(|path| path.extension().is_some_and(|e| e == "hbr2")).collect();
+    // El nombre empieza por la fecha.
+    files.sort();
+    files.iter().rev().skip(KEPT).try_for_each(fs::remove_file)
+}
+
 /// El nombre de la sala lo elige otra persona: fuera lo que Windows no admite en un archivo.
 pub fn safe_name(room: &str) -> String {
     let kept: String = room.chars().map(|c| if c.is_alphanumeric() || " -_+".contains(c) { c } else { ' ' }).collect();
@@ -114,6 +125,21 @@ mod tests {
         let names = [(); 2].map(|()| write(&folder, "partida", "hbr2", b"x").unwrap());
         fs::remove_dir_all(&folder).unwrap();
         assert_eq!(names, ["partida.hbr2", "partida (2).hbr2"]);
+    }
+
+    #[test]
+    fn solo_se_guardan_las_ultimas_separaciones() {
+        let folder = std::env::temp_dir().join(format!("haxball-separadas-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        for i in 0..14 {
+            fs::write(folder.join(format!("2020-01-{i:02}.hbr2")), b"vieja").unwrap();
+        }
+        fs::write(folder.join("nota.txt"), b"ajena").unwrap();
+        keep_black_box(&folder, b"nueva").unwrap();
+        let count = fs::read_dir(&folder).unwrap().count();
+        let (old, recent) = (folder.join("2020-01-04.hbr2").exists(), folder.join("2020-01-05.hbr2").exists());
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!((count, old, recent), (11, false, true));
     }
 
     #[test]

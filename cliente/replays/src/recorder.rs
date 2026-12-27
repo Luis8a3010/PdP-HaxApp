@@ -122,6 +122,7 @@ mod tests {
                 }
             }
             let copy = recorder.finish(base + replay.total_frames());
+            assert!(replay.checks().wrong.is_empty(), "{:?}", replay.checks());
             assert_eq!(copy[..12], original[..12], "{}", path.display());
             assert!(content(&copy) == bytes, "{} no coincide", path.display());
         }

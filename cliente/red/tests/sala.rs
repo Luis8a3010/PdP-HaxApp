@@ -195,3 +195,24 @@ fn se_puede_entrar_en_una_sala_agitada_en_cualquier_momento() {
     println!("{results:?}");
     assert!(results.iter().all(|result| result.is_ok_and(|checks| checks > 0)), "{results:?}");
 }
+
+/// Los mensajes de varios jugadores de verdad llegan cruzados, cosa que los bots del anfitrión no hacen.
+#[test]
+#[ignore = "necesita Node y npm install"]
+fn diez_jugadores_con_mala_conexion_ven_la_misma_partida() {
+    let map = std::env::var("MAPA").unwrap_or_else(|_| "propio".into());
+    let host = Host::start(&["--mapa", &map, "--retraso", "35", "--perdida", "0.02", "--bots", "2"]);
+    let port = host.port;
+    thread::scope(|scope| {
+        for i in 0..10 {
+            scope.spawn(move || {
+                thread::sleep(Duration::from_millis(300 * i));
+                let session = comun::join(port, comun::ROOM, None, Identity::generate());
+                // Con extrapolación, las teclas llegan al anfitrión antes de tiempo y esperan su fotograma.
+                session.set_extrapolation(25 * i as i32);
+                wait(&session, "jugar", |s| *s == Status::Playing);
+                assert!(play(&session, Duration::from_secs(40)) >= 3);
+            });
+        }
+    });
+}
