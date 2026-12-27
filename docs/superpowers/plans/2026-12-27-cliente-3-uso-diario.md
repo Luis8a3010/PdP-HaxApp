@@ -56,3 +56,30 @@ Luis pidió construir este paso y detenerse. No se sube nada.
 ## Queda fuera
 
 Ver replays dentro del cliente: el diseño lo pide, pero ningún paso lo tenía asignado. De momento se abren con la app anterior.
+
+## Resultado
+
+Diez minutos con la ventana final en una sala local, con unos 95 ms de ping, un 2 % de paquetes perdidos y grabando: 60 comprobaciones contra el anfitrión y ninguna desincronización. node-haxball reproduce esa grabación igual, fotograma a fotograma. Los 67 replays reales siguen iguales.
+
+| Medida, en el PC de Luis | Objetivo | Resultado |
+|---|---|---|
+| Tamaño del programa | Menos de 40 MB | 13 MB |
+| Memoria en partida | Menos de 150 MB | 99 a 112 MB de memoria de trabajo; 152 a 170 MB reservados. Sube por los emojis y el sonido |
+| Arranque hasta la primera imagen | Menos de 2 s | 0,2 s |
+| FPS | Los del monitor | 120, con el 99 % de las imágenes por debajo de 13 ms |
+| De tecla a imagen entregada | No peor que en el paso 2 | 12,5 ms de mediana, igual |
+
+Con una sala local y una página de mentira se probó el captcha completo, cerrarlo a medias y no tener WebView2. También la contraseña equivocada, la conexión perdida mientras se graba, las teclas, los atajos, los comandos, la resolución y la pantalla completa.
+
+### Sin comprobar
+
+- Un captcha real. La página oficial se abre con el nick puesto, pero nadie la ha resuelto desde aquí.
+- Cómo suenan los sonidos: se comprobó que se generan sin saturar, no si gustan.
+- Crear, borrar y cambiar de perfil desde la pantalla. Guardar y borrar las claves sí tiene prueba.
+- Cambiar de auriculares a mitad de partida.
+- Un PC modesto y la comparación con otros clientes, pendientes del paso 2.
+
+### Limitaciones conocidas
+
+- Los emojis se ven de un solo color, y las banderas hechas con emojis salen como dos cuadros.
+- Los nombres de las teclas siguen el teclado inglés: la Ñ aparece como `Semicolon`.
