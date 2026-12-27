@@ -107,7 +107,7 @@ it('tras un rebote se conserva la asistencia del pase anterior', () => {
 
 it('no hay asistencia si el rival llegó a conservar el balón', () => {
   const s = stats({
-    players, ball: [[0, 200, 0]], goals: [[100, 1]], touches: [[10, 1], [20, 3, 'contact'], [70, 2]]
+    players, ball: [[0, 200, 0]], goals: [[100, 1]], touches: [[10, 1], [20, 3, 'contact'], [40, 3], [70, 2]]
   })
   expect(row(s, 'ana').assists).toBe(0)
 })
@@ -209,4 +209,14 @@ it('los totales del equipo son la suma de sus jugadores', () => {
   const s = stats({ players, ball: [[0, 0, 0]], touches: [[10, 1], [60, 2], [120, 3], [180, 4], [240, 3]] })
   expect(s.teams.red).toMatchObject({ passes: 1, losses: 1 })
   expect(s.teams.blue).toMatchObject({ passes: 2, losses: 0 })
+})
+
+it('desviar el balón con el cuerpo no es ganarlo ni perderlo', () => {
+  const s = stats({ players, ball: [[0, 0, 0]], touches: [[10, 3], [60, 1, 'contact'], [130, 3, 'contact'], [190, 3]] })
+  expect(s.events.filter((e) => e.type === 'loss')).toEqual([])
+})
+
+it('despejar de una patada sí le quita el balón al rival', () => {
+  const s = stats({ players, ball: [[0, 0, 0]], touches: [[10, 3], [60, 1], [130, 3, 'contact']] })
+  expect(row(s, 'caro').losses).toBe(1)
 })

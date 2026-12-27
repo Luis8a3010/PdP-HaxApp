@@ -4,7 +4,7 @@ import { DISC_STRIDE, FPS, type Match, type ReplayData, type StadiumShape, type 
 export const RULES = {
   /** Un salto del balón mayor que este en un fotograma es una recolocación. */
   jumpDistance: 25,
-  /** El rival debe conservar el balón este tiempo para que sea una pérdida. */
+  /** El rival debe conservar el balón este tiempo, y no solo rozarlo, para que sea una pérdida. */
   lossFrames: 0.5 * FPS,
   /** Un tiro debe llegar a la línea de gol en este tiempo. */
   shotFrames: 2 * FPS,
@@ -204,7 +204,7 @@ function readPlays(
   /** Tiro a puerta tocado por un rival, a la espera de saber si entra. */
   let deflected: { shot: LastTouch; previous: number | null; row: number; team: TeamId; frame: number } | null = null
   /** Cambio de equipo a la espera de saber si el rival conserva el balón. */
-  let turnover: { from: LastTouch; previous: number | null; loss: boolean; frame: number; held: number } | null = null
+  let turnover: { from: LastTouch; previous: number | null; loss: boolean; frame: number; held: number; firm: boolean } | null = null
   let nextTouch = 0
   let nextGoal = 0
 
@@ -244,10 +244,11 @@ function readPlays(
         previous = turnover.from.row === row ? turnover.previous : turnover.from.row
         turnover = null
       } else {
-        turnover = { from: last, previous, loss: !last.shot && !last.restart, frame, held: 0 }
+        turnover = { from: last, previous, loss: !last.shot && !last.restart, frame, held: 0, firm: kind === 'kick' }
         previous = null
       }
     } else if (last && last.row !== row) {
+      if (turnover) turnover.firm = true
       if (last.kind === 'kick') {
         // Lo que recibe un compañero es un pase, aunque fuera hacia la portería.
         if (last.shot) events.splice(events.indexOf(last.shot), 1)
@@ -255,6 +256,7 @@ function readPlays(
       }
       previous = last.row
     }
+    else if (last && turnover) turnover.firm = true
     const restart: boolean = dead || (last?.row === row && last.restart && last.kind === 'contact')
     last = { row, team, kind, frame, restart, shot: null }
     if (kind !== 'kick' || !hasGoals) return
@@ -303,8 +305,9 @@ function readPlays(
     if (data.playing[f] && !dead && holder) {
       possession[holder.team]++
       owner[f - match.startFrame] = holder.team
-      const pending = turnover as { held: number } | null
-      if (pending && ++pending.held > RULES.lossFrames) settleTurnover()
+      const pending = turnover as { held: number; firm: boolean } | null
+      // Un roce suelto solo desvía el balón: para conservarlo hay que patearlo o volver a tocarlo.
+      if (pending && ++pending.held > RULES.lossFrames && pending.firm) settleTurnover()
     }
     const pendingSave = deflected as { frame: number } | null
     if (pendingSave && f - pendingSave.frame > RULES.saveFrames) settleDeflected()

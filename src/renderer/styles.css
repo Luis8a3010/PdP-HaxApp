@@ -66,6 +66,7 @@ progress { width: 280px; accent-color: var(--accent); }
 .match { display: flex; flex-direction: column; height: 100%; padding: 14px 18px; gap: 12px; }
 .match h1 { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker { display: flex; align-items: center; gap: 10px; }
+.picker select { min-width: 0; }
 .viewer { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 18px; }
 .stage { display: flex; flex-direction: column; min-height: 0; gap: 10px; }
 .scoreboard { display: flex; justify-content: center; align-items: baseline; gap: 22px; font-variant-numeric: tabular-nums; }
@@ -91,7 +92,17 @@ canvas { flex: 1; min-height: 0; width: 100%; border-radius: 6px; }
 .follow { margin-left: auto; }
 button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 aside { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tabs button { padding: 7px 4px; }
+.tips { display: grid; gap: 18px; }
+.tips li { display: grid; gap: 6px; }
+.tips p { color: var(--muted); }
+.moments { display: flex; flex-wrap: wrap; gap: 6px; }
+.moments button { padding: 3px 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+summary { cursor: pointer; color: var(--muted); }
+.checked { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.checked b { font-weight: 600; }
+.checked .moments { grid-column: 1 / -1; }
 aside table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 aside th { font-weight: 400; }
 .dot { display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: currentColor; }

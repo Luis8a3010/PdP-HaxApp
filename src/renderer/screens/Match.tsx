@@ -4,15 +4,18 @@ import { DISC_STRIDE, type Goal, type Match, type ReplayData } from '../../core/
 import { computeStats, type EventType } from '../../core/stats/compute'
 import type { ReplayEntry } from '../../shared/library'
 import { formatClock } from '../format'
+import { findMe } from '../nicks'
 import { useReplay } from '../useReplay'
 import { fitCamera, followCamera } from '../viewer/camera'
 import { drawFrame } from '../viewer/draw'
 import { createPlayback, SPEEDS } from '../viewer/playback'
 import { EVENT_FILTERS, eventLabel, Players, Plays, Summary } from './Stats'
+import { Tips } from './Tips'
 
-type Tab = 'summary' | 'players' | 'plays'
+type Tab = 'summary' | 'players' | 'plays' | 'tips'
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'summary', label: 'Resumen' }, { id: 'players', label: 'Jugadores' }, { id: 'plays', label: 'Jugadas' }
+  { id: 'summary', label: 'Resumen' }, { id: 'players', label: 'Jugadores' }, { id: 'plays', label: 'Jugadas' },
+  { id: 'tips', label: 'Consejos' }
 ]
 
 export function MatchScreen({ entry, onBack }: { entry: ReplayEntry; onBack(): void }) {
@@ -79,6 +82,7 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
   const [types, setTypes] = useState<EventType[]>(['goal', 'shot', 'loss'])
   const stats = useMemo(() => computeStats(data, match), [data, match])
   const available = stats.available ? stats : null
+  const [me, setMe] = useState(() => (stats.available ? findMe(stats.players) : null))
   const hasShots = !!available && available.teams.red.shots !== null
   const events = useMemo(() => (available?.events ?? []).filter((e) =>
     types.includes(e.type) && (selected === null || e.player === selected || e.assist === selected)
@@ -126,7 +130,7 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
     function onKey(event: KeyboardEvent): void {
       const target = event.target as HTMLElement
       if (target.tagName === 'SELECT') return
-      if (event.key === ' ' && (target.matches('button, [type=checkbox]') || event.repeat)) return
+      if (event.key === ' ' && (target.matches('button, summary, [type=checkbox]') || event.repeat)) return
       if (event.key === 'ArrowLeft') playback.skip(-5)
       else if (event.key === 'ArrowRight') playback.skip(5)
       else if (event.key === ' ') playback.playing ? playback.pause() : playback.play()
@@ -227,6 +231,9 @@ function Viewer({ data, match }: { data: ReplayData; match: Match }) {
         )}
         {available && tab === 'plays' && (
           <Plays events={events} stats={available} clock={data.clock} onGo={playback.goToEvent} />
+        )}
+        {available && tab === 'tips' && (
+          <Tips data={data} match={match} stats={available} me={me} onChooseMe={setMe} onGo={playback.goToEvent} />
         )}
         {tab === 'summary' && (
           <>

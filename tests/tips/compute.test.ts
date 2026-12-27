@@ -152,3 +152,20 @@ it('sin porterías solo revisa lo que no depende de ellas', () => {
   const { checks } = tips({ ...turnovers, noGoals: true })
   expect(checks.map((c) => c.id).sort()).toEqual(['crowding', 'freeTeammate'])
 })
+
+it('defender junto a la portería no es quedarse por delante, aunque el balón esté algo más cerca', () => {
+  expect(check({ ...conceded, at: { 1: [-160, 30] } }, 'ahead')).toMatchObject({ cases: 0, chances: 3 })
+})
+
+it('cubrir cada uno a un rival distinto no es pegarse', () => {
+  const at: Scene['at'] = { 1: [-200, 0], 2: [-200, 60], 3: [-200, -50], 4: [-200, 110] }
+  expect(check({ ...defending, at }, 'crowding')).toMatchObject({ cases: 0, chances: 3 })
+})
+
+it('juntarse con el balón cerca de la portería propia es normal', () => {
+  expect(check({ ...defending, ball: [[0, -300, 0]], at: { 1: [-200, 0], 2: [-200, 40] } }, 'crowding')?.cases).toBe(0)
+})
+
+it('un rival a dos cuerpos de la línea de pase la corta', () => {
+  expect(check({ ...turnovers, at: { 2: [-300, 0], 3: [-130, 60], 4: [300, 0] } }, 'freeTeammate')).toMatchObject({ cases: 0 })
+})

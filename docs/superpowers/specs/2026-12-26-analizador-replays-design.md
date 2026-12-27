@@ -1,7 +1,7 @@
 # Diseño: analizador de replays de HaxBall
 
 - Fecha: 2026-12-26
-- Estado: aprobado por Luis el 2026-12-26; fase 0 superada; fases 1 y 2 construidas
+- Estado: aprobado por Luis el 2026-12-26; fase 0 superada; fases 1, 2 y 3 construidas
 - Alcance: primera versión de la app. Jugar online tendrá su propio diseño.
 
 Lo marcado con **(propuesta)** lo decidió Claude y Luis todavía puede cambiarlo.
@@ -200,7 +200,24 @@ Los bots de las salas anuncian el autor de cada gol en el chat. Se compararon lo
 - **Asistencias, 253 goles comparables:** coinciden 215. El resto viene de la regla: los bots la dan aunque el rival conserve el balón un rato, y algunos la anulan si pasa mucho tiempo.
 - En 1103 minutos no hay contradicciones entre tiros, goles y atajadas.
 - Por cada 10 minutos salen de media 119 pases, 81 pérdidas y 8 tiros, sumando los dos equipos.
+- **Corrección hecha en la fase 3:** desviar el balón con el cuerpo contaba como ganarlo. Ahora el rival tiene que patearlo o volver a tocarlo. Las pérdidas bajan de 81 a 67 por cada 10 minutos. Las asistencias iguales a las del bot suben de 229 a 233 de 278, contando aquí también los goles desviados.
+
+## Resultado de la fase 3 (2026-12-27)
+
+Claude revisó en imágenes 12 jugadas reales de cada regla, solo el instante señalado. Tres reglas marcaban jugadas injustas y se endurecieron; después se revisaron otras 12 de cada una de esas tres:
+
+| Regla | Qué cambió | Tras revisar |
+|---|---|---|
+| Por delante del balón | Hay que estar claramente más lejos de la portería que el balón (1/15 del campo) | Bien, con 2 casos dudosos de 12 |
+| Pérdida cerca de tu portería | Dejó de contar desvíos con el cuerpo | Bien en la primera muestra; no se repitió tras el cambio |
+| Portería tapada | Nada | Bien |
+| Pegado a un compañero | No cuenta si cada uno cubre a un rival, ni con el balón cerca de la portería propia | La más discutible: unas 4 de 12 son cercanía sin importancia clara |
+| Compañero libre | Más espacio alrededor y línea de pase más ancha | Bien |
+
+- Las proporciones mínimas se ajustaron con 918 fichas de jugador y partida. Sale algún consejo en el 29 % de ellas.
+- Con unos pocos goles y tiros por partida, «portería tapada» casi nunca llega a 3 casos. Tendrá más sentido sumando partidas, en Evolución.
 
 ## Sin comprobar todavía
 
 - Pases, pérdidas, tiros y atajadas contra partidas anotadas a mano: los bots no los anuncian. Hasta entonces, la fase 2 no se da por cerrada.
+- Que las jugadas de los consejos le parezcan correctas a Luis al verlas en movimiento. Hasta entonces, la fase 3 no se da por cerrada.

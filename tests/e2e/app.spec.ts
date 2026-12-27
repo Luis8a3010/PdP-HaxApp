@@ -159,3 +159,46 @@ test('la casilla y los desplegables responden al teclado y al ratón', async () 
   await player.click()
   await expect(player).toBeFocused()
 })
+
+test('da consejos con sus jugadas y recuerda quién eres', async () => {
+  const mine = resolve(dir, 'HBReplay-2024-02-04-22h01m.hbr2')
+  await importFiles(mine)
+  const open = async () => {
+    await page.getByRole('button', { name: /HBReplay-2024-02-04-22h01m/ }).click()
+    await page.getByRole('button', { name: 'Consejos', exact: true }).click({ timeout: 20_000 })
+  }
+  await open()
+  const who = page.getByLabel('¿Quién eres?')
+  await expect(who).toHaveValue('')
+  await expect(page.getByRole('list', { name: 'Consejos' })).toHaveCount(0)
+  await who.selectOption({ label: 'Luih (rojo)' })
+  await expect(page.getByText('Qué se revisó')).toBeVisible()
+  await page.getByText('Qué se revisó').click()
+  await page.screenshot({ path: 'test-results/consejos.png' })
+
+  await page.getByRole('button', { name: 'Volver a partidas' }).click()
+  await open()
+  await expect(who.locator('option:checked')).toHaveText('Luih (rojo)')
+
+  await who.selectOption({ label: 'Nadie' })
+  await page.getByRole('button', { name: 'Volver a partidas' }).click()
+  await open()
+  await expect(who).toHaveValue('')
+})
+
+test('cada consejo lleva a sus jugadas', async () => {
+  await importFiles(replay)
+  await page.getByRole('button', { name: /HBReplay-2026-05-02-21h32m/ }).click()
+  await page.getByRole('button', { name: 'Consejos', exact: true }).click({ timeout: 20_000 })
+  const who = page.getByLabel('¿Quién eres?')
+  const tips = page.getByRole('list', { name: 'Consejos' }).getByRole('listitem')
+  for (const option of (await who.locator('option').allInnerTexts()).slice(1)) {
+    await who.selectOption({ label: option })
+    if (await tips.count() > 0) break
+  }
+  const moments = tips.first().getByRole('button')
+  expect(await moments.count()).toBeGreaterThanOrEqual(3)
+  await page.screenshot({ path: 'test-results/consejo.png' })
+  await moments.first().click()
+  await expect(page.getByRole('timer')).not.toHaveText('00:00')
+})

@@ -3,20 +3,26 @@ import type { MatchStats, StatEvent } from '../stats/compute'
 
 type Stats = Extract<MatchStats, { available: true }>
 
-/** Umbrales de todos los consejos. Las distancias van en unidades del mapa; un jugador mide 30. */
+/**
+ * Umbrales de todos los consejos. Las distancias van en unidades del mapa; un jugador mide 30.
+ * `minShare` es la proporción mínima de casos: deja fuera a unos tres de cada cuatro jugadores
+ * de los replays de referencia, para no aconsejar a alguien por hacer lo mismo que todos.
+ */
 export const TIP_RULES = {
   /** Casos que hacen falta para dar un consejo. */
   minCases: 3,
   maxTips: 3,
   /** Un gol en contra este tiempo después relaciona el caso con el gol. */
   concededFrames: 5 * FPS,
-  ahead: { minShare: 0.5, maxTeam: 6, margin: 30 },
+  /** `margin`: cuánto más lejos que el balón, como parte del largo del campo. */
+  ahead: { minShare: 0.65, maxTeam: 6, margin: 1 / 15 },
   /** `zone`: parte del campo, desde la portería propia, que se considera cerca. */
   dangerousLoss: { minShare: 0.25, zone: 1 / 3, frames: 5 * FPS },
   /** `covered`: parte de la portería tapada, vista desde el balón. */
-  blockedShot: { minShare: 0.4, covered: 0.6 },
-  crowding: { minShare: 0.3, distance: 80, frames: FPS },
-  freeTeammate: { minShare: 0.4, space: 120, lane: 45, near: 100, far: 600 }
+  blockedShot: { minShare: 0.2, covered: 0.6 },
+  /** `marking`: distancia a la que se considera que alguien cubre a un rival. */
+  crowding: { minShare: 0.05, distance: 80, marking: 120, zone: 1 / 3, frames: FPS },
+  freeTeammate: { minShare: 0.35, space: 150, lane: 80, near: 100, far: 600 }
 }
 
 export type TipId = 'ahead' | 'dangerousLoss' | 'blockedShot' | 'crowding' | 'freeTeammate'
@@ -69,6 +75,7 @@ export function computeTips(data: ReplayData, match: Match, stats: Stats, player
   const mates = (frame: number) => field.on(frame, me.team).filter((p) => !me.ids.includes(p.id))
   const conceded = stats.events.filter((e) => e.type === 'goal' && e.team === rival)
   const teamSize = averageTeamSize(data, match)
+  const length = ownGoal && rivalGoal ? distance(ownGoal.center, rivalGoal.center) : 0
 
   const checks: Check[] = []
   function add(id: TipId, chances: number, moments: number[]): void {
@@ -81,12 +88,11 @@ export function computeTips(data: ReplayData, match: Match, stats: Stats, player
   if (ownGoal && teamSize <= TIP_RULES.ahead.maxTeam) {
     const frames = conceded.map((g) => g.touchFrame!).filter((f) => here(f))
     add('ahead', frames.length, frames.filter((f) =>
-      distance(here(f)!, ownGoal.center) > distance(field.ball(f), ownGoal.center) + TIP_RULES.ahead.margin))
+      distance(here(f)!, ownGoal.center) > distance(field.ball(f), ownGoal.center) + length * TIP_RULES.ahead.margin))
   }
 
   const losses = stats.events.filter((e) => e.type === 'loss' && e.player === player)
   if (ownGoal && rivalGoal) {
-    const length = distance(ownGoal.center, rivalGoal.center)
     const near = losses.filter((e) => distance(field.ball(e.frame), ownGoal.center) < length * TIP_RULES.dangerousLoss.zone)
     const punished = (loss: StatEvent) => stats.events.some((e) =>
       e.team === rival && (e.type === 'shot' || e.type === 'goal') &&
@@ -101,9 +107,12 @@ export function computeTips(data: ReplayData, match: Match, stats: Stats, player
   }
 
   if (teamSize > 1) {
-    const { chances, moments } = crowding(match, stats, rival, (f) => {
+    const { chances, moments } = crowdedAttacks(match, stats, rival, (f) => {
       const at = here(f)
-      return at ? Math.min(Infinity, ...mates(f).map((p) => distance(p, at))) : null
+      if (!at) return null
+      // En el área propia es normal juntarse.
+      if (ownGoal && distance(field.ball(f), ownGoal.center) < length * TIP_RULES.crowding.zone) return false
+      return isCrowded(at, mates(f), field.on(f, rival))
     })
     add('crowding', chances, moments)
     const free = losses.filter((e) => hasFreeTeammate(field.ball(e.touchFrame!), mates(e.touchFrame!), field.on(e.touchFrame!, rival)))
@@ -179,23 +188,23 @@ function coveredShare(from: Point, goal: GoalMouth, rivals: OnPitch[]): number {
 }
 
 /** Ataques rivales y, en cada uno, la primera vez que el jugador estuvo pegado a un compañero. */
-function crowding(match: Match, stats: Stats, rival: TeamId, nearest: (frame: number) => number | null) {
-  const { distance: limit, frames } = TIP_RULES.crowding
+function crowdedAttacks(match: Match, stats: Stats, rival: TeamId, crowdedAt: (frame: number) => boolean | null) {
+  const { frames } = TIP_RULES.crowding
   const moments: number[] = []
   let chances = 0
   let played = 0
   let close = 0
   let found = false
   for (let i = 0; i <= stats.owner.length; i++) {
-    const gap = stats.owner[i] === rival ? nearest(match.startFrame + i) : null
-    if (gap === null) {
+    const crowded = stats.owner[i] === rival ? crowdedAt(match.startFrame + i) : null
+    if (crowded === null) {
       played = close = 0
       found = false
       continue
     }
     // Un ataque más corto no da tiempo a colocarse.
     if (++played === frames) chances++
-    close = gap < limit ? close + 1 : 0
+    close = crowded ? close + 1 : 0
     if (close === frames && !found) {
       found = true
       moments.push(match.startFrame + i - frames + 1)
@@ -204,18 +213,35 @@ function crowding(match: Match, stats: Stats, rival: TeamId, nearest: (frame: nu
   return { chances, moments }
 }
 
+function isCrowded(me: OnPitch, mates: OnPitch[], rivals: OnPitch[]): boolean {
+  const { distance: limit, marking } = TIP_RULES.crowding
+  const marked = (p: OnPitch) => {
+    const nearest = rivals.toSorted((a, b) => distance(a, p) - distance(b, p))[0]
+    return nearest && distance(nearest, p) < marking ? nearest.id : null
+  }
+  const mine = marked(me)
+  return mates.some((mate) => {
+    if (distance(mate, me) >= limit) return false
+    const theirs = marked(mate)
+    // Cada uno con su rival: están defendiendo bien.
+    return mine === null || theirs === null || mine === theirs
+  })
+}
+
 function hasFreeTeammate(ball: Point, mates: OnPitch[], rivals: OnPitch[]): boolean {
   const { space, lane, near, far } = TIP_RULES.freeTeammate
   return mates.some((mate) => {
     const length = distance(ball, mate)
     if (length < near || length > far) return false
-    return rivals.every((r) => distance(r, mate) >= space && distanceToLane(r, ball, mate) >= lane)
+    return rivals.every((r) => distance(r, mate) >= space && !cutsLane(r, ball, mate, lane))
   })
 }
 
-function distanceToLane(p: Point, from: Point, to: Point): number {
+/** Un rival por detrás del balón presiona, pero no corta el pase. */
+function cutsLane(p: Point, from: Point, to: Point, width: number): boolean {
   const dx = to.x - from.x
   const dy = to.y - from.y
-  const t = Math.min(1, Math.max(0, ((p.x - from.x) * dx + (p.y - from.y) * dy) / (dx * dx + dy * dy)))
-  return distance(p, { x: from.x + dx * t, y: from.y + dy * t })
+  const t = ((p.x - from.x) * dx + (p.y - from.y) * dy) / (dx * dx + dy * dy)
+  if (t <= 0 || t > 1) return false
+  return distance(p, { x: from.x + dx * t, y: from.y + dy * t }) < width
 }
