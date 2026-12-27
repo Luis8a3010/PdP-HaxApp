@@ -151,7 +151,8 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
       m.discs[at++] = disc.pos.x
       m.discs[at++] = disc.pos.y
       m.discs[at++] = disc.radius
-      m.discs[at++] = disc.color
+      // Sin canal alfa cabe exacto en 32 bits. -1 significa transparente.
+      m.discs[at++] = disc.color === -1 ? -1 : disc.color & 0xffffff
     }
 
     recordKit(kits.red, frame, reader.state.teamColors[1])

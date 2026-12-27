@@ -1,7 +1,8 @@
+export const MAX_REPLAY_BYTES = 20 * 1024 * 1024
+
 export interface ReplaySummary {
   stadium: string
-  minutes: number
-  matches: { red: number; blue: number }[]
+  matches: { red: number; blue: number; minutes: number }[]
 }
 
 export interface ReplayEntry {

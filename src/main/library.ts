@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { LibraryApi, ReplayEntry } from '../shared/library'
+import { MAX_REPLAY_BYTES, type LibraryApi, type ReplayEntry } from '../shared/library'
 
-export const MAX_REPLAY_BYTES = 20 * 1024 * 1024
 const ID = /^[0-9a-f]{64}$/
 
 export function createLibrary(dir: string): LibraryApi {

@@ -38,6 +38,9 @@ function createWindow(): void {
   else void window.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 }
 
+// Las pruebas usan una carpeta de datos propia.
+if (process.env.ANALIZADOR_DATOS) app.setPath('userData', process.env.ANALIZADOR_DATOS)
+
 // Dos ventanas a la vez podrían pisarse la biblioteca.
 if (!app.requestSingleInstanceLock()) {
   app.quit()

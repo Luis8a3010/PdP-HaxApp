@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createLibrary, MAX_REPLAY_BYTES } from '../../src/main/library'
+import { createLibrary } from '../../src/main/library'
+import { MAX_REPLAY_BYTES } from '../../src/shared/library'
 
 let dir: string
 const bytes = (...values: number[]) => new Uint8Array(values)
@@ -36,7 +37,7 @@ it('conserva las dos entradas de importaciones simultáneas', async () => {
 it('recuerda el resumen al volver a abrir', async () => {
   const library = createLibrary(dir)
   const { entry } = await library.add('a.hbr2', bytes(1))
-  const summary = { stadium: 'Classic', minutes: 5, matches: [{ red: 1, blue: 0 }] }
+  const summary = { stadium: 'Classic', matches: [{ red: 1, blue: 0, minutes: 5 }] }
   await library.saveSummary(entry.id, summary)
   expect((await createLibrary(dir).list())[0]!.summary).toEqual(summary)
 })

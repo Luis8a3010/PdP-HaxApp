@@ -5,6 +5,7 @@ import { drawFrame } from '../../src/renderer/viewer/draw'
 function fakeContext() {
   const texts: string[] = []
   const circles: number[][] = []
+  const fills: unknown[] = []
   const angles: number[] = []
   const lines: number[][] = []
   const target: Record<string, unknown> = {
@@ -15,7 +16,8 @@ function fakeContext() {
     canvas: { width: 800, height: 600 }
   }
   const ctx = new Proxy(target, { get: (t, key) => t[key as string] ?? (() => undefined) })
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, texts, circles, lines, angles }
+  Object.defineProperty(target, 'fillStyle', { set: (value) => fills.push(value), get: () => '' })
+  return { fills, ctx: ctx as unknown as CanvasRenderingContext2D, texts, circles, lines, angles }
 }
 
 const player = (name: string, x: number, team: number): PlayerTrack => ({
@@ -47,11 +49,13 @@ it('dibuja solo a los jugadores que están en la cancha', () => {
   expect(texts).not.toContain('fuera')
 })
 
-it('dibuja el balón y omite los discos transparentes', () => {
-  const { ctx, circles } = fakeContext()
+it('dibuja el balón y deja sin relleno los discos transparentes', () => {
+  const { ctx, circles, fills } = fakeContext()
   drawFrame(ctx, data, match, 0, { scale: 1, x: 0, y: 0 })
   expect(circles.some(([x, y, r]) => x === 5 && y === 6 && r === 10)).toBe(true)
-  expect(circles.some(([x, y, r]) => x === 1 && y === 1 && r === 3)).toBe(false)
+  // HaxBall dibuja su borde aunque no tengan color.
+  expect(circles.some(([x, y, r]) => x === 1 && y === 1 && r === 3)).toBe(true)
+  expect(fills.filter((f) => f === '#ffffff')).toHaveLength(1 + 1 + 1) // balón, dorsal y nick
 })
 
 it('une los discos con las líneas móviles del mapa', () => {
@@ -65,4 +69,12 @@ it('gira las franjas de la camiseta como HaxBall, donde 256 es una vuelta', () =
   const kits = { red: [{ frame: 0, value: { angle: 64, text: 0, stripes: [0, 1] } }], blue: [] }
   drawFrame(ctx, { ...data, kits }, match, 0, { scale: 1, x: 0, y: 0 })
   expect(angles[0]).toBeCloseTo(Math.PI / 2)
+})
+
+it('entiende los colores con canal alfa que guarda HaxBall', () => {
+  const { ctx, fills } = fakeContext()
+  const kits = { red: [{ frame: 0, value: { angle: 0, text: -1, stripes: [-1741226] } }], blue: [] }
+  drawFrame(ctx, { ...data, kits }, match, 0, { scale: 1, x: 0, y: 0 })
+  expect(fills).toContain('#e56e56')
+  expect(fills).toContain('#ffffff')
 })

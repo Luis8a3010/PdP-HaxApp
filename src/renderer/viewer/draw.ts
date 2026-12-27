@@ -10,7 +10,9 @@ const BACKGROUNDS: Record<number, { fill: string; line: string }> = {
   2: { fill: '#555555', line: '#e9cc6e' }
 }
 
-const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`
+const TRANSPARENT = -1
+/** HaxBall guarda algunos colores con canal alfa: solo interesan los 24 bits bajos. */
+const css = (color: number) => `#${(color & 0xffffff).toString(16).padStart(6, '0')}`
 
 export function valueAt<T>(changes: Change<T>[], frame: number): T | undefined {
   let low = 0
@@ -44,7 +46,7 @@ export function drawFrame(
 function drawStadium(ctx: CanvasRenderingContext2D, stadium: StadiumShape): void {
   const { background: bg, width, height } = stadium
   const theme = BACKGROUNDS[bg.type]
-  ctx.fillStyle = bg.color >= 0 ? css(bg.color) : theme?.fill ?? '#718c5a'
+  ctx.fillStyle = bg.color !== TRANSPARENT ? css(bg.color) : theme?.fill ?? '#718c5a'
   // El color de fondo sigue más allá del estadio, como en HaxBall.
   ctx.fillRect(-width * 10, -height * 10, width * 20, height * 20)
 
@@ -67,7 +69,6 @@ function drawStadium(ctx: CanvasRenderingContext2D, stadium: StadiumShape): void
 
   ctx.lineWidth = 3
   for (const s of stadium.segments) {
-    if (s.color < 0) continue
     ctx.strokeStyle = css(s.color)
     ctx.beginPath()
     if (s.arc) {
@@ -103,11 +104,12 @@ function drawDiscs(ctx: CanvasRenderingContext2D, match: Match, frame: number): 
   for (let i = match.discCount - 1; i >= 0; i--) {
     const at = start + i * DISC_STRIDE
     const color = match.discs[at + 3]!
-    if (!(color >= 0)) continue
-    ctx.fillStyle = css(color)
     ctx.beginPath()
     ctx.arc(match.discs[at]!, match.discs[at + 1]!, match.discs[at + 2]!, 0, Math.PI * 2)
-    ctx.fill()
+    if (color !== TRANSPARENT) {
+      ctx.fillStyle = css(color)
+      ctx.fill()
+    }
     ctx.stroke()
   }
 }
@@ -134,7 +136,7 @@ function drawPlayers(ctx: CanvasRenderingContext2D, data: ReplayData, frame: num
     ctx.rotate((kit.angle * Math.PI) / 128)
     const stripe = (radius * 2) / kit.stripes.length
     kit.stripes.forEach((color, i) => {
-      ctx.fillStyle = css(Math.max(color, 0))
+      ctx.fillStyle = css(color)
       ctx.fillRect(-radius + i * stripe, -radius, stripe + 0.5, radius * 2)
     })
     ctx.restore()
@@ -147,7 +149,7 @@ function drawPlayers(ctx: CanvasRenderingContext2D, data: ReplayData, frame: num
 
     const avatar = valueAt(player.avatar, frame) ?? ''
     if (avatar) {
-      ctx.fillStyle = css(Math.max(kit.text, 0))
+      ctx.fillStyle = css(kit.text)
       ctx.font = `900 ${radius * 1.05}px "Arial Black", Arial, sans-serif`
       ctx.fillText(avatar, x, y + 1)
     }
