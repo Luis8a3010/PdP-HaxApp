@@ -22,8 +22,8 @@ use super::{
     team_color,
 };
 use crate::{
+    brush::{blades, glow, white},
     chat::readable,
-    hero::{blades, glow, white},
     look::{Depth, Look, Mode},
     theme,
 };

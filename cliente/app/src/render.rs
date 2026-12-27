@@ -54,6 +54,7 @@ pub fn run(
     let mut frame_rate = FrameRate::Screen;
     let mut last = Instant::now();
     let mut wait = Duration::ZERO;
+    let mut zoom = 1.0;
     loop {
         if let (true, FrameRate::Limit(limit)) = (screen.animated(), frame_rate) {
             // Se espera antes de mirar las teclas, para dibujar con lo último que haya.
@@ -93,6 +94,12 @@ pub fn run(
             frame_rate = screen.frame_rate();
             gl.wait_for_screen(frame_rate == FrameRate::Screen);
         }
+        let native = window.scale_factor() as f32;
+        let wanted = screen.zoom(egui::vec2(size.width as f32, size.height as f32) / native);
+        if zoom != wanted {
+            zoom = wanted;
+            context.set_zoom_factor(zoom);
+        }
         let mut output = context.run_ui(input.take_egui_input(window), |ui| screen.show(ui));
         input.handle_platform_output(window, output.platform_output);
         let full: [u32; 2] = size.into();
@@ -102,6 +109,11 @@ pub fn run(
         painter.clear(size, theme::BACKGROUND.to_normalized_gamma_f32());
         painter.paint_and_update_textures(size, scale, &primitives, &mut output.textures_delta);
         gl.present(full).map_err(|e| e.to_string())?;
+        if screen.closing {
+            screen.quit();
+            painter.destroy();
+            return Ok(());
+        }
         shared.drawn();
         if !visible {
             visible = true;

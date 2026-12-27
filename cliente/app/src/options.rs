@@ -1,9 +1,10 @@
-//! Ajustes y perfiles.
+//! Ajustes y perfiles. Son los mismos en el menú y dentro de la partida.
 
 use std::sync::atomic::Ordering;
 
 use egui::{
-    Align, Button, ComboBox, DragValue, Grid, Layout, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, vec2 as size,
+    Button, CollapsingHeader, Color32, Rect, RichText, Role, ScrollArea, Sense, Slider, Stroke, TextEdit, Ui,
+    UiBuilder, WidgetInfo, pos2, vec2 as size,
 };
 use nucleo::{
     event::{Action, Event},
@@ -15,13 +16,14 @@ use winit::keyboard::KeyCode;
 
 use crate::{
     Shared,
+    backdrop::Mask,
+    clean::{self, BAD, GOOD, QUIET, choice, percent, row, slider, strong, text, toggle, word},
     field::{self, Shot, depth::Effects},
     keys::{ACTIONS, Controls, label},
     lock,
     look::{Depth, Look, MODES, Mode, NAME_SIZE, STRIPE, STYLES},
     recordings,
     settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, MENUS, Profile, RESOLUTION, Settings},
-    theme,
 };
 
 /// Para qué se espera una tecla.
@@ -35,6 +37,8 @@ enum Wanted {
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Tab {
     #[default]
+    Speed,
+    Link,
     Graphics,
     Screen,
     Chat,
@@ -44,7 +48,10 @@ enum Tab {
     Profile,
 }
 
-const TABS: [(Tab, &str); 7] = [
+/// El perfil va al final porque dentro de una sala no se puede cambiar.
+const TABS: [(Tab, &str); 9] = [
+    (Tab::Speed, "Rendimiento"),
+    (Tab::Link, "Conexión"),
     (Tab::Graphics, "Gráficos"),
     (Tab::Screen, "Pantalla"),
     (Tab::Chat, "Chat"),
@@ -53,6 +60,15 @@ const TABS: [(Tab, &str); 7] = [
     (Tab::Game, "Partida"),
     (Tab::Profile, "Perfil"),
 ];
+pub const NAMES: [&str; TABS.len()] = {
+    let mut names = [""; TABS.len()];
+    let mut i = 0;
+    while i < TABS.len() {
+        names[i] = TABS[i].1;
+        i += 1;
+    }
+    names
+};
 
 #[derive(Default)]
 pub struct Options {
@@ -70,36 +86,80 @@ pub struct Options {
 }
 
 impl Options {
-    /// `playing` esconde lo que no se puede cambiar dentro de una sala.
-    pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared, playing: bool) {
-        self.take_key(settings, shared);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for (tab, name) in TABS {
-                if (tab != Tab::Profile || !playing) && ui.add(Button::selectable(self.tab == tab, name)).clicked() {
-                    self.tab = tab;
-                }
-            }
-        });
+    pub fn chosen(&self) -> usize {
+        self.tab as usize
+    }
+
+    pub fn choose(&mut self, at: usize) {
+        self.tab = TABS[at.min(TABS.len() - 1)].0;
+    }
+
+    /// Dentro de una sala: las opciones van en fila, y no sale el perfil.
+    pub fn show_in_room(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared, mask: Mask) {
+        if let Some(at) = clean::nav_row(ui, &NAMES[..NAMES.len() - 1], self.chosen()) {
+            self.choose(at);
+        }
         ui.add_space(6.0);
-        ScrollArea::vertical().id_salt(self.tab as u8).auto_shrink(false).show(ui, |ui| match self.tab {
-            Tab::Graphics => {
-                let preview = self.preview.get_or_insert_with(Preview::new);
-                graphics(ui, settings, preview);
+        self.show(ui, settings, shared, None, mask);
+    }
+
+    /// Lo del apartado elegido. `side` es el sitio que queda a la derecha para el detalle.
+    pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared, side: Option<Rect>, mask: Mask) {
+        self.take_key(settings, shared);
+        if let Some(side) = side {
+            // Va aparte, para que no empuje lo demás hacia abajo.
+            self.side(&mut ui.new_child(UiBuilder::new().max_rect(side)), settings, mask);
+        }
+        ScrollArea::vertical().id_salt(self.tab as u8).auto_shrink(false).show(ui, |ui| {
+            // Sitio para la barra de bajar y para el aro del teclado.
+            ui.set_max_width(ui.available_width() - 14.0);
+            ui.spacing_mut().item_spacing.y = 6.0;
+            match self.tab {
+                Tab::Speed => speed(ui, settings),
+                Tab::Link => link(ui, settings),
+                Tab::Graphics => {
+                    if side.is_none() {
+                        let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 140.0), Sense::hover());
+                        self.preview.get_or_insert_with(Preview::new).draw(ui, rect, 24.0, settings, mask);
+                    }
+                    graphics(ui, settings, side.is_none());
+                }
+                Tab::Screen => screen(ui, settings),
+                Tab::Chat => {
+                    chat(ui, settings);
+                    heading(ui, "Atajos");
+                    self.messages(ui, settings, shared);
+                }
+                Tab::Sound => sound(ui, settings),
+                Tab::Keys => self.keys(ui, settings, shared),
+                Tab::Game => game(ui, settings),
+                Tab::Profile => self.profile(ui, settings, shared),
             }
-            Tab::Screen => screen(ui, settings),
-            Tab::Chat => {
-                chat(ui, settings);
-                ui.add_space(8.0);
-                ui.label(RichText::new("Atajos").font(theme::bold(15.0)));
-                self.messages(ui, settings, shared);
-            }
-            Tab::Sound => sound(ui, settings),
-            Tab::Keys => self.keys(ui, settings, shared),
-            Tab::Game => game(ui, settings),
-            Tab::Profile => self.profile(ui, settings, shared),
         });
         *lock(&shared.controls) = settings.controls.clone();
+    }
+
+    fn side(&mut self, ui: &mut Ui, settings: &mut Settings, mask: Mask) {
+        let across = ui.available_width();
+        match self.tab {
+            Tab::Graphics => {
+                let (rect, _) = ui.allocate_exact_size(size(across, across), Sense::hover());
+                self.preview.get_or_insert_with(Preview::new).draw(ui, rect, across / 2.0, settings, mask);
+                ui.add_space(8.0);
+                clean::headline(ui, MODES[settings.mode as usize].2, 23.0);
+                ui.weak("Así se verá tu próxima partida. Los cambios solo los ves tú.");
+                restore(ui, settings);
+            }
+            Tab::Profile => {
+                let profile = settings.profile();
+                let (rect, _) = ui.allocate_exact_size(size(across, 190.0), Sense::hover());
+                let avatar = clean::avatar(&profile.nick, &profile.avatar);
+                clean::disc(ui.painter(), rect.center(), 84.0, clean::RED, avatar);
+                clean::headline(ui, &title(profile), 23.0);
+                ui.weak("Así te ven los demás, con el color de tu equipo.");
+            }
+            _ => {}
+        }
     }
 
     /// Al salir de los ajustes ya no se espera ninguna tecla.
@@ -136,57 +196,59 @@ impl Options {
     }
 
     fn keys(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
-        Grid::new("teclas").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {
-            for (action, name) in ACTIONS {
-                ui.label(name);
-                let row = Layout::left_to_right(Align::Min).with_main_wrap(true);
-                ui.with_layout(row, |ui| {
-                    let keys: Vec<_> =
-                        settings.controls.game.iter().filter(|(_, a)| *a == action).map(|(k, _)| *k).collect();
-                    if keys.is_empty() {
-                        ui.colored_label(theme::BAD, "Sin tecla");
+        for (action, name) in ACTIONS {
+            ui.label(RichText::new(name).font(strong(17.0)));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = size(8.0, 6.0);
+                ui.spacing_mut().button_padding = size(14.0, 5.0);
+                let keys: Vec<_> =
+                    settings.controls.game.iter().filter(|(_, a)| *a == action).map(|(k, _)| *k).collect();
+                if keys.is_empty() {
+                    ui.colored_label(BAD, "Sin tecla");
+                }
+                for key in keys {
+                    if ui.button(format!("{}  ×", label(key))).on_hover_text("Quitar").clicked() {
+                        settings.controls.game.retain(|(k, _)| *k != key);
                     }
-                    for key in keys {
-                        if ui.button(format!("{}  ×", label(key))).on_hover_text("Quitar").clicked() {
-                            settings.controls.game.retain(|(k, _)| *k != key);
-                        }
-                    }
-                    let waiting = self.wanted == Some(Wanted::Game(action));
-                    let text = if waiting { "Pulsa una tecla…" } else { "Añadir" };
-                    if ui.add(Button::new(RichText::new(text).color(theme::QUIET))).clicked() {
-                        self.want(Wanted::Game(action), shared);
-                    }
-                });
-                ui.end_row();
-            }
-        });
+                }
+                let waiting = self.wanted == Some(Wanted::Game(action));
+                let text = if waiting { "Pulsa una tecla…" } else { "Añadir" };
+                if word(ui, text, waiting, strong(15.5)).clicked() {
+                    self.want(Wanted::Game(action), shared);
+                }
+            });
+            ui.add_space(6.0);
+        }
         if self.key_problem {
-            ui.colored_label(theme::BAD, "Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso");
+            ui.colored_label(BAD, "Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso");
         }
         if ui.button("Volver a las teclas iniciales").clicked() {
             settings.controls.game = Controls::default().game;
             let used = settings.controls.game.clone();
             settings.controls.messages.retain(|(key, _)| used.iter().all(|(k, _)| k != key));
         }
-        ui.weak("Enter: chat · Esc: equipos y salir · F9: grabar · F11: pantalla completa · Rueda: zoom");
+        ui.weak(
+            "Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa y la rueda acerca.",
+        );
     }
 
     fn messages(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
         ui.weak("Escribe un mensaje y elige la tecla que lo manda.");
         let mut removed = None;
-        for (key, text) in &mut settings.controls.messages {
-            ui.horizontal(|ui| {
-                ui.add_sized([90.0, 24.0], egui::Label::new(RichText::new(label(*key)).strong()));
-                ui.add(TextEdit::singleline(text).char_limit(nucleo::event::MAX_CHAT).desired_width(360.0));
-                if ui.button("Quitar").clicked() {
+        for (key, message) in &mut settings.controls.messages {
+            row(ui, &label(*key), "", (ui.available_width() * 0.6).max(200.0), |ui| {
+                if word(ui, "Quitar", false, strong(15.5)).clicked() {
                     removed = Some(*key);
                 }
+                let edit = TextEdit::singleline(message).char_limit(nucleo::event::MAX_CHAT);
+                ui.add(edit.margin(EDIT).desired_width(f32::INFINITY));
             });
         }
         settings.controls.messages.retain(|(key, _)| Some(*key) != removed);
         ui.horizontal(|ui| {
-            let edit = TextEdit::singleline(&mut self.new_message).hint_text("Buena esa");
-            ui.add(edit.char_limit(nucleo::event::MAX_CHAT).desired_width(300.0));
+            let edit = TextEdit::singleline(&mut self.new_message).hint_text("Buena esa").margin(EDIT);
+            let width = (ui.available_width() - 180.0).max(100.0);
+            ui.add(edit.char_limit(nucleo::event::MAX_CHAT).desired_width(width));
             let waiting = self.wanted == Some(Wanted::Message);
             let text = if waiting { "Pulsa una tecla…" } else { "Elegir tecla" };
             if ui.add_enabled(!self.new_message.trim().is_empty(), Button::new(text)).clicked() {
@@ -196,26 +258,25 @@ impl Options {
     }
 
     fn profile(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
-        ui.weak("Cada perfil tiene su nick, su avatar y su clave. La clave es lo que las salas usan para reconocerte.");
         let before = settings.current;
-        ComboBox::from_id_salt("perfil").width(220.0).selected_text(title(settings.profile())).show_ui(ui, |ui| {
-            for (i, profile) in settings.profiles.iter().enumerate() {
-                ui.selectable_value(&mut settings.current, i, title(profile));
-            }
-        });
+        if settings.profiles.len() > 1 {
+            choose_profile(ui, settings);
+        }
         if settings.current != before {
             (self.deleting, self.news) = (false, None);
         }
-        Grid::new("perfil-datos").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {
-            let profile = settings.profile_mut();
-            ui.label("Nick");
-            ui.add(TextEdit::singleline(&mut profile.nick).char_limit(MAX_NICK).desired_width(220.0));
-            ui.end_row();
-            ui.label("Avatar");
-            ui.add(TextEdit::singleline(&mut profile.avatar).char_limit(2).hint_text("2 letras").desired_width(80.0));
-            ui.end_row();
-        });
-        ui.horizontal(|ui| {
+        let profile = settings.profile_mut();
+        for (value, name, help, most, width) in [
+            (&mut profile.nick, "Nick", "", MAX_NICK, 220.0),
+            (&mut profile.avatar, "Avatar", "Dos letras sobre tu ficha", 2, 90.0),
+        ] {
+            row(ui, name, help, width, |ui| {
+                let edit = TextEdit::singleline(value).char_limit(most).margin(EDIT);
+                ui.add(edit.desired_width(width)).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name));
+            });
+        }
+        ui.weak("Cada perfil tiene su clave, que es lo que las salas usan para reconocerte.");
+        ui.horizontal_wrapped(|ui| {
             // En las pruebas no se toca el Administrador de credenciales.
             let real = shared.trial.is_none();
             if ui.add_enabled(real, Button::new("Copiar clave")).clicked() {
@@ -234,7 +295,7 @@ impl Options {
                 if !self.deleting {
                     self.deleting = ui.button("Borrar perfil…").clicked();
                 } else {
-                    ui.colored_label(theme::BAD, "Su clave se borra para siempre.");
+                    ui.colored_label(BAD, "Su clave se borra para siempre.");
                     if ui.button("Borrar").clicked() {
                         self.delete(settings);
                     }
@@ -245,21 +306,22 @@ impl Options {
             }
         });
         if self.adding {
-            ui.group(|ui| self.new_profile(ui, settings));
+            self.new_profile(ui, settings);
         }
         if let Some((news, bad)) = &self.news {
-            ui.colored_label(if *bad { theme::BAD } else { theme::GOOD }, news);
+            ui.colored_label(if *bad { BAD } else { GOOD }, news);
         }
     }
 
     fn new_profile(&mut self, ui: &mut Ui, settings: &mut Settings) {
-        ui.label("Nick");
-        ui.add(TextEdit::singleline(&mut self.new_nick).char_limit(MAX_NICK).desired_width(220.0));
-        ui.label("Clave que ya tengas (opcional)");
-        let edit = TextEdit::singleline(&mut self.pasted_key).password(true).hint_text("idkey.…");
-        ui.add(edit.char_limit(400).desired_width(360.0));
-        ui.horizontal_wrapped(|ui| {
-            ui.weak("La de la web se copia en www.haxball.com/playerauth. Si lo dejas vacío, se crea una nueva.");
+        heading(ui, "Perfil nuevo");
+        row(ui, "Nick", "", 240.0, |ui| {
+            ui.add(TextEdit::singleline(&mut self.new_nick).char_limit(MAX_NICK).margin(EDIT).desired_width(240.0));
+        });
+        let help = "La de la web se copia en www.haxball.com/playerauth. Vacía, se crea una nueva";
+        row(ui, "Clave que ya tengas", help, 240.0, |ui| {
+            let edit = TextEdit::singleline(&mut self.pasted_key).password(true).hint_text("idkey.…");
+            ui.add(edit.char_limit(400).margin(EDIT).desired_width(240.0));
         });
         let ready = !self.new_nick.trim().is_empty();
         if ui.add_enabled(ready, Button::new("Crear perfil")).clicked() {
@@ -304,151 +366,201 @@ pub fn title(profile: &Profile) -> String {
     if profile.nick.trim().is_empty() { "Sin nick".into() } else { profile.nick.clone() }
 }
 
-fn percent(ui: &mut Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>, name: &str) {
-    let slider = Slider::new(value, range).custom_formatter(|v, _| format!("{:.0} %", v * 100.0));
-    let parse = |text: &str| text.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0);
-    ui.add(slider.custom_parser(parse).text(name));
+/// El margen de las cajas donde se escribe.
+const EDIT: egui::Margin = egui::Margin::symmetric(14, 8);
+
+/// Elegir entre los perfiles que hay.
+pub fn choose_profile(ui: &mut Ui, settings: &mut Settings) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = size(18.0, 4.0);
+        for (i, profile) in settings.profiles.iter().enumerate() {
+            if word(ui, &title(profile), settings.current == i, strong(17.0)).clicked() {
+                settings.current = i;
+            }
+        }
+    });
+}
+
+fn heading(ui: &mut Ui, text: &str) {
+    ui.add_space(12.0);
+    clean::headline(ui, text, 18.0);
+}
+
+/// Un botón a la derecha de su explicación.
+fn action(ui: &mut Ui, name: &str, help: &str, button: &str) -> bool {
+    let mut clicked = false;
+    row(ui, name, help, 130.0, |ui| clicked = ui.button(button).clicked());
+    clicked
+}
+
+fn speed(ui: &mut Ui, settings: &mut Settings) {
+    let rate = &mut settings.frame_rate;
+    let limit = if let FrameRate::Limit(limit) = rate { *limit } else { 144 };
+    let all = [
+        (FrameRate::Screen, "Las del monitor"),
+        (FrameRate::Limit(limit), "Límite"),
+        (FrameRate::Unlimited, "Sin límite"),
+    ];
+    let help = "Las del monitor es lo más suave. Sin límite responde antes, pero gasta más";
+    choice(ui, rate, &all, "Imágenes por segundo", help);
+    if let FrameRate::Limit(limit) = rate {
+        slider(ui, Slider::new(limit, FPS).logarithmic(true), "Límite de imágenes", "");
+    }
+    let help = "Bájala solo si la partida va a tirones en un PC lento";
+    percent(ui, &mut settings.resolution, RESOLUTION, "Resolución de la partida", help);
+    let light = "El modo Ligero, en Gráficos, es el que menos pide a tu PC.";
+    ui.add_space(4.0);
+    ui.weak(light);
+}
+
+fn link(ui: &mut Ui, settings: &mut Settings) {
+    // Los valores raros se quedan para el comando: en la barra solo estorban.
+    let range = settings.extrapolation.min(0)..=settings.extrapolation.max(100).min(*EXTRAPOLATION.end());
+    let bar = Slider::new(&mut settings.extrapolation, range).suffix(" ms");
+    slider(ui, bar, "Extrapolación", "Adelanta lo que ves para compensar el ping. Con 0 se ve lo más fiel");
+    let help = "Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping";
+    toggle(ui, &mut settings.monitor, "Monitor de conexión", help);
+    if action(ui, "Registros", "Si algo falla, queda apuntado en tu PC", "Ver registros")
+        && let Some(folder) = settings::folder()
+    {
+        recordings::show_folder(&folder);
+    }
 }
 
 fn sound(ui: &mut Ui, settings: &mut Settings) {
-    percent(ui, &mut settings.volume, 0.0..=1.0, "Volumen");
-    ui.checkbox(&mut settings.chat_sound, "Mensajes del chat");
-    ui.checkbox(&mut settings.mention_sound, "Cuando te nombran con @");
-    ui.checkbox(&mut settings.crowd_sound, "Público, según lo cerca que esté la pelota de una portería");
+    percent(ui, &mut settings.volume, 0.0..=1.0, "Volumen", "");
+    toggle(ui, &mut settings.chat_sound, "Mensajes del chat", "");
+    toggle(ui, &mut settings.mention_sound, "Cuando te nombran con @", "");
+    toggle(ui, &mut settings.crowd_sound, "Público", "Según lo cerca que esté la pelota de una portería");
 }
 
 fn screen(ui: &mut Ui, settings: &mut Settings) {
-    ui.horizontal(|ui| {
-        ui.label("Menú");
-        for (menu, _, name) in MENUS {
-            ui.selectable_value(&mut settings.menu, menu, name);
-        }
-    });
-    ui.checkbox(&mut settings.fullscreen, "Pantalla completa (F11)");
-    ui.horizontal(|ui| {
-        ui.label("Imágenes por segundo");
-        let rate = &mut settings.frame_rate;
-        ui.selectable_value(rate, FrameRate::Screen, "Las del monitor");
-        let limit = if let FrameRate::Limit(limit) = rate { *limit } else { 144 };
-        ui.selectable_value(rate, FrameRate::Limit(limit), "Límite");
-        if let FrameRate::Limit(limit) = rate {
-            ui.add(DragValue::new(limit).range(FPS));
-        }
-        ui.selectable_value(rate, FrameRate::Unlimited, "Sin límite");
-    });
-    ui.weak("Las del monitor es lo más suave. Sin límite responde antes, pero gasta más.");
-    percent(ui, &mut settings.resolution, RESOLUTION, "Resolución de la partida");
-    ui.weak("Bájala solo si la partida va a tirones en un PC lento.");
+    toggle(ui, &mut settings.fullscreen, "Pantalla completa", "También con F11");
+    let menus = MENUS.map(|(menu, _, name)| (menu, name));
+    choice(ui, &mut settings.menu, &menus, "Menú", "El clásico enseña la tabla de salas de HaxBall");
 }
 
 fn game(ui: &mut Ui, settings: &mut Settings) {
-    // Los valores raros se quedan para el comando: en la barra solo estorban.
-    let range = settings.extrapolation.min(0)..=settings.extrapolation.max(100).min(*EXTRAPOLATION.end());
-    ui.add(Slider::new(&mut settings.extrapolation, range).suffix(" ms").text("Extrapolación"));
-    ui.weak("Adelanta lo que ves para compensar el ping. Con 0 se ve lo más fiel.");
-    ui.checkbox(&mut settings.record_matches, "Grabar todas las partidas");
-    ui.horizontal(|ui| {
-        ui.weak(format!("Se guardan en {}. Las de menos de 30 segundos, no.", recordings::folder().display()));
-        if ui.button("Abrir carpeta").clicked() {
-            recordings::open_folder();
-        }
-    });
-    ui.checkbox(&mut settings.monitor, "Monitor de conexión");
-    ui.weak("Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping.");
-    ui.horizontal(|ui| {
-        ui.weak("Si algo falla, queda apuntado en tu PC.");
-        if ui.button("Ver registros").clicked()
-            && let Some(folder) = settings::folder()
-        {
-            recordings::show_folder(&folder);
-        }
-    });
+    let help = "Sin pulsar F9. Las de menos de 30 segundos no se guardan";
+    toggle(ui, &mut settings.record_matches, "Grabar todas las partidas", help);
+    if action(ui, "Grabaciones", &recordings::folder().display().to_string(), "Abrir carpeta") {
+        recordings::open_folder();
+    }
 }
 
 fn chat(ui: &mut Ui, settings: &mut Settings) {
-    percent(ui, &mut settings.chat_opacity, CHAT_OPACITY, "Opacidad del fondo");
-    ui.add(Slider::new(&mut settings.chat_height, CHAT_HEIGHT).fixed_decimals(0).text("Alto"));
-    ui.add(Slider::new(&mut settings.chat_focus_height, CHAT_HEIGHT).fixed_decimals(0).text("Alto al escribir"));
-    ui.checkbox(&mut settings.chat_wide, "Fondo de lado a lado");
+    percent(ui, &mut settings.chat_opacity, CHAT_OPACITY, "Opacidad del fondo", "");
+    slider(ui, Slider::new(&mut settings.chat_height, CHAT_HEIGHT).fixed_decimals(0), "Alto", "");
+    slider(ui, Slider::new(&mut settings.chat_focus_height, CHAT_HEIGHT).fixed_decimals(0), "Alto al escribir", "");
+    toggle(ui, &mut settings.chat_wide, "Fondo de lado a lado", "");
+}
+
+fn restore(ui: &mut Ui, settings: &mut Settings) {
+    let original = Look::new(settings.mode);
+    if *settings.look() != original && ui.button("Dejarlo como venía").clicked() {
+        *settings.look_mut() = original;
+    }
+}
+
+/// Los tres modos, cada uno con una muestra redonda.
+fn modes(ui: &mut Ui, settings: &mut Settings) {
+    let (whole, _) = ui.allocate_exact_size(size(ui.available_width(), 158.0), Sense::hover());
+    let width = (whole.width() / 3.0).min(180.0);
+    for (i, (mode, _, name)) in MODES.into_iter().enumerate() {
+        let help = ["Como HaxBall", "Pide menos", "Luz y sombras"][i];
+        let rect = Rect::from_min_size(whole.min + size(width * i as f32, 0.0), size(width, whole.height()));
+        let response = ui.interact(rect, ui.scope_id().with(name), Sense::click());
+        let on = settings.mode == mode;
+        response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, name));
+        let (painter, center) = (ui.painter(), rect.center_top() + size(0.0, 54.0));
+        let grass = [
+            Color32::from_rgb(0x4d, 0x7a, 0x4c),
+            Color32::from_rgb(0x5a, 0x7d, 0x52),
+            Color32::from_rgb(0x3f, 0x6a, 0x46),
+        ];
+        painter.circle_filled(center, 44.0, grass[i]);
+        painter.vline(
+            center.x,
+            center.y - 44.0..=center.y + 44.0,
+            Stroke::new(2.0, Color32::from_rgb(0xcf, 0xe3, 0xc9)),
+        );
+        for (offset, radius, color) in [
+            (size(-19.0, 5.0), 11.0, clean::RED),
+            (size(17.0, -10.0), 11.0, clean::BLUE),
+            (size(0.0, 9.0), 4.5, Color32::WHITE),
+        ] {
+            if mode == Mode::Experimental {
+                painter.circle_filled(center + offset + size(4.0, 5.0), radius * 1.1, Color32::from_black_alpha(100));
+            }
+            clean::disc(painter, center + offset, radius, color, "");
+        }
+        if on || response.has_focus() {
+            painter.circle_stroke(center, 49.0, Stroke::new(if on { 3.0 } else { 1.5 }, Color32::WHITE));
+        }
+        let bright = on || response.hovered();
+        let top = pos2(center.x, rect.top() + 110.0);
+        let color = if bright { Color32::WHITE } else { QUIET };
+        painter.text(top, egui::Align2::CENTER_TOP, name, strong(if on { 18.0 } else { 16.5 }), color);
+        painter.text(top + size(0.0, 23.0), egui::Align2::CENTER_TOP, help, text(14.5), QUIET);
+        if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            settings.mode = mode;
+        }
+    }
 }
 
 /// El modo y todo lo que se puede cambiar en él.
-fn graphics(ui: &mut Ui, settings: &mut Settings, preview: &mut Preview) {
-    ui.horizontal(|ui| {
-        for (mode, _, name) in MODES {
-            ui.selectable_value(&mut settings.mode, mode, name);
-        }
-        ui.weak(match settings.mode {
-            Mode::Classic => "Como HaxBall",
-            Mode::Light => "Colores lisos: lo que menos cuesta dibujar",
-            Mode::Experimental => "Volumen, luz y sombras",
-        });
-    });
-    preview.draw(ui, settings);
-    let mode = settings.mode;
+fn graphics(ui: &mut Ui, settings: &mut Settings, reset: bool) {
+    modes(ui, settings);
+    let original = Look::new(settings.mode);
     let look = settings.look_mut();
     if let Some(depth) = &mut look.depth {
         volume(ui, depth);
     }
-    ui.columns(2, |columns| {
-        let ui = &mut columns[0];
-        let mut own = look.grass.is_some();
-        ui.horizontal(|ui| {
-            if ui.checkbox(&mut own, "Césped de otro color").clicked() {
-                look.grass = own.then_some([0x4f, 0x8a, 0x58]);
-            }
-            if let Some(grass) = &mut look.grass {
-                ui.color_edit_button_srgb(grass);
-            }
-        });
-        for (color, name) in [(&mut look.red, "Equipo rojo"), (&mut look.blue, "Equipo azul")] {
-            ui.horizontal(|ui| {
-                ui.color_edit_button_srgb(color);
-                ui.label(name);
-            });
-        }
-        ui.checkbox(&mut look.room_colors, "Usar los colores que ponga la sala");
-        percent(ui, &mut look.stripes, 0.0..=1.0, "Franjas");
-        if look.stripes > 0.0 {
-            ui.add(Slider::new(&mut look.stripe_width, STRIPE).fixed_decimals(0).text("Ancho de franja"));
-        }
-        let ui = &mut columns[1];
-        percent(ui, &mut look.ring, 0.0..=1.0, "Tu aro");
-        ui.checkbox(&mut look.names, "Nombres");
-        ui.add_enabled_ui(look.names, |ui| {
-            ui.checkbox(&mut look.own_name, "También el tuyo");
-            ui.add(Slider::new(&mut look.name_size, NAME_SIZE).fixed_decimals(0).text("Tamaño del nombre"));
-        });
-        ui.checkbox(&mut look.avatars, "Avatares");
-        ui.checkbox(&mut look.typing, "Globo de quien escribe");
-        ui.checkbox(&mut look.arrows, "Flechas hacia lo que no se ve");
-    });
-    let original = Look::new(mode);
-    if ui.add_enabled(*look != original, Button::new("Dejarlo como venía")).clicked() {
-        *look = original;
+    let reds = [original.red, [0xb3, 0x27, 0x1f], [0xe0, 0x86, 0x2f], [0xc2, 0x41, 0x7c]];
+    let blues = [original.blue, [0x1c, 0x35, 0x68], [0x2f, 0x9c, 0x9c], [0x7a, 0x63, 0xc9]];
+    clean::color(ui, &mut look.red, &reds, "Equipo rojo");
+    clean::color(ui, &mut look.blue, &blues, "Equipo azul");
+    toggle(ui, &mut look.room_colors, "Usar los colores de la sala", "Si la sala viste a los equipos, manda ella");
+    let mut own = look.grass.is_some();
+    toggle(ui, &mut own, "Césped de otro color", "");
+    if own != look.grass.is_some() {
+        look.grass = own.then_some([0x4f, 0x8a, 0x58]);
     }
-    ui.weak("Cada modo recuerda lo suyo. Los cambios solo los ves tú.");
+    if let Some(grass) = &mut look.grass {
+        let ready = [[0x4f, 0x8a, 0x58], [0x71, 0x8c, 0x5a], [0x2f, 0x5b, 0x44], [0x3d, 0x5a, 0x80]];
+        clean::color(ui, grass, &ready, "Color del césped");
+    }
+    percent(ui, &mut look.stripes, 0.0..=1.0, "Franjas del césped", "");
+    if look.stripes > 0.0 {
+        slider(ui, Slider::new(&mut look.stripe_width, STRIPE).fixed_decimals(0), "Ancho de franja", "");
+    }
+    percent(ui, &mut look.ring, 0.0..=1.0, "Tu aro", "El que marca a tu jugador");
+    toggle(ui, &mut look.names, "Nombres", "");
+    if look.names {
+        toggle(ui, &mut look.own_name, "También el tuyo", "");
+        slider(ui, Slider::new(&mut look.name_size, NAME_SIZE).fixed_decimals(0), "Tamaño del nombre", "");
+    }
+    toggle(ui, &mut look.avatars, "Avatares", "");
+    toggle(ui, &mut look.typing, "Globo de quien escribe", "");
+    toggle(ui, &mut look.arrows, "Flechas", "Hacia la pelota y los jugadores que no se ven");
+    if reset {
+        restore(ui, settings);
+    }
+    ui.weak("Cada modo recuerda lo suyo.");
 }
 
 /// Lo que solo tiene el modo experimental.
 fn volume(ui: &mut Ui, depth: &mut Depth) {
-    ui.horizontal(|ui| {
-        ui.label("Estilos");
-        for (name, style) in STYLES {
-            if ui.selectable_label(*depth == style, name).clicked() {
-                *depth = style;
-            }
+    let styles = STYLES.map(|(name, style)| (style, name));
+    choice(ui, depth, &styles, "Estilo", "");
+    let open = |ui: &mut Ui| {
+        for (_, name, value) in depth.values() {
+            let help = if name == "Inclinar la cámara" { "Inclinada, las distancias engañan" } else { "" };
+            percent(ui, value, 0.0..=1.0, name, help);
         }
-    });
-    let mut values = depth.values();
-    let half = values.len().div_ceil(2);
-    ui.columns(2, |columns| {
-        for (i, (_, name, value)) in values.iter_mut().enumerate() {
-            percent(&mut columns[usize::from(i >= half)], value, 0.0..=1.0, name);
-        }
-        columns[1].weak("Inclinada, las distancias engañan");
-    });
-    ui.add_space(6.0);
+    };
+    let title = RichText::new("Afinar el estilo").font(strong(16.0)).color(QUIET);
+    CollapsingHeader::new(title).id_salt("estilo").show_unindented(ui, open);
 }
 
 /// Una jugada quieta donde se ve cada cambio.
@@ -470,7 +582,7 @@ impl Preview {
             apply(Action::SetTeam { player: id, team });
         }
         apply(Action::StartGame);
-        let places = [(7, (150.0, -45.0)), (10, (235.0, 15.0)), (5, (290.0, -26.0)), (1, (350.0, 20.0))];
+        let places = [(7, (158.0, -48.0)), (10, (235.0, 15.0)), (5, (290.0, -26.0)), (1, (305.0, 48.0))];
         for player in &mut room.players {
             player.typing = player.id == 5;
         }
@@ -489,14 +601,15 @@ impl Preview {
         Self(room, Effects::default())
     }
 
-    fn draw(&mut self, ui: &mut Ui, settings: &Settings) {
-        let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 150.0), Sense::hover());
-        let shot = Shot { camera: vec2(260.0, 0.0), scale: 1.1, clear: rect };
+    /// `mask` es lo que hay detrás, para que las esquinas salgan redondas.
+    fn draw(&mut self, ui: &Ui, rect: Rect, radius: f32, settings: &Settings, mask: Mask) {
+        let shot = Shot { camera: vec2(222.0, 0.0), scale: 1.1, clear: rect };
         let painter = ui.painter_at(rect);
         if settings.mode == Mode::Experimental {
             self.1.draw(&painter, &self.0, 10, &shot, settings.look());
         } else {
             field::draw(&painter, &self.0, 10, &shot, settings.mode, settings.look());
         }
+        mask.round(&painter.with_clip_rect(rect.expand(1.0).intersect(ui.clip_rect())), rect, radius);
     }
 }

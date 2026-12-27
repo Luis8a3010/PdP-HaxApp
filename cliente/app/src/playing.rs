@@ -23,8 +23,10 @@ use red::{
 use crate::{
     Shared,
     admin::{self, Admin},
+    backdrop::Mask,
     camera::Camera,
     chat::{Chat, Entry, Style, mentions, readable},
+    clean,
     field::{self, Shot, depth::Effects, team_color},
     hud::{self, Banner},
     keys,
@@ -436,20 +438,21 @@ impl Playing {
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
-            .frame(theme::frame())
+            .frame(clean::frame())
             .anchor(Align2::CENTER_CENTER, size(0.0, 0.0))
             .show(ui.ctx(), |ui| {
                 ui.set_width((screen.width() - 80.0).min(660.0));
                 // Siempre igual de alta, para que las pestañas no salten de sitio.
                 ui.set_height((screen.height() - 90.0).min(640.0));
+                clean::dress(ui);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Ajustes").font(theme::bold(19.0)));
+                    clean::headline(ui, "Ajustes", 21.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         done = ui.button("Listo").clicked();
                     });
                 });
-                theme::line(ui);
-                options.show(ui, settings, shared, true);
+                let mask = Mask::Plain(ui.visuals().window_fill);
+                options.show_in_room(ui, settings, shared, mask);
             });
         done
     }

@@ -51,18 +51,21 @@ const ORDERS: [(Order, &str); 3] =
 /// Cómo es la pantalla de inicio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Menu {
+    /// Texto sobre la cancha.
+    Clean,
+    /// La tabla de HaxBall.
     Classic,
-    Better,
 }
 
-pub const MENUS: [(Menu, &str, &str); 2] =
-    [(Menu::Classic, "clasico", "Clásico"), (Menu::Better, "mejorado", "Mejorado")];
+pub const MENUS: [(Menu, &str, &str); 2] = [(Menu::Clean, "limpio", "Limpio"), (Menu::Classic, "clasico", "Clásico")];
 
 /// La última sala ajena donde se jugó, para volver a ella.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LastRoom {
     pub id: RoomId,
     pub name: String,
+    /// El ping que hubo, en milisegundos. La lista de salas no lo trae.
+    pub ping: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -126,7 +129,7 @@ impl Default for Settings {
             chat_opacity: 0.8,
             chat_wide: false,
             monitor: false,
-            menu: Menu::Classic,
+            menu: Menu::Clean,
             mode: Mode::Classic,
             looks: MODES.map(|(mode, ..)| Look::new(mode)),
             extrapolation: 0,
@@ -191,6 +194,16 @@ impl Settings {
         &mut self.looks[self.mode as usize]
     }
 
+    /// Una sala propia necesita algún nombre. Se propone uno si no lo hay.
+    pub fn name_room(&mut self) {
+        if self.room_name.trim().is_empty() {
+            self.room_name = match self.profile().nick.trim() {
+                "" => "Mi sala".into(),
+                nick => format!("Sala de {nick}"),
+            };
+        }
+    }
+
     /// Un archivo dañado o de otra versión no impide abrir: lo que falte toma su valor inicial.
     fn parse(text: &str) -> Self {
         let value: Value = serde_json::from_str(text).unwrap_or_default();
@@ -223,14 +236,16 @@ impl Settings {
         number(&value["opacidad_chat"], &mut s.chat_opacity, &CHAT_OPACITY);
         flag(&value["chat_ancho"], &mut s.chat_wide);
         flag(&value["monitor"], &mut s.monitor);
-        if let Some((menu, ..)) = MENUS.iter().find(|(_, name, _)| value["menu"] == *name) {
+        // Antes se guardaba como "menu", pero sin distinguir a quien eligió el clásico de quien lo tenía de serie.
+        if let Some((menu, ..)) = MENUS.iter().find(|(_, name, _)| value["inicio"] == *name) {
             s.menu = *menu;
         }
         let last = &value["ultima_sala"];
-        s.last_room = last["id"]
-            .as_str()
-            .and_then(RoomId::parse)
-            .map(|id| LastRoom { id, name: limited(last["nombre"].as_str().unwrap_or_default(), MAX_ROOM_NAME) });
+        s.last_room = last["id"].as_str().and_then(RoomId::parse).map(|id| LastRoom {
+            id,
+            name: limited(last["nombre"].as_str().unwrap_or_default(), MAX_ROOM_NAME),
+            ping: last["ping"].as_u64().map(|ping| ping.min(9999) as u32),
+        });
         if let Some((mode, ..)) = MODES.iter().find(|(_, name, _)| value["modo"] == *name) {
             s.mode = *mode;
         }
@@ -294,9 +309,9 @@ impl Settings {
         put("opacidad_chat", self.chat_opacity.into());
         put("chat_ancho", self.chat_wide.into());
         put("monitor", self.monitor.into());
-        put("menu", MENUS[self.menu as usize].1.into());
+        put("inicio", MENUS[self.menu as usize].1.into());
         if let Some(last) = &self.last_room {
-            put("ultima_sala", json!({ "id": last.id.as_str(), "nombre": last.name }));
+            put("ultima_sala", json!({ "id": last.id.as_str(), "nombre": last.name, "ping": last.ping }));
         }
         put("modo", MODES[self.mode as usize].1.into());
         let looks = MODES.iter().zip(&self.looks).map(|((_, name, _), look)| ((*name).to_owned(), look.write()));
@@ -424,8 +439,12 @@ mod tests {
             chat_focus_height: 220.0,
             chat_wide: true,
             monitor: true,
-            menu: Menu::Better,
-            last_room: Some(LastRoom { id: RoomId::parse("sala-de-ayer").unwrap(), name: "Futsal ñ".into() }),
+            menu: Menu::Classic,
+            last_room: Some(LastRoom {
+                id: RoomId::parse("sala-de-ayer").unwrap(),
+                name: "Futsal ñ".into(),
+                ping: Some(28),
+            }),
             ..Settings::default()
         };
         settings.look_mut().grass = Some([1, 2, 255]);
@@ -480,12 +499,12 @@ mod tests {
         }
         let odd = json!({
             "nick": "a".repeat(99), "vista": 1e9, "fps": 5, "extrapolacion": -9999, "sala_plazas": 200,
-            "menu": 3, "ultima_sala": { "id": "no vale/", "nombre": "x" },
+            "menu": "clasico", "inicio": 3, "ultima_sala": { "id": "no vale/", "nombre": "x" },
             "teclas": [["KeyQ", 16], ["NoExiste", 1], ["KeyE", 99], [], ["Enter", 1]],
         });
         let odd = Settings::parse(&odd.to_string());
         assert_eq!((odd.profile().nick.len(), odd.view_width), (MAX_NICK, *VIEW_WIDTH.end()));
-        assert_eq!((odd.room_players, odd.menu, &odd.last_room), (20, Menu::Classic, &None));
+        assert_eq!((odd.room_players, odd.menu, &odd.last_room), (20, Menu::Clean, &None));
         assert_eq!((odd.frame_rate, odd.extrapolation), (FrameRate::Limit(30), -200));
         assert_eq!(odd.controls.game, [(KeyCode::KeyQ, input::KICK)]);
     }

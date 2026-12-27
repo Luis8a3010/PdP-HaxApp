@@ -7,7 +7,7 @@ use crate::{
     theme,
 };
 
-const MAX_PASSWORD: usize = 30;
+pub const MAX_PASSWORD: usize = 30;
 
 /// Lo escrito hasta ahora. La contraseña no se recuerda de una vez para otra.
 #[derive(Default)]

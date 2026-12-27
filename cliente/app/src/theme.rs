@@ -9,6 +9,8 @@ use egui::{
 };
 use nucleo::stadium::Team;
 
+use crate::clean;
+
 pub const BACKGROUND: Color32 = Color32::from_rgb(0x1a, 0x21, 0x25);
 /// Donde van las listas y lo que se escribe.
 pub const DARK: Color32 = Color32::from_rgb(0x11, 0x16, 0x19);
@@ -22,7 +24,6 @@ pub const LINE: Color32 = Color32::from_rgb(0xc1, 0x35, 0x35);
 pub const TEXT: Color32 = Color32::WHITE;
 pub const QUIET: Color32 = Color32::from_rgb(0xa9, 0xb6, 0xbf);
 pub const BAD: Color32 = Color32::from_rgb(255, 150, 130);
-pub const GOOD: Color32 = Color32::from_rgb(140, 210, 150);
 pub const GOLD: Color32 = Color32::from_rgb(0xff, 0xdb, 0x72);
 /// Los avisos del chat.
 pub const NOTICE: Color32 = Color32::from_rgb(0x8e, 0xd2, 0xab);
@@ -39,11 +40,6 @@ pub fn team(team: Team) -> Color32 {
 /// La letra de los marcadores y los avatares.
 pub fn heavy(points: f32) -> FontId {
     FontId::new(points, FontFamily::Name("gruesa".into()))
-}
-
-/// La letra de los títulos del menú mejorado.
-pub fn headline(points: f32) -> FontId {
-    FontId::new(points, FontFamily::Name("titular".into()))
 }
 
 /// Un título con su raya roja debajo.
@@ -65,12 +61,19 @@ pub fn frame() -> Frame {
 
 /// Un cuadro en medio de la ventana.
 pub fn dialog(ui: &Ui, name: &str, width: f32, content: impl FnOnce(&mut Ui)) {
+    let clean = clean::is_dressed(ui);
+    let frame = if clean { clean::frame() } else { frame() };
     // Lo de detrás se oscurece y no se puede tocar.
-    egui::Modal::new(Id::unique(name)).frame(frame()).backdrop_color(Color32::from_black_alpha(130)).show(
+    egui::Modal::new(Id::unique(name)).frame(frame).backdrop_color(Color32::from_black_alpha(130)).show(
         ui.ctx(),
         |ui| {
-            ui.set_width(width);
-            title(ui, name);
+            ui.set_width(width.min(ui.ctx().content_rect().width() - 60.0));
+            if clean {
+                clean::dress(ui);
+                clean::headline(ui, name, 21.0);
+            } else {
+                title(ui, name);
+            }
             content(ui);
         },
     );
@@ -136,34 +139,36 @@ pub fn apply(context: &egui::Context) {
     });
 }
 
-/// Las letras de Windows primero, y las de `egui` para lo que les falte.
+/// Las letras de Windows primero, y las de `egui` para lo que les falte. El menú limpio trae las suyas.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
+    for (name, bytes, coords) in clean::LETTERS {
+        let mut data = FontData::from_static(bytes);
+        data.tweak.coords = VariationCoords::new(coords.iter().map(|&(tag, value)| (tag, value)));
+        fonts.font_data.insert(name.into(), Arc::new(data));
+    }
     let folder = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_default().join("Fonts");
     let mut load = |name: &str| {
         let bytes = std::fs::read(folder.join(name)).ok()?;
-        let mut data = FontData::from_owned(bytes);
-        if name == "bahnschrift.ttf" {
-            // Trae todos los grosores en un archivo.
-            data.tweak.y_offset_factor = 0.12;
-            data.tweak.coords = VariationCoords::new([(b"wght", 700.0)]);
-        }
-        fonts.font_data.insert(name.into(), Arc::new(data));
+        fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
         Some(name.to_owned())
     };
-    let [normal, bold, black, headline, symbols, emoji] =
-        ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "bahnschrift.ttf", "seguisym.ttf", "seguiemj.ttf"].map(&mut load);
+    let [normal, bold, black, symbols, emoji] =
+        ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "seguisym.ttf", "seguiemj.ttf"].map(&mut load);
     let family = fonts.families.entry(FontFamily::Proportional).or_default();
     family.extend(symbols);
     family.extend(emoji);
     let mut heavy = family.clone();
     family.splice(0..0, normal);
+    let light = family.clone();
     heavy.splice(0..0, bold);
     let mut heaviest = heavy.clone();
     heaviest.splice(0..0, black);
-    let mut headlines = heavy.clone();
-    headlines.splice(0..0, headline);
-    fonts.families.insert(FontFamily::Name("titular".into()), headlines);
+    for (name, ..) in clean::LETTERS {
+        let rest = if name == clean::TEXT { &light } else { &heavy };
+        let family = std::iter::once(name.to_owned()).chain(rest.iter().cloned()).collect();
+        fonts.families.insert(FontFamily::Name(name.into()), family);
+    }
     fonts.families.insert(FontFamily::Name("negrita".into()), heavy);
     fonts.families.insert(FontFamily::Name("gruesa".into()), heaviest);
     fonts

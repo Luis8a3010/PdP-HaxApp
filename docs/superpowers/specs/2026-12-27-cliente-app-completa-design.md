@@ -1,7 +1,7 @@
 # Diseño: la app completa (menú, análisis, skins, marcadores, música y rendimiento)
 
 - Fecha: 2026-12-27
-- Estado: aspecto aprobado por Luis sobre los [bocetos](../bocetos/2026-12-27-app-estilo-k.html). El orden de trabajo y lo marcado con **(propuesta)** están pendientes de su revisión. Nada programado.
+- Estado: aprobado por Luis, con el aspecto de los [bocetos del menú limpio](../bocetos/2026-12-27-menu-limpio.html). En marcha el [paso 5](../plans/2026-12-27-cliente-5-menu-limpio.md).
 - Continúa a: [cliente en Rust](2026-12-27-cliente-rust-design.md). Sustituye sus pasos 5 y 6, y mete la música, que allí quedaba fuera.
 
 ## Intención
@@ -31,11 +31,12 @@ Los datos de los bocetos son de ejemplo. Al compararlos con el código salió es
 
 ## Aspecto
 
-- **Reparto:** barra lateral, zona central y panel derecho, como en los bocetos.
+- **Sin cajas:** los apartados son texto grande sobre la cancha. El elegido crece y se pone blanco; los demás quedan apagados. Las listas no llevan recuadros ni líneas, y los botones son redondeados.
+- **Reparto:** en el menú principal, los apartados a la izquierda y lo del elegido a la derecha. Dentro de cada uno, opciones, contenido y detalle.
 - **Fondo:** se dibuja y difumina una vez, y queda como imagen fija. No se vuelve a calcular en cada fotograma.
-- **Letra:** Schibsted Grotesk, con licencia OFL 1.1; se incluye su aviso. Los signos que no tenga usan la letra actual.
-- **Color:** el rojo marca lo elegido y la acción principal. Victoria y derrota llevan siempre la palabra, no solo el color.
-- **Ventana pequeña:** desde 640 por 420. Primero se esconde el panel derecho y después la barra lateral queda en iconos con nombre al pasar.
+- **Letra:** Archivo ancha en los títulos y Schibsted Grotesk en los textos, las dos con licencia OFL 1.1; se incluyen sus avisos. Los signos que no tenga usan la letra actual.
+- **Color:** la acción principal es blanca y lo encendido, rojo. Victoria y derrota llevan siempre la palabra, no solo el color.
+- **Ventana pequeña:** desde 640 por 420. Primero se esconde el detalle de la derecha y después las opciones pasan a una fila arriba.
 - **Menús anteriores (propuesta):** este pasa a ser el que viene puesto. El clásico sigue en Ajustes y el "mejorado" se retira.
 
 ## Pantallas
@@ -96,7 +97,7 @@ Cada paso tiene su plan, se prueba y se detiene para que Luis lo revise.
 
 | Paso | Resultado | Se da por bueno cuando |
 |---|---|---|
-| 5. Menú y ajustes nuevos | El aspecto K con Jugar y todas las secciones de Ajustes. Lo que aún no exista no aparece | Todo lo que hoy se puede hacer sigue ahí, y FPS, memoria y arranque no empeoran |
+| 5. Menú y ajustes nuevos | El menú limpio con Jugar y todas las secciones de Ajustes. Lo que aún no exista no aparece | Todo lo que hoy se puede hacer sigue ahí, y FPS, memoria y arranque no empeoran |
 | 6. Cálculo del análisis | `cliente/analisis`, sin pantallas | Mismas cifras que el analizador actual en los 67 replays |
 | 7. Pantallas de análisis | Tus partidas, Una partida y el resumen en Jugar | Luis abre sus replays y encuentra lo que echaba en falta |
 | 8. Marcadores y skins | Las dos pantallas y la partida con ellos puestos | Una partida local completa con cada marcador, sin perder FPS |
@@ -126,7 +127,7 @@ El 7 necesita el 6. Los pasos 8, 9 y 10 solo necesitan el 5, así que Luis puede
 
 | Riesgo | Qué se hace |
 |---|---|
-| El fondo translúcido resta lectura o cuesta en gráficos integrados | Se comprueba en el paso 5; hay opción de fondo liso |
+| El fondo resta lectura o cuesta en gráficos integrados | Es una sola imagen quieta; se comprueba en el paso 5 |
 | Las cifras no coinciden al pasar a Rust | Se descubre en el paso 6, antes de hacer las pantallas |
 | El piloto automático molesta más de lo que ayuda | Se compara con él apagado; si no mejora, no viene encendido |
 | Algún reproductor no informa a Windows | La pantalla lo explica y queda la carpeta |

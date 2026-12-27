@@ -1,6 +1,6 @@
 //! La lista de salas públicas.
 
-mod better;
+mod clean;
 
 use std::{
     cmp::Ordering,
@@ -20,7 +20,7 @@ use red::{
 
 use crate::{
     chat::{plain, readable},
-    settings::{LastRoom, Menu, Order, Settings},
+    settings::{LastRoom, Order, Settings},
     theme,
 };
 
@@ -34,12 +34,21 @@ type Fetched = (Result<Vec<Listed>, Problem>, Option<Location>);
 
 /// Lo que el jugador quiere hacer.
 pub enum Choice {
-    Room { id: RoomId, name: String, password: bool },
+    Room {
+        id: RoomId,
+        name: String,
+        password: bool,
+    },
     Link(RoomId),
     Create,
+    /// Abrir una sala con esta contraseña.
+    Host(String),
     Options,
+    /// Se ha salido de los ajustes: toca guardarlos.
+    Saved,
     Nick,
     Recordings,
+    Quit,
 }
 
 /// Una sala con lo que hace falta para buscarla y ordenarla.
@@ -66,12 +75,14 @@ pub struct Lobby {
     updated: Option<Instant>,
     search: String,
     selected: Option<RoomId>,
-    /// Solo lo ofrece el menú mejorado, y no se guarda.
+    /// Solo lo ofrece el menú limpio, y no se guarda.
     only_favorites: bool,
     /// El enlace que se está escribiendo, y si no valía.
     link: Option<(String, bool)>,
     /// Se estaba escribiendo en algún sitio: ese Enter no es para entrar en la sala elegida.
     writing: bool,
+    /// Cuánto se ha bajado en la lista del menú limpio.
+    scrolled: f32,
 }
 
 impl Lobby {
@@ -133,7 +144,6 @@ impl Lobby {
     fn visible(&self, settings: &Settings) -> Vec<&Row> {
         let words = plain(&self.search);
         let words: Vec<_> = words.split_whitespace().collect();
-        let only_favorites = self.only_favorites && settings.menu == Menu::Better;
         let mut rows: Vec<_> = self
             .rows
             .iter()
@@ -141,7 +151,7 @@ impl Lobby {
                 let room = &row.room;
                 (!settings.only_free || room.players < room.max_players)
                     && (!settings.only_open || !room.password)
-                    && (!only_favorites || settings.favorites.contains(&room.name))
+                    && (!self.only_favorites || settings.favorites.contains(&room.name))
                     && words.iter().all(|word| row.search.contains(word))
             })
             .collect();
@@ -199,6 +209,7 @@ impl Lobby {
 
     pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings) -> Option<Choice> {
         self.receive();
+        self.only_favorites = false;
         let mut choice = None;
         let shown = self.visible(settings).len();
         self.heading(ui, settings, shown);
@@ -327,13 +338,7 @@ impl Lobby {
         let (text, problem) = self.link.as_mut()?;
         let (mut go, mut cancel) = (false, ui.input(|i| i.key_pressed(Key::Escape)));
         theme::dialog(ui, "Entrar por enlace", 360.0, |ui| {
-            let edit = TextEdit::singleline(text).hint_text("https://www.haxball.com/play?c=…");
-            let edit = ui.add(edit.desired_width(f32::INFINITY));
-            *problem &= !edit.changed();
-            go = theme::focus(ui, &edit);
-            if *problem {
-                ui.colored_label(theme::BAD, "Ese enlace no es de una sala de HaxBall");
-            }
+            go = link_box(ui, text, problem, true);
             ui.horizontal(|ui| {
                 go |= ui.button("Entrar").clicked();
                 cancel |= ui.button("Cancelar").clicked();
@@ -346,6 +351,18 @@ impl Lobby {
         }
         room.map(Choice::Link)
     }
+}
+
+/// La caja del enlace y su aviso. `grab` le pone el cursor. Devuelve si se pulsó Enter.
+fn link_box(ui: &mut Ui, text: &mut String, problem: &mut bool, grab: bool) -> bool {
+    let edit = TextEdit::singleline(text).hint_text("https://www.haxball.com/play?c=…");
+    let edit = ui.add(edit.desired_width(f32::INFINITY));
+    *problem &= !edit.changed();
+    let go = if grab { theme::focus(ui, &edit) } else { edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) };
+    if *problem {
+        ui.colored_label(theme::BAD, "Ese enlace no es de una sala de HaxBall");
+    }
+    go
 }
 
 /// Pone o quita una sala de las favoritas.
@@ -501,7 +518,7 @@ mod tests {
     #[test]
     fn encuentra_la_ultima_sala_aunque_cambie_de_enlace() {
         let lobby = lobby();
-        let last = |id: &str, name: &str| LastRoom { id: RoomId::parse(id).unwrap(), name: name.into() };
+        let last = |id: &str, name: &str| LastRoom { id: RoomId::parse(id).unwrap(), name: name.into(), ping: None };
         let found = |last| lobby.find_last(&last).map(|row| row.room.id.as_str().to_owned());
         assert_eq!(found(last("sala-clave", "otro nombre")).as_deref(), Some("sala-clave"));
         assert_eq!(found(last("sala-vieja", "Entreno")).as_deref(), Some("sala-clave"));
@@ -522,12 +539,21 @@ mod tests {
     }
 
     #[test]
-    fn las_favoritas_solo_filtran_en_el_menu_mejorado() {
+    fn sin_conexion_no_se_da_por_cerrada_la_ultima_sala() {
+        let last = LastRoom { id: RoomId::parse("AAAAAAAAAAA").unwrap(), name: "Futsal".into(), ping: None };
+        let settings = Settings { last_room: Some(last), ..Settings::default() };
+        let mut lobby = Lobby { problem: Some("Sin conexión".into()), ..Lobby::default() };
+        assert_eq!(lobby.featured(&settings).detail, "Sin conexión");
+        lobby.problem = None;
+        assert!(lobby.featured(&settings).detail.contains("Ya no está"));
+    }
+
+    #[test]
+    fn se_pueden_ver_solo_las_favoritas() {
         let (mut lobby, mut settings) = (lobby(), Settings::default());
         settings.favorites = vec!["Entreno".into()];
-        lobby.only_favorites = true;
         assert_eq!(lobby.visible(&settings).len(), 4);
-        settings.menu = Menu::Better;
+        lobby.only_favorites = true;
         assert_eq!(names(&lobby, &settings), ["Entreno"]);
     }
 

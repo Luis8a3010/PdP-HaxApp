@@ -1,0 +1,430 @@
+//! El menú limpio: los apartados como texto grande sobre la cancha, y lo de dentro de cada uno.
+
+use std::{fs, path::Path, sync::atomic::Ordering};
+
+use egui::{
+    Color32, Key, Margin, Painter, Rect, Role, Slider, Stroke, TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2 as size,
+};
+
+use crate::{
+    Shared,
+    backdrop::Backdrop,
+    clean::{self, Plan, QUIET, row, slider, strong, tapped, text, toggle},
+    create::MAX_PASSWORD,
+    lobby::{Choice, Lobby},
+    look::MODES,
+    options::{self, Options},
+    settings::{FrameRate, MAX_ROOM_NAME, ROOM_PLAYERS, Settings},
+};
+
+const HOME: [&str; 4] = ["Jugar", "Grabaciones", "Ajustes", "Salir"];
+const PLAY: [&str; 4] = ["Salas", "Favoritas", "Crear sala", "Con enlace"];
+
+#[derive(Default, Clone, Copy, PartialEq, Debug)]
+enum Page {
+    #[default]
+    Home,
+    Play,
+    Options,
+}
+
+/// Lo que el menú enseña y cambia, pero no es suyo.
+pub struct Around<'a> {
+    pub lobby: &'a mut Lobby,
+    pub options: &'a mut Options,
+    pub settings: &'a mut Settings,
+    pub shared: &'a Shared,
+    /// Dónde están las grabaciones.
+    pub folder: &'a Path,
+    /// Hay un cuadro delante: el teclado es para él.
+    pub covered: bool,
+}
+
+/// Lo que hay en la carpeta de grabaciones.
+struct Tapes {
+    count: usize,
+    last: Option<String>,
+}
+
+impl Tapes {
+    fn read(folder: &Path) -> Self {
+        let files = fs::read_dir(folder).into_iter().flatten().flatten();
+        let names = files.filter_map(|file| file.file_name().into_string().ok());
+        let names: Vec<_> = names.filter_map(|name| name.strip_suffix(".hbr2").map(str::to_owned)).collect();
+        // Los nombres empiezan por la fecha, así que el último en orden es el más nuevo.
+        Self { count: names.len(), last: names.into_iter().max() }
+    }
+}
+
+#[derive(Default)]
+pub struct Menu {
+    page: Page,
+    at: usize,
+    play: usize,
+    password: String,
+    backdrop: Backdrop,
+    tapes: Option<Tapes>,
+    /// Al acabar la imagen anterior se escribía o el teclado estaba en un botón.
+    busy: bool,
+}
+
+/// Lo de la derecha del menú principal.
+struct Showcase {
+    title: String,
+    detail: String,
+    button: Option<(&'static str, Action)>,
+}
+
+enum Action {
+    Go(Choice),
+    RecordAll,
+}
+
+impl Menu {
+    pub fn in_options(&self) -> bool {
+        self.page == Page::Options
+    }
+
+    pub fn open_options(&mut self) {
+        self.page = Page::Options;
+    }
+
+    pub fn backdrop(&mut self) -> &mut Backdrop {
+        &mut self.backdrop
+    }
+
+    /// Al volver de una sala puede haber grabaciones nuevas.
+    pub fn refresh(&mut self) {
+        self.tapes = None;
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, mut around: Around) -> Option<Choice> {
+        // Esc suelta la caja donde se escribía. No debe además salir del apartado.
+        let keys = !self.busy && !around.covered;
+        let choice = match self.page {
+            Page::Home => self.home(ui, &mut around, keys),
+            Page::Play => self.play(ui, &mut around, keys),
+            Page::Options => self.options(ui, &mut around, keys),
+        };
+        self.busy = ui.memory(|m| m.focused().is_some());
+        choice
+    }
+
+    fn home(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
+        let area = ui.max_rect();
+        self.backdrop.home(ui.painter(), area);
+        let plan = Plan::new(area, 0.0);
+        if keys {
+            let pressed = |key| ui.input(|i| i.key_pressed(key));
+            let step = usize::from(pressed(Key::ArrowDown)) + (HOME.len() - 1) * usize::from(pressed(Key::ArrowUp));
+            self.at = (self.at + step) % HOME.len();
+        }
+        ui.painter().text(plan.left, egui::Align2::LEFT_CENTER, "Cliente de HaxBall", strong(16.0), QUIET);
+        let mut choice = None;
+        let profile = around.settings.profile();
+        if clean::me(ui, plan.right, &profile.nick, &profile.avatar).clicked() {
+            choice = Some(Choice::Nick);
+        }
+
+        let big = (area.width() * 0.033).clamp(24.0, 42.0);
+        let nav =
+            Rect::from_min_max(pos2(plan.left.x, plan.nav.top()), pos2(plan.left.x + big * 10.8, plan.foot.top()));
+        let step = (nav.height() / HOME.len() as f32).min(72.0);
+        // Basta con mover el ratón por encima para elegir. Quieto, manda el teclado.
+        let pointer = ui.input(|i| (i.pointer.delta() != egui::Vec2::ZERO).then(|| i.pointer.hover_pos()).flatten());
+        if let Some(at) = pointer.filter(|p| nav.contains(*p) && !around.covered) {
+            let over = ((at.y - nav.top()) / step) as usize;
+            self.at = if over < HOME.len() { over } else { self.at };
+        }
+        let clicked = clean::nav(ui, nav, &HOME, self.at, [big * 0.66, big], step);
+        if let Some(at) = clicked.or((keys && tapped(ui, Key::Enter)).then_some(self.at)) {
+            self.at = at;
+            match at {
+                0 => {
+                    self.page = Page::Play;
+                    around.lobby.refresh(ui.ctx());
+                }
+                1 => choice = Some(Choice::Recordings),
+                2 => self.page = Page::Options,
+                _ => choice = Some(Choice::Quit),
+            }
+        }
+
+        let left = nav.right().max(area.left() + area.width() * 0.4375);
+        let place = Rect::from_min_max(pos2(left, nav.top() + 10.0), pos2(plan.right.x, plan.foot.top() - 8.0));
+        let builder = UiBuilder::new().max_rect(place).id_salt(("vitrina", self.at));
+        let mut inside = ui.new_child(builder);
+        inside.set_clip_rect(place.expand(6.0).with_max_x(area.right()).intersect(ui.clip_rect()));
+        choice = self.showcase(&mut inside, around).or(choice);
+        clean::foot(ui, plan.foot, &[("Enter", "Entrar"), ("↑ ↓", "Moverte")]);
+        choice
+    }
+
+    /// Lo que se cuenta del apartado elegido.
+    fn about(&mut self, around: &mut Around) -> Showcase {
+        match self.at {
+            0 => {
+                let featured = around.lobby.featured(around.settings);
+                let button = featured.button.map(|(text, choice)| (text, Action::Go(choice)));
+                Showcase { title: featured.title, detail: featured.detail, button }
+            }
+            1 => {
+                let tapes = self.tapes.get_or_insert_with(|| Tapes::read(around.folder));
+                let title = match tapes.count {
+                    0 => "Aún no hay grabaciones".into(),
+                    1 => "Tienes una partida".into(),
+                    count => format!("Tienes {count} partidas"),
+                };
+                let last = tapes.last.as_ref().map(|name| format!("La última es {name}.\n")).unwrap_or_default();
+                let how = if around.settings.record_matches {
+                    "Se guardan solas al jugar."
+                } else {
+                    "Ahora solo se guarda lo que grabas con F9."
+                };
+                let button = (!around.settings.record_matches).then_some(("Grabar todas", Action::RecordAll));
+                Showcase { title, detail: format!("{last}{how}"), button }
+            }
+            2 => Showcase {
+                title: "A tu manera".into(),
+                detail: "Gráficos, teclas, sonido, conexión y tu perfil.".into(),
+                button: None,
+            },
+            _ => Showcase { title: "Hasta la próxima".into(), detail: "Cierra el programa.".into(), button: None },
+        }
+    }
+
+    fn showcase(&mut self, ui: &mut Ui, around: &mut Around) -> Option<Choice> {
+        let about = self.about(around);
+        let points = (ui.available_width() / 22.0).clamp(18.0, 29.0);
+        clean::headline(ui, &about.title, points);
+        ui.label(egui::RichText::new(about.detail).font(text(18.0)).color(Color32::WHITE));
+        let mut choice = None;
+        if let Some((text, action)) = about.button {
+            ui.add_space(6.0);
+            if clean::primary(ui, text).clicked() {
+                match action {
+                    Action::Go(go) => choice = Some(go),
+                    Action::RecordAll => around.settings.record_matches = true,
+                }
+            }
+        }
+        ui.add_space(18.0);
+        let free = ui.available_rect_before_wrap();
+        if free.height() > 130.0 && free.width() > 230.0 {
+            draw(ui.painter(), free, self.at, around.settings);
+        }
+        choice
+    }
+
+    /// La primera línea y las opciones de un apartado. Devuelve la opción que se pulsa y si se quiere volver.
+    fn frame(
+        &mut self,
+        ui: &mut Ui,
+        around: &Around,
+        name: &str,
+        items: &[&str],
+        chosen: usize,
+        choice: &mut Option<Choice>,
+    ) -> (Plan, Option<usize>, bool) {
+        let area = ui.max_rect();
+        let plan = Plan::new(area, if items.len() > 5 { 2.0 } else { 1.0 });
+        let back = clean::back(ui, plan.left, name);
+        let profile = around.settings.profile();
+        if clean::me(ui, plan.right, &profile.nick, &profile.avatar).clicked() {
+            *choice = Some(Choice::Nick);
+        }
+        let clicked = if plan.narrow {
+            ui.scope_builder(UiBuilder::new().max_rect(plan.nav), |ui| clean::nav_row(ui, items, chosen)).inner
+        } else {
+            let step = (plan.nav.height() / items.len() as f32).min(54.0);
+            clean::nav(ui, plan.nav, items, chosen, [18.0, 25.0], step)
+        };
+        (plan, clicked, back)
+    }
+
+    fn play(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
+        let mut choice = None;
+        self.backdrop.inside(ui.painter(), ui.max_rect());
+        let (plan, clicked, back) = self.frame(ui, around, "Jugar", &PLAY, self.play, &mut choice);
+        let mut wanted = clicked;
+        if keys {
+            // Arriba y abajo son para la lista, así que los apartados cambian a los lados.
+            let pressed = |key| ui.input(|i| i.key_pressed(key));
+            if pressed(Key::ArrowRight) {
+                wanted = Some((self.play + 1).min(PLAY.len() - 1));
+            } else if pressed(Key::ArrowLeft) {
+                wanted = Some(self.play.saturating_sub(1));
+            }
+        }
+        if let Some(wanted) = wanted.filter(|wanted| *wanted != self.play) {
+            self.play = wanted;
+            self.password.clear();
+            around.lobby.forget_link();
+            if wanted == 2 {
+                around.settings.name_room();
+            }
+        }
+        let mut foot = vec![("← →", "Cambiar de apartado"), ("Esc", "Volver")];
+        let form = UiBuilder::new().max_rect(plan.main);
+        match self.play {
+            0 | 1 => {
+                foot.splice(0..0, [("Enter", "Entrar a la sala"), ("F", "Favorita")]);
+                let favorites = self.play == 1;
+                choice = around.lobby.show_rooms(ui, &plan, around.settings, favorites, keys).or(choice);
+            }
+            2 => {
+                let create = ui.scope_builder(form, |ui| self.create(ui, around.settings));
+                choice = create.inner.or(choice);
+            }
+            _ => choice = ui.scope_builder(form, |ui| around.lobby.show_link(ui)).inner.or(choice),
+        }
+        let status = if self.play >= 2 {
+            0.0
+        } else if plan.narrow {
+            120.0
+        } else {
+            440.0
+        };
+        clean::foot(ui, plan.foot.with_max_x(plan.foot.right() - status), &foot);
+        if back || keys && tapped(ui, Key::Escape) {
+            self.page = Page::Home;
+            self.password.clear();
+            around.lobby.forget_link();
+        }
+        choice
+    }
+
+    fn create(&mut self, ui: &mut Ui, settings: &mut Settings) -> Option<Choice> {
+        let margin = Margin::symmetric(14, 8);
+        let mut entered = false;
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width() - 14.0);
+                for (value, name, help, hint, most) in [
+                    (&mut settings.room_name, "Nombre", "", "", MAX_ROOM_NAME),
+                    (&mut self.password, "Contraseña", "No se recuerda para otra vez", "Sin contraseña", MAX_PASSWORD),
+                ] {
+                    row(ui, name, help, 236.0, |ui| {
+                        let edit = TextEdit::singleline(value).char_limit(most).hint_text(hint).margin(margin);
+                        let edit = ui.add(edit.desired_width(236.0));
+                        edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name));
+                        entered |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    });
+                }
+                slider(ui, Slider::new(&mut settings.room_players, ROOM_PLAYERS), "Plazas", "");
+                let who = if settings.room_listed {
+                    "La verá cualquiera, con tu país y una distancia aproximada"
+                } else {
+                    "Solo entrará quien tenga el enlace"
+                };
+                toggle(ui, &mut settings.room_listed, "En la lista pública", who);
+                ui.weak("La sala vive en tu PC: si cierras el programa, se cierra para todos.");
+                ui.add_space(8.0);
+                let ready = !settings.room_name.trim().is_empty();
+                let open = ui.add_enabled_ui(ready, |ui| clean::primary(ui, "Crear sala")).inner.clicked();
+                (ready && (open || entered)).then(|| Choice::Host(std::mem::take(&mut self.password)))
+            })
+            .inner
+    }
+
+    fn options(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
+        let mut choice = None;
+        let mask = self.backdrop.inside(ui.painter(), ui.max_rect());
+        let waiting = around.shared.capturing.load(Ordering::Relaxed);
+        let chosen = around.options.chosen();
+        let (plan, clicked, back) = self.frame(ui, around, "Ajustes", &options::NAMES, chosen, &mut choice);
+        if let Some(at) = clicked {
+            around.options.choose(at);
+        } else if keys && !waiting {
+            let pressed = |key| ui.input(|i| i.key_pressed(key));
+            if pressed(Key::ArrowDown) {
+                around.options.choose(chosen + 1);
+            } else if pressed(Key::ArrowUp) {
+                around.options.choose(chosen.saturating_sub(1));
+            }
+        }
+        ui.scope_builder(UiBuilder::new().max_rect(plan.main), |ui| {
+            around.options.show(ui, around.settings, around.shared, plan.side, mask);
+        });
+        clean::foot(ui, plan.foot, &[("↑ ↓", "Cambiar de apartado"), ("Esc", "Guardar y volver")]);
+        if back || keys && !waiting && tapped(ui, Key::Escape) {
+            self.page = Page::Home;
+            around.options.close(around.shared);
+            choice = Some(Choice::Saved);
+        }
+        choice
+    }
+}
+
+/// El dibujo de cada apartado, en el hueco que queda.
+fn draw(painter: &Painter, free: Rect, at: usize, settings: &Settings) {
+    let profile = settings.profile();
+    let avatar = clean::avatar(&profile.nick, &profile.avatar);
+    let shadow = |center: egui::Pos2, radius: f32| {
+        painter.circle_filled(center + size(0.18, 0.22) * radius, radius * 1.08, Color32::from_black_alpha(90));
+    };
+    match at {
+        0 => {
+            let radius = (free.height() * 0.46).min(130.0);
+            let center = pos2(free.center().x + radius * 0.4, free.top() + radius * 1.05);
+            let ball = center + size(-1.45, 0.72) * radius;
+            shadow(center, radius);
+            shadow(ball, radius * 0.24);
+            clean::disc(painter, center, radius, clean::RED, avatar);
+            clean::disc(painter, ball, radius * 0.24, Color32::from_rgb(245, 245, 240), "");
+        }
+        1 => {
+            let height = free.height().min(free.width() * 0.56).min(320.0);
+            let field = Rect::from_min_size(free.min, size(height / 0.56, height)).shrink(14.0);
+            let line = Stroke::new(3.0, Color32::from_white_alpha(170));
+            // Oscurecida, para no confundirla con la cancha del fondo.
+            painter.rect_filled(field.expand(14.0), 26.0, Color32::from_black_alpha(130));
+            painter.rect_stroke(field, 0.0, line, egui::StrokeKind::Middle);
+            painter.vline(field.center().x, field.y_range(), line);
+            painter.circle_stroke(field.center(), height * 0.19, line);
+            let at = |x: f32, y: f32| field.lerp_inside(egui::vec2(x, y));
+            let (from, to) = (at(0.58, 0.78), at(0.97, 0.42));
+            for i in 0..18 {
+                painter.circle_filled(from + (to - from) * (i as f32 / 18.0), 2.0, Color32::WHITE);
+            }
+            let players = [
+                (0.58, 0.78, clean::RED, avatar),
+                (0.36, 0.25, clean::RED, "7"),
+                (0.17, 0.55, clean::RED, "4"),
+                (0.79, 0.32, clean::BLUE, "5"),
+                (0.89, 0.68, clean::BLUE, "1"),
+            ];
+            for (x, y, color, avatar) in players {
+                clean::disc(painter, at(x, y), height * 0.075, color, avatar);
+            }
+            clean::disc(painter, at(0.9, 0.49), height * 0.036, Color32::from_rgb(245, 245, 240), "");
+        }
+        2 => {
+            let rate = match settings.frame_rate {
+                FrameRate::Screen => "Las del monitor".into(),
+                FrameRate::Limit(limit) => format!("Hasta {limit}"),
+                FrameRate::Unlimited => "Sin límite".into(),
+            };
+            let lines = [
+                (MODES[settings.mode as usize].2.to_owned(), "Gráficos"),
+                (rate, "Imágenes por segundo"),
+                (options::title(profile), "Perfil"),
+            ];
+            let step = (free.height() / 3.0).min(92.0);
+            let points = (free.width() / 13.0).clamp(20.0, 36.0).min(step * 0.42);
+            for (i, (value, name)) in lines.into_iter().enumerate() {
+                let top = free.min + size(0.0, step * i as f32);
+                let value = painter.text(
+                    top,
+                    egui::Align2::LEFT_TOP,
+                    value.to_uppercase(),
+                    clean::wide(points),
+                    Color32::WHITE,
+                );
+                painter.text(value.left_bottom() + size(0.0, 1.0), egui::Align2::LEFT_TOP, name, text(16.0), QUIET);
+            }
+        }
+        _ => {}
+    }
+}

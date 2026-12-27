@@ -5,10 +5,7 @@ use std::{
     time::Duration,
 };
 
-use egui::{
-    Align, Align2, Button, ComboBox, Id, Key, Layout, Margin, Rect, RichText, Role, TextEdit, Ui, UiBuilder,
-    WidgetInfo, vec2 as size,
-};
+use egui::{Align2, Button, Id, Key, Margin, Rect, Role, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, vec2 as size};
 use red::{
     hosting::Notice,
     identity::Identity,
@@ -18,15 +15,17 @@ use red::{
 
 use crate::{
     Shared,
+    backdrop::Scene,
     captcha::{Captcha, Outcome},
+    clean,
     create::{self, Create},
-    hero::{Hero, Me},
     lobby::{Choice, Lobby},
     lock,
-    options::{Options, title},
+    menu::{Around, Menu},
+    options::{self, Options},
     playing::Playing,
     recordings::{self, Saving},
-    settings::{self, FrameRate, LastRoom, MAX_NICK, Menu, Settings},
+    settings::{self, FrameRate, LastRoom, MAX_NICK, Settings},
     theme,
 };
 
@@ -58,12 +57,10 @@ struct Problem {
 pub struct Screen {
     shared: Arc<Shared>,
     settings: Settings,
-    /// Los ajustes, o la lista de salas.
-    in_options: bool,
     /// Se está eligiendo el nick.
     naming: bool,
     lobby: Lobby,
-    hero: Hero,
+    menu: Menu,
     options: Options,
     problem: Option<Problem>,
     /// La sala que pide contraseña, y lo escrito hasta ahora.
@@ -79,6 +76,8 @@ pub struct Screen {
     /// En la sala de ahora se llegó a entrar.
     entered: bool,
     saving: Saving,
+    /// Se eligió salir del programa.
+    pub closing: bool,
 }
 
 impl Screen {
@@ -91,10 +90,10 @@ impl Screen {
         let mut screen = Self {
             shared,
             settings,
-            in_options: false,
             naming: false,
             lobby: Lobby::default(),
-            hero: Hero::default(),
+            menu: Menu::default(),
+            closing: false,
             options: Options::default(),
             problem: None,
             asking: None,
@@ -247,9 +246,16 @@ impl Screen {
             // También si se cortó la conexión: lo grabado hasta ahí se conserva.
             game.session.stop_recording();
             if let (true, Some(Target::Visit(visit))) = (self.entered, &self.last) {
-                self.settings.last_room = Some(LastRoom { id: visit.room.clone(), name: game.name.clone() });
+                let ping = game.session.health().ping;
+                let ping = (ping.is_finite() && ping >= 1.0).then_some(ping.min(9999.0) as u32);
+                self.settings.last_room = Some(LastRoom { id: visit.room.clone(), name: game.name.clone(), ping });
             }
-            self.hero.restart();
+            if let Some(scene) =
+                game.session.snapshot().and_then(|(_, snapshot)| Scene::from_room(&snapshot.simulate()))
+            {
+                self.menu.backdrop().set(scene);
+            }
+            self.menu.refresh();
             game.update(&self.settings, &mut self.saving, true);
         }
         self.shared.set_session(None);
@@ -393,65 +399,71 @@ impl Screen {
     }
 
     /// Lo que hay detrás de los cuadros, según el menú.
-    fn backdrop(&mut self, ui: &Ui) {
-        if self.settings.menu == Menu::Classic {
-            theme::stripes(ui.painter());
+    fn backdrop(&mut self, ui: &mut Ui) {
+        if self.is_clean() {
+            clean::dress(ui);
+            self.menu.backdrop().inside(ui.painter(), ui.max_rect());
         } else {
-            let profile = self.settings.profile();
-            self.hero.backdrop(ui.painter(), ui.max_rect(), &Me::new(&profile.nick, &profile.avatar));
+            theme::stripes(ui.painter());
         }
     }
 
     fn show_home(&mut self, ui: &mut Ui) {
-        if self.settings.menu == Menu::Better && !self.in_options {
-            let choice = ui.scope(|ui| self.lobby.show_better(ui, &mut self.settings, &mut self.hero)).inner;
+        let choice = if self.is_clean() {
+            clean::dress(ui);
+            let covered = self.naming || self.asking.is_some() || self.create.is_some();
+            let around = Around {
+                lobby: &mut self.lobby,
+                options: &mut self.options,
+                settings: &mut self.settings,
+                shared: &self.shared,
+                folder: self.saving.folder(),
+                covered,
+            };
+            let choice = self.menu.show(ui, around);
             if self.problem.is_some() {
-                let place = egui::Area::new(Id::unique("aviso")).anchor(Align2::CENTER_TOP, [0.0, 54.0]);
-                place.show(ui.ctx(), |ui| self.show_problem(ui));
+                let place = egui::Area::new(Id::unique("aviso")).anchor(Align2::CENTER_TOP, [0.0, 14.0]);
+                place.show(ui.ctx(), |ui| {
+                    clean::dress(ui);
+                    self.show_problem(ui);
+                });
             }
-            if let Some(choice) = choice {
-                self.choose(choice);
-            }
+            choice
         } else {
-            self.show_panel(ui);
+            self.show_classic(ui)
+        };
+        if let Some(choice) = choice {
+            self.choose(choice, ui.ctx());
         }
         self.ask_password(ui);
         self.ask_room(ui);
         self.ask_nick(ui);
     }
 
-    /// El menú clásico y los ajustes: un cuadro en medio.
-    fn show_panel(&mut self, ui: &mut Ui) {
-        self.backdrop(ui);
+    /// El menú limpio, o los ajustes, que son los mismos con los dos menús.
+    fn is_clean(&self) -> bool {
+        self.settings.menu == settings::Menu::Clean || self.menu.in_options()
+    }
+
+    /// Cuánto se agranda todo en ventanas grandes. La partida y el menú clásico se quedan como están.
+    pub fn zoom(&self, window: Vec2) -> f32 {
+        if self.game.is_some() || !self.is_clean() {
+            return 1.0;
+        }
+        (window / size(1280.0, 720.0)).min_elem().clamp(1.0, 2.0)
+    }
+
+    /// El menú clásico: un cuadro en medio.
+    fn show_classic(&mut self, ui: &mut Ui) -> Option<Choice> {
+        theme::stripes(ui.painter());
         let full = ui.max_rect();
-        let wanted = if self.in_options { size(700.0, 660.0) } else { size(880.0, 700.0) };
-        let area = Rect::from_center_size(full.center(), wanted.min(full.size() - size(20.0, 20.0)));
+        let area = Rect::from_center_size(full.center(), size(880.0, 700.0).min(full.size() - size(20.0, 20.0)));
         ui.painter().rect_filled(area, 5.0, theme::BACKGROUND);
         ui.scope_builder(UiBuilder::new().max_rect(area.shrink2(size(14.0, 10.0))), |ui| {
             self.show_problem(ui);
-            if self.in_options {
-                self.show_options(ui);
-            } else if let Some(choice) = self.lobby.show(ui, &mut self.settings) {
-                self.choose(choice);
-            }
-        });
-    }
-
-    fn show_options(&mut self, ui: &mut Ui) {
-        let waiting = self.shared.capturing.load(Ordering::Relaxed);
-        let mut close = !waiting && ui.input(|i| i.key_pressed(Key::Escape));
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Ajustes").font(theme::bold(19.0)));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| close |= ui.button("Listo").clicked());
-        });
-        theme::line(ui);
-        self.options.show(ui, &mut self.settings, &self.shared, false);
-        if close {
-            self.in_options = false;
-            self.options.close(&self.shared);
-            self.save();
-            self.lobby.refresh(ui.ctx());
-        }
+            self.lobby.show(ui, &mut self.settings)
+        })
+        .inner
     }
 
     /// Elegir nick. Sin uno no se puede entrar en ninguna sala.
@@ -463,14 +475,7 @@ impl Screen {
         theme::dialog(ui, "Elige tu nick", 320.0, |ui| {
             let settings = &mut self.settings;
             if settings.profiles.len() > 1 {
-                ComboBox::from_id_salt("quien").width(300.0).selected_text(title(settings.profile())).show_ui(
-                    ui,
-                    |ui| {
-                        for (i, profile) in settings.profiles.iter().enumerate() {
-                            ui.selectable_value(&mut settings.current, i, title(profile));
-                        }
-                    },
-                );
+                options::choose_profile(ui, settings);
             }
             let nick = &mut settings.profile_mut().nick;
             let edit = ui.add(TextEdit::singleline(nick).char_limit(MAX_NICK).desired_width(f32::INFINITY));
@@ -501,7 +506,12 @@ impl Screen {
     fn show_problem(&mut self, ui: &mut Ui) {
         let Some(problem) = &self.problem else { return };
         let (mut again, mut dismiss) = (false, false);
-        egui::Frame::new().fill(theme::DARK).corner_radius(5).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+        let frame = if clean::is_dressed(ui) {
+            clean::frame().inner_margin(Margin::symmetric(22, 12))
+        } else {
+            egui::Frame::new().fill(theme::DARK).corner_radius(5).inner_margin(Margin::symmetric(12, 8))
+        };
+        frame.show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(theme::BAD, &problem.text);
                 if problem.retry && self.last.is_some() {
@@ -519,19 +529,20 @@ impl Screen {
         }
     }
 
-    fn choose(&mut self, choice: Choice) {
+    fn choose(&mut self, choice: Choice, context: &egui::Context) {
         self.problem = None;
         match choice {
-            Choice::Options => self.in_options = true,
+            Choice::Options => self.menu.open_options(),
+            Choice::Saved => {
+                self.save();
+                self.lobby.refresh(context);
+            }
+            Choice::Quit => self.closing = true,
+            Choice::Host(password) => self.host(password),
             Choice::Nick => self.naming = true,
             Choice::Recordings => recordings::show_folder(self.saving.folder()),
             Choice::Create => {
-                if self.settings.room_name.trim().is_empty() {
-                    self.settings.room_name = match self.settings.profile().nick.trim() {
-                        "" => "Mi sala".into(),
-                        nick => format!("Sala de {nick}"),
-                    };
-                }
+                self.settings.name_room();
                 self.create = Some(Create::default());
             }
             Choice::Link(room) => {

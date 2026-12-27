@@ -3,18 +3,21 @@
 #![windows_subsystem = "windows"]
 
 mod admin;
+mod backdrop;
+mod brush;
 mod camera;
 mod captcha;
 mod chat;
+mod clean;
 mod create;
 mod field;
 mod gl;
-mod hero;
 mod hud;
 mod keys;
 mod lobby;
 mod look;
 mod maps;
+mod menu;
 mod monitor;
 mod options;
 mod playing;
@@ -278,7 +281,7 @@ impl ApplicationHandler for App {
         }
         let attributes = Window::default_attributes()
             .with_title("HaxBall · cliente de Luih (no oficial)")
-            .with_inner_size(LogicalSize::new(1100.0, 720.0))
+            .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_min_inner_size(LogicalSize::new(640.0, 420.0))
             // Aparece con la primera imagen, sin un parpadeo blanco.
             .with_visible(false);
@@ -302,14 +305,15 @@ impl ApplicationHandler for App {
             let broken = "El programa falló al dibujar y se ha cerrado. Queda apuntado en diagnostico.txt";
             if let Err(error) = drawn.unwrap_or_else(|_| Err(broken.into())) {
                 *lock(&problem) = Some(error);
-                let _ = proxy.send_event(());
             }
+            // Haya fallado o se haya elegido salir, sin dibujo no queda nada que hacer.
+            let _ = proxy.send_event(());
         });
         self.window = Some(window);
         self.render = Some((sender, thread));
     }
 
-    /// El dibujo no puede seguir.
+    /// El dibujo ha terminado.
     fn user_event(&mut self, event_loop: &ActiveEventLoop, (): ()) {
         self.close(event_loop);
     }
