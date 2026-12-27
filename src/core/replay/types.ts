@@ -22,6 +22,8 @@ export interface PlayerTrack {
 
 export interface Goal { frame: number; team: TeamId; red: number; blue: number }
 
+export interface Touch { frame: number; player: number; kind: 'kick' | 'contact' }
+
 export interface StadiumShape {
   name: string
   width: number
@@ -45,6 +47,8 @@ export interface Match {
   startFrame: number
   endFrame: number
   goals: Goal[]
+  /** Toques al balón en juego. Los contactos seguidos de un jugador cuentan como uno. */
+  touches: Touch[]
   red: number
   blue: number
   /** Fotogramas en juego, sin contar las pausas. */
@@ -52,6 +56,10 @@ export interface Match {
   /** Falta el principio o el final de la partida. */
   partial: boolean
   stadium: StadiumShape
+  /** Discos del mapa que pueden marcar gol. */
+  ballCount: number
+  /** Fracción de velocidad que conserva el balón en cada fotograma. */
+  ballDamping: number
   discCount: number
   /** Discos del mapa por fotograma desde `startFrame`. El disco 0 es el balón. */
   discs: Float32Array
@@ -63,6 +71,8 @@ export interface ReplayData {
   /** Segundos de partida por fotograma. */
   clock: Float32Array
   paused: Uint8Array
+  /** 1 entre el saque y el gol, sin pausas. */
+  playing: Uint8Array
   kits: { red: Change<Kit>[]; blue: Change<Kit>[] }
   matches: Match[]
 }

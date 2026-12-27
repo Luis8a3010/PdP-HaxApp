@@ -28,7 +28,7 @@ const player = (name: string, x: number, team: number): PlayerTrack => ({
 })
 
 const match: Match = {
-  startFrame: 0, endFrame: 0, goals: [], red: 0, blue: 0, partial: false, activeFrames: 1,
+  startFrame: 0, endFrame: 0, goals: [], red: 0, blue: 0, partial: false, activeFrames: 1, touches: [], ballCount: 1, ballDamping: 0.99,
   stadium: {
     name: 'Prueba', width: 400, height: 200, segments: [], goals: [], joints: [{ from: 0, to: 1, color: 0xffffff }],
     background: { type: 0, color: 0, width: 0, height: 0, kickOffRadius: 0, cornerRadius: 0 }
@@ -38,7 +38,7 @@ const match: Match = {
 }
 
 const data: ReplayData = {
-  frameCount: 1, clock: new Float32Array(1), paused: new Uint8Array(1), matches: [match],
+  frameCount: 1, clock: new Float32Array(1), paused: new Uint8Array(1), playing: new Uint8Array(1), matches: [match],
   kits: { red: [], blue: [] },
   players: [player('dentro', 50, 1), player('fuera', NaN, 0)]
 }

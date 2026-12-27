@@ -5,7 +5,7 @@ import abcHaxballAPI from 'node-haxball/src/api.js'
 import pako from 'pako'
 
 export interface Point { x: number; y: number }
-export interface HaxDisc { pos: Point; radius: number; color: number }
+export interface HaxDisc { pos: Point; radius: number; color: number; damping: number; cGroup: number }
 export interface HaxPlayer {
   id: number
   name: string
@@ -31,6 +31,8 @@ export interface HaxStadium {
   goals: { p0: Point; p1: Point; team: { id: number } }[]
 }
 export interface HaxGameState {
+  /** 0 antes del saque, 1 en juego, 2 tras un gol, 3 terminada. */
+  state: number
   timeElapsed: number
   redScore: number
   blueScore: number
@@ -59,6 +61,8 @@ export interface EngineCallbacks {
   onGameStop?(): void
   onGameEnd?(winner: number): void
   onTeamGoal?(team: number): void
+  onPlayerBallKick?(player: number): void
+  onCollisionDiscVsDisc?(disc1: number, player1: number | null, disc2: number, player2: number | null): void
 }
 
 export interface ReplayEngine {

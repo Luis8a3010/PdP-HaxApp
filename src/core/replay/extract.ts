@@ -1,17 +1,23 @@
 import { openReplay, ReplayError, type HaxStadium, type HaxTeamColors } from './engine'
 import {
   DISC_STRIDE, FPS,
-  type Change, type Goal, type Kit, type Match, type PlayerTrack, type ReplayData, type StadiumShape, type TeamId
+  type Change, type Goal, type Kit, type Match, type PlayerTrack, type ReplayData, type StadiumShape, type TeamId, type Touch
 } from './types'
 
 const MAX_FRAMES = 6 * 60 * 60 * FPS
 // De fotograma en fotograma: en pausa no hay ticks, y aun así entran y salen jugadores.
 const STEP_MS = 1000 / FPS
 
+/** Contactos separados por estos fotogramas o menos son el mismo. */
+const CONTACT_GAP = 6
+/** Grupo de colisión de los discos que marcan gol. */
+const SCORE_GROUP = 128
+
 interface OpenMatch extends Match {
   sawStart: boolean
   lastFrame: number
   pendingGoals: Goal[]
+  lastContact: Map<number, number>
 }
 
 export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: number): void } = {}): ReplayData {
@@ -24,6 +30,11 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
     onGameTick: () => sample(),
     onGameStart: () => { closeMatch(false); trimLast(frameNow() - 1); openMatch(true) },
     onGameStop: () => closeMatch(false),
+    onPlayerBallKick: (player) => touch(player, 'kick'),
+    onCollisionDiscVsDisc: (disc1, player1, disc2, player2) => {
+      const player = disc1 === 0 ? player2 : disc2 === 0 ? player1 : null
+      if (player != null) touch(player, 'contact')
+    },
     onTeamGoal: (team) => {
       match?.pendingGoals.push({ frame: frameNow(), team: team as TeamId, red: match.red, blue: match.blue })
     }
@@ -36,9 +47,22 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
   }
   const clock = new Float32Array(frameCount)
   const paused = new Uint8Array(frameCount)
+  const playing = new Uint8Array(frameCount)
 
   function frameNow(): number {
     return Math.min(reader.getCurrentFrameNo(), frameCount - 1)
+  }
+
+  function touch(player: number, kind: Touch['kind']): void {
+    const state = reader.gameState?.state
+    if (!match || (state !== 0 && state !== 1)) return
+    const frame = Math.max(frameNow(), match.startFrame)
+    if (kind === 'contact') {
+      const last = match.lastContact.get(player)
+      match.lastContact.set(player, frame)
+      if (last !== undefined && frame - last <= CONTACT_GAP) return
+    }
+    match.touches.push({ frame, player, kind })
   }
 
   function openMatch(sawStart: boolean): void {
@@ -47,9 +71,12 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
     const startFrame = frameNow()
     const discCount = game.physicsState.discs.length - reader.state.players.filter((p) => p.disc).length
     match = {
-      startFrame, endFrame: startFrame, goals: [], pendingGoals: [], activeFrames: 0,
+      startFrame, endFrame: startFrame, goals: [], touches: [], pendingGoals: [], activeFrames: 0,
+      lastContact: new Map(),
       red: game.redScore, blue: game.blueScore,
       partial: !sawStart, sawStart, lastFrame: startFrame - 1,
+      ballCount: game.physicsState.discs.slice(0, discCount).filter((d) => d.cGroup & SCORE_GROUP).length,
+      ballDamping: game.physicsState.discs[0]!.damping,
       stadium: shapeOf(game.stadium), discCount,
       discs: new Float32Array(FPS * 60 * discCount * DISC_STRIDE)
     }
@@ -58,7 +85,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
 
   function closeMatch(cutByEnd: boolean): void {
     if (!match) return
-    const { sawStart, lastFrame: _, pendingGoals, ...closed } = match
+    const { sawStart, lastFrame: _, lastContact: __, pendingGoals, ...closed } = match
     fillPause(match, frameNow())
     // Un gol en el último fotograma puede no haber llegado al marcador.
     for (const goal of pendingGoals) {
@@ -120,6 +147,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
 
     clock[frame] = game.timeElapsed
     paused[frame] = game.paused ? 1 : 0
+    playing[frame] = game.state === 1 && !game.paused ? 1 : 0
 
     if (game.redScore !== m.red || game.blueScore !== m.blue) {
       m.red = game.redScore
@@ -193,7 +221,7 @@ export function extractReplay(bytes: Uint8Array, opts: { onProgress?(ratio: numb
   }
   opts.onProgress?.(1)
 
-  return { frameCount, players: [...tracks.values()], clock, paused, kits, matches }
+  return { frameCount, players: [...tracks.values()], clock, paused, playing, kits, matches }
 }
 
 function record<T>(changes: Change<T>[], frame: number, value: T): void {

@@ -82,6 +82,38 @@ for (const { file, goals, maxPlayers } of cases) {
       }
     })
 
+    it('registra los toques en orden, de jugadores que están en la cancha', () => {
+      const tracks = new Map(data.players.map((p) => [p.id, p]))
+      for (const m of data.matches) {
+        if (m.activeFrames > 3600) expect(m.touches.length).toBeGreaterThan(30)
+        m.touches.forEach((t, i) => {
+          expect(t.frame).toBeGreaterThanOrEqual(m.touches[i - 1]?.frame ?? m.startFrame)
+          expect(t.frame).toBeLessThanOrEqual(m.endFrame)
+          expect(tracks.get(t.player)!.team[t.frame]).not.toBe(0)
+        })
+        expect(m.ballCount).toBe(1)
+      }
+    })
+
+    it('agrupa los contactos seguidos del mismo jugador', () => {
+      for (const m of data.matches) {
+        m.touches.forEach((t, i) => {
+          const before = m.touches[i - 1]
+          if (t.kind === 'contact' && before?.kind === 'contact' && before.player === t.player) {
+            expect(t.frame - before.frame).toBeGreaterThan(6)
+          }
+        })
+      }
+    })
+
+    it('no hay toques entre un gol y el saque', () => {
+      for (const m of data.matches) {
+        for (const g of m.goals) {
+          expect(m.touches.filter((t) => t.frame > g.frame + 1 && t.frame < g.frame + 120)).toEqual([])
+        }
+      }
+    })
+
     it('las líneas móviles apuntan a discos del mapa', () => {
       for (const m of data.matches) {
         for (const j of m.stadium.joints) {
