@@ -91,9 +91,23 @@ it('da el gol al último que tocó y la asistencia al compañero anterior', () =
   expect(s.players[goal.assist!]!.name).toBe('ana')
 })
 
-it('no hay asistencia si un rival tocó entre medias', () => {
+it('un rebote en un rival no anula la asistencia', () => {
   const s = stats({
     players, ball: [[0, 200, 0]], goals: [[70, 1]], touches: [[10, 1], [20, 3, 'contact'], [40, 2]]
+  })
+  expect(row(s, 'ana')).toMatchObject({ assists: 1, passes: 0 })
+})
+
+it('tras un rebote se conserva la asistencia del pase anterior', () => {
+  const s = stats({
+    players, ball: [[0, 200, 0]], goals: [[90, 1]], touches: [[10, 1], [30, 2], [50, 3, 'contact'], [70, 2]]
+  })
+  expect(row(s, 'ana').assists).toBe(1)
+})
+
+it('no hay asistencia si el rival llegó a conservar el balón', () => {
+  const s = stats({
+    players, ball: [[0, 200, 0]], goals: [[100, 1]], touches: [[10, 1], [20, 3, 'contact'], [70, 2]]
   })
   expect(row(s, 'ana').assists).toBe(0)
 })

@@ -17,6 +17,7 @@ Los bots de las salas anuncian goleador, asistencia y goles en propia: 298 goles
 - **Balón muerto:** en Real Soccer el balón cambia de color mientras espera un saque. Muerto = color distinto al del inicio de la partida, o salto de más de 25 unidades en un fotograma. Si el balón pasa más de la mitad del tiempo con otro color, el mapa usa el color para otra cosa y se ignora.
 - **Saque:** la patada que pone el balón en juego inicia una posesión nueva. No puede ser pérdida, pero sí pase.
 - **Pérdida:** el rival tiene que conservar el balón al menos 0,5 s. Así un rebote no cuenta.
+- **Asistencia:** un rebote en un rival (menos de 0,5 s) no la anula, igual que no cuenta como pérdida. Así lo hacen también los bots de las salas.
 - **Tiro:** patada en campo rival cuya trayectoria, con el frenado del balón, llega a la línea de gol en 2 s o menos y pasa entre los postes (a puerta) o a menos de media portería de ellos. Todo gol que no sea en propia cuenta como tiro a puerta.
 - **Atajada:** primer toque rival tras un tiro a puerta, si no acaba en gol.
 - **Jugadores:** una fila por jugador y equipo. Quien sale y vuelve con el mismo nick sigue en su fila.

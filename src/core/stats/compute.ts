@@ -189,12 +189,12 @@ function readPlays(
   const events: StatEvent[] = []
   const possession = { 1: 0, 2: 0 }
   let last: LastTouch | null = null
-  /** Último compañero distinto que tocó antes, sin rivales entre medias. */
+  /** Último compañero distinto que tocó antes, sin que el rival llegara a conservar el balón. */
   let previous: number | null = null
   /** Tiro a puerta tocado por un rival, a la espera de saber si entra. */
   let deflected: { shot: LastTouch; previous: number | null; row: number; team: TeamId; frame: number } | null = null
   /** Cambio de equipo a la espera de saber si el rival conserva el balón. */
-  let turnover: { from: LastTouch; frame: number; held: number } | null = null
+  let turnover: { from: LastTouch; previous: number | null; loss: boolean; frame: number; held: number } | null = null
   let nextTouch = 0
   let nextGoal = 0
 
@@ -204,7 +204,7 @@ function readPlays(
   }
 
   function settleTurnover(): void {
-    if (turnover) events.push({ type: 'loss', frame: turnover.frame, team: turnover.from.team, player: turnover.from.row })
+    if (turnover?.loss) events.push({ type: 'loss', frame: turnover.frame, team: turnover.from.team, player: turnover.from.row })
     turnover = null
   }
 
@@ -226,9 +226,14 @@ function readPlays(
     else if (last && last.team !== team) {
       if (deflected && deflected.team !== team) settleDeflected()
       if (last.shot?.onTarget) deflected = { shot: last, previous, row, team, frame }
-      if (turnover) turnover = null // El balón volvió antes de tiempo: era un rebote.
-      else if (!last.shot && !last.restart) turnover = { from: last, frame, held: 0 }
-      previous = null
+      if (turnover) {
+        // El balón volvió antes de tiempo: era un rebote y la jugada sigue.
+        previous = turnover.from.row === row ? turnover.previous : turnover.from.row
+        turnover = null
+      } else {
+        turnover = { from: last, previous, loss: !last.shot && !last.restart, frame, held: 0 }
+        previous = null
+      }
     } else if (last && last.row !== row) {
       if (last.kind === 'kick') {
         // Lo que recibe un compañero es un pase, aunque fuera hacia la portería.
