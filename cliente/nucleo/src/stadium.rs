@@ -178,9 +178,17 @@ pub struct Disc {
 impl Default for Disc {
     fn default() -> Self {
         Self {
-            pos: Vec2::default(), speed: Vec2::default(), gravity: Vec2::default(),
-            radius: 10.0, b_coef: 0.5, inv_mass: 1.0, damping: 0.99,
-            color: 0xffffff, mask: group::ALL, group: group::ALL, player: None,
+            pos: Vec2::default(),
+            speed: Vec2::default(),
+            gravity: Vec2::default(),
+            radius: 10.0,
+            b_coef: 0.5,
+            inv_mass: 1.0,
+            damping: 0.99,
+            color: 0xffffff,
+            mask: group::ALL,
+            group: group::ALL,
+            player: None,
         }
     }
 }
@@ -188,9 +196,17 @@ impl Default for Disc {
 impl Disc {
     pub(crate) fn read(r: &mut Reader) -> Result<Self> {
         Ok(Self {
-            pos: Vec2::read(r)?, speed: Vec2::read(r)?, gravity: Vec2::read(r)?,
-            radius: r.f64()?, b_coef: r.f64()?, inv_mass: r.f64()?, damping: r.f64()?,
-            color: r.u32()?, mask: r.i32()?, group: r.i32()?, player: None,
+            pos: Vec2::read(r)?,
+            speed: Vec2::read(r)?,
+            gravity: Vec2::read(r)?,
+            radius: r.f64()?,
+            b_coef: r.f64()?,
+            inv_mass: r.f64()?,
+            damping: r.f64()?,
+            color: r.u32()?,
+            mask: r.i32()?,
+            group: r.i32()?,
+            player: None,
         })
     }
     pub(crate) fn write(&self, w: &mut Writer) {
@@ -234,8 +250,17 @@ pub struct PlayerPhysics {
 impl Default for PlayerPhysics {
     fn default() -> Self {
         Self {
-            b_coef: 0.5, inv_mass: 0.5, damping: 0.96, acceleration: 0.1, kicking_acceleration: 0.07,
-            kicking_damping: 0.96, kick_strength: 5.0, gravity: Vec2::default(), group: 0, radius: 15.0, kickback: 0.0,
+            b_coef: 0.5,
+            inv_mass: 0.5,
+            damping: 0.96,
+            acceleration: 0.1,
+            kicking_acceleration: 0.07,
+            kicking_damping: 0.96,
+            kick_strength: 5.0,
+            gravity: Vec2::default(),
+            group: 0,
+            radius: 15.0,
+            kickback: 0.0,
         }
     }
 }
@@ -302,23 +327,44 @@ impl Stadium {
         }
         let name = r.optional_text()?;
         let background = Background {
-            kind: r.i32()?, width: r.f64()?, height: r.f64()?, kickoff_radius: r.f64()?,
-            corner_radius: r.f64()?, goal_line: r.f64()?, color: r.i32()?,
+            kind: r.i32()?,
+            width: r.f64()?,
+            height: r.f64()?,
+            kickoff_radius: r.f64()?,
+            corner_radius: r.f64()?,
+            goal_line: r.f64()?,
+            color: r.i32()?,
         };
         let (width, height, spawn_distance) = (r.f64()?, r.f64()?, r.f64()?);
         let player_physics = PlayerPhysics {
-            b_coef: r.f64()?, inv_mass: r.f64()?, damping: r.f64()?, acceleration: r.f64()?,
-            kicking_acceleration: r.f64()?, kicking_damping: r.f64()?, kick_strength: r.f64()?,
-            gravity: Vec2::read(r)?, group: r.i32()?, radius: r.f64()?, kickback: r.f64()?,
+            b_coef: r.f64()?,
+            inv_mass: r.f64()?,
+            damping: r.f64()?,
+            acceleration: r.f64()?,
+            kicking_acceleration: r.f64()?,
+            kicking_damping: r.f64()?,
+            kick_strength: r.f64()?,
+            gravity: Vec2::read(r)?,
+            group: r.i32()?,
+            radius: r.f64()?,
+            kickback: r.f64()?,
         };
         let (max_view_width, camera_follow) = (r.u16()?, r.u8()?);
         let (can_be_stored, full_kickoff_reset) = (r.bool()?, r.bool()?);
-        let vertices = list(r, |r| {
-            Ok(Vertex { pos: Vec2::read(r)?, b_coef: r.f64()?, mask: r.i32()?, group: r.i32()? })
-        })?;
+        let vertices =
+            list(r, |r| Ok(Vertex { pos: Vec2::read(r)?, b_coef: r.f64()?, mask: r.i32()?, group: r.i32()? }))?;
         let stadium = Self {
-            builtin: None, name, background, width, height, spawn_distance, player_physics,
-            max_view_width, camera_follow, can_be_stored, full_kickoff_reset,
+            builtin: None,
+            name,
+            background,
+            width,
+            height,
+            spawn_distance,
+            player_physics,
+            max_view_width,
+            camera_follow,
+            can_be_stored,
+            full_kickoff_reset,
             segments: list(r, |r| read_segment(r, &vertices))?,
             vertices,
             planes: list(r, |r| {
@@ -327,7 +373,13 @@ impl Stadium {
             goals: list(r, |r| Ok(Goal { p0: Vec2::read(r)?, p1: Vec2::read(r)?, team: Team::read(r)? }))?,
             discs: list(r, Disc::read)?,
             joints: list(r, |r| {
-                Ok(Joint { discs: [r.u8()?, r.u8()?], min: r.f64()?, max: r.f64()?, strength: r.f64()?, color: r.i32()? })
+                Ok(Joint {
+                    discs: [r.u8()?, r.u8()?],
+                    min: r.f64()?,
+                    max: r.f64()?,
+                    strength: r.f64()?,
+                    color: r.i32()?,
+                })
             })?,
             red_spawns: list(r, Vec2::read)?,
             blue_spawns: list(r, Vec2::read)?,
@@ -352,8 +404,15 @@ impl Stadium {
         }
         let p = &self.player_physics;
         for value in [
-            p.b_coef, p.inv_mass, p.damping, p.acceleration, p.kicking_acceleration, p.kicking_damping,
-            p.kick_strength, p.gravity.x, p.gravity.y,
+            p.b_coef,
+            p.inv_mass,
+            p.damping,
+            p.acceleration,
+            p.kicking_acceleration,
+            p.kicking_damping,
+            p.kick_strength,
+            p.gravity.x,
+            p.gravity.y,
         ] {
             w.f64(value);
         }
@@ -405,9 +464,17 @@ fn read_segment(r: &mut Reader, vertices: &[Vertex]) -> Result<Segment> {
     let curve = if flags & 2 != 0 { r.f64()? } else { f64::INFINITY };
     let color = if flags & 4 != 0 { r.i32()? } else { 0 };
     Ok(Segment {
-        vertices: ends, bias, curve, color, visible: flags & 8 != 0,
-        b_coef: r.f64()?, mask: r.i32()?, group: r.i32()?,
-        start: start.pos, end: end.pos, shape: shape(start.pos, end.pos, curve),
+        vertices: ends,
+        bias,
+        curve,
+        color,
+        visible: flags & 8 != 0,
+        b_coef: r.f64()?,
+        mask: r.i32()?,
+        group: r.i32()?,
+        start: start.pos,
+        end: end.pos,
+        shape: shape(start.pos, end.pos, curve),
     })
 }
 
@@ -469,7 +536,13 @@ struct Field {
 
 fn builtins() -> Vec<Arc<Stadium>> {
     let field = |name, width, height, w, h, goal, kickoff_radius, corner| Field {
-        name, size: vec2(width, height), field: vec2(w, h), goal, kickoff_radius, corner, goal_line: None,
+        name,
+        size: vec2(width, height),
+        field: vec2(w, h),
+        goal,
+        kickoff_radius,
+        corner,
+        goal_line: None,
     };
     [
         field("Classic", 420.0, 200.0, 370.0, 170.0, 64.0, 75.0, 0.0),
@@ -496,8 +569,13 @@ fn build(id: u8, f: &Field) -> Stadium {
         builtin: Some(id),
         name: Some(f.name.into()),
         background: Background {
-            kind: if hockey { 2 } else { 1 }, width: f.field.x, height: f.field.y, kickoff_radius: f.kickoff_radius,
-            corner_radius: f.corner, goal_line: f.goal_line.unwrap_or(0.0), color: 0x718c5a,
+            kind: if hockey { 2 } else { 1 },
+            width: f.field.x,
+            height: f.field.y,
+            kickoff_radius: f.kickoff_radius,
+            corner_radius: f.corner,
+            goal_line: f.goal_line.unwrap_or(0.0),
+            color: 0x718c5a,
         },
         width: f.size.x,
         height: f.size.y,
@@ -547,8 +625,17 @@ impl Stadium {
         let curve = if degrees == 0.0 { f64::INFINITY } else { curve_from_degrees(degrees.abs()) };
         let [start, end] = ends.map(|v| self.vertices[usize::from(v)].pos);
         self.segments.push(Segment {
-            vertices: ends, bias: 0.0, curve, color: 0, visible, b_coef, mask, group,
-            start, end, shape: shape(start, end, curve),
+            vertices: ends,
+            bias: 0.0,
+            curve,
+            color: 0,
+            visible,
+            b_coef,
+            mask,
+            group,
+            start,
+            end,
+            shape: shape(start, end, curve),
         });
     }
 
@@ -584,10 +671,9 @@ impl Stadium {
         }
         let Vec2 { x: w, y: h } = field;
         let r = radius;
-        let v = [
-            (-w + r, -h), (-w, -h + r), (-w + r, h), (-w, h - r), (w - r, h), (w, h - r), (w - r, -h), (w, -h + r),
-        ]
-        .map(|(x, y)| self.add_vertex(vec2(x, y), 1.0, 0, group::WALL));
+        let v =
+            [(-w + r, -h), (-w, -h + r), (-w + r, h), (-w, h - r), (w - r, h), (w, h - r), (w - r, -h), (w, -h + r)]
+                .map(|(x, y)| self.add_vertex(vec2(x, y), 1.0, 0, group::WALL));
         for (i, degrees) in [-90.0, 90.0, -90.0, 90.0].into_iter().enumerate() {
             self.add_segment([v[2 * i], v[2 * i + 1]], degrees, 1.0, group::BALL, group::WALL, false);
         }
@@ -601,7 +687,8 @@ mod tests {
     #[test]
     fn la_curva_coincide_con_la_del_cliente_web() {
         // Valores de `1 / Math.tan(grados / 2)` en V8, bit a bit.
-        for (degrees, bits) in [(90.0, 0x3ff0000000000001), (180.0, 0x3c91a62633145c07), (33.3, 0x400ac00bc248eebb_u64)] {
+        for (degrees, bits) in [(90.0, 0x3ff0000000000001), (180.0, 0x3c91a62633145c07), (33.3, 0x400ac00bc248eebb_u64)]
+        {
             assert_eq!(curve_from_degrees(degrees).to_bits(), bits, "{degrees}");
         }
     }

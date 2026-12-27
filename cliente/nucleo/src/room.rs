@@ -402,7 +402,12 @@ impl Room {
 const PLAYER_MASK: i32 = 39;
 
 fn kick(
-    player: &mut Player, own: usize, discs: &mut [Disc], stadium: &Stadium, rate: KickRate, observer: &mut dyn Observer,
+    player: &mut Player,
+    own: usize,
+    discs: &mut [Disc],
+    stadium: &Stadium,
+    rate: KickRate,
+    observer: &mut dyn Observer,
 ) {
     if player.input & input::KICK == 0 {
         player.kicking = false;
@@ -450,7 +455,8 @@ fn accelerate(player: &Player, disc: &mut Disc, stadium: &Stadium) {
         push = push * DIAGONAL;
     }
     if push != Vec2::default() {
-        disc.speed = disc.speed + push * if player.kicking { physics.kicking_acceleration } else { physics.acceleration };
+        disc.speed =
+            disc.speed + push * if player.kicking { physics.kicking_acceleration } else { physics.acceleration };
     }
     disc.damping = if player.kicking { physics.kicking_damping } else { physics.damping };
 }

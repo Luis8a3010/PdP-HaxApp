@@ -41,7 +41,11 @@ fn main() -> ExitCode {
     if fingerprints.is_some() {
         println!(
             "{} de {} replays iguales: {} fotogramas, {} sumas de control y {} goles",
-            args.len() - failures, args.len(), total.frames, total.checksums, total.goals
+            args.len() - failures,
+            args.len(),
+            total.frames,
+            total.checksums,
+            total.goals
         );
     }
     if failures == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }

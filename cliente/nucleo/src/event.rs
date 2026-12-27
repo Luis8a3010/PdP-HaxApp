@@ -17,30 +17,63 @@ pub struct Event {
 
 #[derive(Debug, Clone)]
 pub enum Action {
-    Announcement { text: Text, color: i32, style: u8, sound: u8 },
+    Announcement {
+        text: Text,
+        color: i32,
+        style: u8,
+        sound: u8,
+    },
     ChatIndicator(u8),
     ConsistencyCheck,
     Input(i32),
     Chat(Text),
-    Join { id: i32, name: Option<Text>, flag: Option<Text>, avatar: Option<Text> },
-    Kick { player: i32, reason: Option<Text>, ban: bool },
+    Join {
+        id: i32,
+        name: Option<Text>,
+        flag: Option<Text>,
+        avatar: Option<Text>,
+    },
+    Kick {
+        player: i32,
+        reason: Option<Text>,
+        ban: bool,
+    },
     StartGame,
     StopGame,
     Pause(bool),
     ScoreLimit(i32),
     TimeLimit(i32),
     SetStadium(Arc<Stadium>),
-    SetTeam { player: i32, team: Team },
+    SetTeam {
+        player: i32,
+        team: Team,
+    },
     LockTeams(bool),
-    SetAdmin { player: i32, admin: bool },
+    SetAdmin {
+        player: i32,
+        admin: bool,
+    },
     AutoTeams,
     Desynced(bool),
     Pings(Vec<i32>),
     SetAvatar(Option<Text>),
-    SetColors { team: Team, colors: TeamColors },
-    Reorder { players: Vec<i32>, to_top: bool },
-    SetKickRate { min: i32, rate: i32, burst: i32 },
-    SetRoomAvatar { player: i32, avatar: Option<Text> },
+    SetColors {
+        team: Team,
+        colors: TeamColors,
+    },
+    Reorder {
+        players: Vec<i32>,
+        to_top: bool,
+    },
+    SetKickRate {
+        min: i32,
+        rate: i32,
+        burst: i32,
+    },
+    SetRoomAvatar {
+        player: i32,
+        avatar: Option<Text>,
+    },
     SetDisc(Box<DiscChange>),
     /// Mensajes propios de algunas salas, sin efecto en la partida.
     Other,
@@ -89,7 +122,9 @@ fn present<T, const N: usize>(mask: u16, mut read: impl FnMut() -> Result<T>) ->
 impl Action {
     pub fn read(r: &mut Reader) -> Result<Self> {
         Ok(match r.u8()? {
-            0 => Self::Announcement { text: limited(r.text()?, 1000)?, color: r.i32()?, style: r.u8()?, sound: r.u8()? },
+            0 => {
+                Self::Announcement { text: limited(r.text()?, 1000)?, color: r.i32()?, style: r.u8()?, sound: r.u8()? }
+            }
             1 => Self::ChatIndicator(r.u8()?),
             2 => {
                 let len = r.len()?;
@@ -100,7 +135,12 @@ impl Action {
             }
             3 => Self::Input(r.i32()?),
             4 => Self::Chat(limited(r.text()?, 140)?),
-            5 => Self::Join { id: r.i32()?, name: r.optional_text()?, flag: r.optional_text()?, avatar: r.optional_text()? },
+            5 => Self::Join {
+                id: r.i32()?,
+                name: r.optional_text()?,
+                flag: r.optional_text()?,
+                avatar: r.optional_text()?,
+            },
             6 => Self::Kick {
                 player: r.i32()?,
                 reason: r.optional_text()?.map(|reason| limited(reason, 100)).transpose()?,
@@ -281,8 +321,16 @@ impl Room {
         };
         let Some(disc) = self.game.as_mut().zip(index).and_then(|(game, i)| game.discs.get_mut(i)) else { return };
         let numbers = [
-            &mut disc.pos.x, &mut disc.pos.y, &mut disc.speed.x, &mut disc.speed.y, &mut disc.gravity.x,
-            &mut disc.gravity.y, &mut disc.radius, &mut disc.b_coef, &mut disc.inv_mass, &mut disc.damping,
+            &mut disc.pos.x,
+            &mut disc.pos.y,
+            &mut disc.speed.x,
+            &mut disc.speed.y,
+            &mut disc.gravity.x,
+            &mut disc.gravity.y,
+            &mut disc.radius,
+            &mut disc.b_coef,
+            &mut disc.inv_mass,
+            &mut disc.damping,
         ];
         for (number, value) in numbers.into_iter().zip(change.values) {
             if let Some(value) = value {

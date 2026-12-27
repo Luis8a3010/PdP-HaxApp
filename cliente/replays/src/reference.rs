@@ -51,8 +51,15 @@ fn fingerprint(room: &Room) -> i32 {
     h.int(room.players.len() as i32);
     for p in &room.players {
         for value in [
-            p.id, p.team.id().into(), p.spawn, p.input, p.kicking.into(), p.kick_allowance, p.kick_cooldown,
-            p.admin.into(), p.disc.map_or(-1, |disc| disc as i32),
+            p.id,
+            p.team.id().into(),
+            p.spawn,
+            p.input,
+            p.kicking.into(),
+            p.kick_allowance,
+            p.kick_cooldown,
+            p.admin.into(),
+            p.disc.map_or(-1, |disc| disc as i32),
         ] {
             h.int(value);
         }
