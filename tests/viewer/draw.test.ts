@@ -78,3 +78,10 @@ it('entiende los colores con canal alfa que guarda HaxBall', () => {
   expect(fills).toContain('#e56e56')
   expect(fills).toContain('#ffffff')
 })
+
+it('dibuja el balón debajo de los discos que lo decoran', () => {
+  const { ctx, circles } = fakeContext()
+  drawFrame(ctx, data, match, 0, { scale: 1, x: 0, y: 0 })
+  const at = (radius: number) => circles.findIndex(([, , r]) => r === radius)
+  expect(at(10)).toBeLessThan(at(3))
+})

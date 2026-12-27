@@ -100,8 +100,8 @@ function drawDiscs(ctx: CanvasRenderingContext2D, match: Match, frame: number): 
   const start = (frame - match.startFrame) * match.discCount * DISC_STRIDE
   ctx.lineWidth = 2
   ctx.strokeStyle = '#000000'
-  // El balón es el disco 0: se dibuja al final para que quede encima.
-  for (let i = match.discCount - 1; i >= 0; i--) {
+  // En orden, como HaxBall: algunos mapas decoran el balón con discos encima.
+  for (let i = 0; i < match.discCount; i++) {
     const at = start + i * DISC_STRIDE
     const color = match.discs[at + 3]!
     ctx.beginPath()

@@ -1,0 +1,15 @@
+appId: io.github.luis8a3010.haxball-appversionluih
+productName: Analizador de HaxBall
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+  - THIRD_PARTY_LICENSES.md
+npmRebuild: false
+electronLanguages: [es, en-US]
+win:
+  # Sin certificado de firma: Windows mostrará el aviso de SmartScreen.
+  target: [{ target: portable, arch: [x64] }]
+portable:
+  artifactName: Analizador-HaxBall-${version}.exe

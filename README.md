@@ -2,20 +2,38 @@
 
 Cliente de escritorio no oficial para [HaxBall](https://www.haxball.com), centrado en el **análisis de partidas**: replays, estadísticas y consejos para mejorar.
 
-> Estado: en planificación. Todavía no hay código ni versión descargable.
+> Estado: visor de replays funcionando (fase 1). Las estadísticas y los consejos vienen después.
 
 ## Esquema de trabajo (propuesta)
 
 | Fase | Resultado |
 |---|---|
 | 0. Prueba técnica (hecha) | 67 replays `.hbr2` reales leídos; los goles coinciden |
-| 1. Visor | Abrir un replay, reproducirlo y saltar en el tiempo |
+| 1. Visor (hecha) | Abrir un replay, reproducirlo y saltar en el tiempo |
 | 2. Estadísticas | Resumen, jugadores y línea de tiempo |
 | 3. Consejos | Recomendaciones enlazadas a la jugada que las justifica |
 | 4. Evolución e instalador | Comparación entre partidas y versión instalable |
 | Después | Entrar a salas y jugar online |
 
 Detalles en el [documento de diseño](docs/superpowers/specs/2026-12-26-analizador-replays-design.md).
+
+## Usarlo desde el código
+
+Hace falta Node.js 22 o posterior y Windows 10 u 11 de 64 bits.
+
+```powershell
+npm install
+npm run dev
+```
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dist` | Crea el ejecutable portable en `dist/` |
+| `npm test` | Pruebas del lector, la biblioteca y el visor |
+| `npm run test:e2e` | Pruebas de la app completa |
+| `npm run typecheck` | Comprueba los tipos |
+
+Los replays reales no están en el repo porque contienen nicks y chat de otras personas. Las pruebas que los necesitan los buscan en `replays-local/` (o en `REPLAYS_DIR`) y se omiten si no están.
 
 ## Principios
 
