@@ -8,7 +8,7 @@ Cliente de escritorio no oficial para [HaxBall](https://www.haxball.com), centra
 
 | Fase | Resultado |
 |---|---|
-| 0. Prueba técnica | Leer replays `.hbr2` reales y comprobar los datos |
+| 0. Prueba técnica (hecha) | 67 replays `.hbr2` reales leídos; los goles coinciden |
 | 1. Visor | Abrir un replay, reproducirlo y saltar en el tiempo |
 | 2. Estadísticas | Resumen, jugadores y línea de tiempo |
 | 3. Consejos | Recomendaciones enlazadas a la jugada que las justifica |

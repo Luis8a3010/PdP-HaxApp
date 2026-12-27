@@ -1,7 +1,7 @@
 # Diseño: analizador de replays de HaxBall
 
 - Fecha: 2026-12-26
-- Estado: pendiente de aprobación
+- Estado: aprobado por Luis el 2026-12-26; fase 0 superada
 - Alcance: primera versión de la app. Jugar online tendrá su propio diseño.
 
 Lo marcado con **(propuesta)** lo decidió Claude y Luis todavía puede cambiarlo.
@@ -112,6 +112,7 @@ Casos que debe manejar:
 - Jugadores que entran, salen o cambian de equipo: solo cuenta el tiempo jugado y las cifras se comparan por minuto.
 - Mapas sin porterías reconocibles o con más de un balón: se pueden ver, pero la app avisa de qué estadísticas no están disponibles.
 - Pausas: no suman tiempo.
+- Balón muerto: en Real Soccer el balón se recoloca en saques de banda, córners y faltas. Un salto brusco de posición corta la posesión y anula el pase o tiro en curso.
 
 ## Consejos (propuesta)
 
@@ -177,8 +178,21 @@ Si la fase 0 falla, se vuelve a este diseño antes de seguir.
 - Lector: replays reales con resultados conocidos. Solo se suben al repo si Luis lo permite, porque contienen nicks y chat.
 - App: abrir un replay, analizarlo y saltar a una jugada.
 
+## Resultado de la fase 0 (2026-12-26)
+
+Prueba hecha con 67 replays locales de Luis (1289 minutos), sin subir ninguno:
+
+- Los 67 se leen. Uno no contiene ninguna partida en juego.
+- En los 60 que tienen goles, la simulación y las marcas del archivo coinciden en número y momento, con 1 fotograma de diferencia como máximo.
+- `goalMarkers` guarda el equipo que **recibe** el gol; `onTeamGoal` da el que **marca**. Se comprobó con el marcador en 7 replays (72 goles). Se usa `onTeamGoal`.
+- Los 67 se procesaron en 60 segundos: menos de 1 segundo por cada 10 minutos de juego en la mayoría, y hasta unos 2 en partidas x11.
+- Las patadas y los choques con el balón se emiten a máxima velocidad. Los choques se repiten en cada fotograma de contacto, así que hay que agruparlos.
+- Basta con cargar `node-haxball/src/api.js` con un reloj propio: no hacen falta `node-datachannel` ni red.
+- Retroceder obliga a simular desde el inicio (0,6 a 1,4 segundos). El visor guardará las posiciones para saltar al instante.
+- Casi todos los replays son de Real Soccer con 8 jugadores en cancha; hay algunos x11 y uno de futsal.
+
 ## Sin comprobar todavía
 
-- Que node-haxball emita todos los toques al procesar un replay a máxima velocidad.
-- Que funcione bien empaquetado dentro de Electron, incluida su dependencia nativa `node-datachannel`.
-- Qué mapas y modos juega Luis; sirven para elegir los replays de prueba y ajustar los umbrales.
+- Que las jugadas se vean igual que en el visor oficial.
+- Que funcione dentro de Electron ya empaquetado.
+- Cuál es el nick de Luis. Aparece «Luih», pero no está confirmado.
