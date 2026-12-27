@@ -12,9 +12,10 @@ use crate::stadium::{Disc, Joint, Segment, Shape, Stadium, Vec2, vec2};
 /// Aviso de un choque entre dos discos: su posición en la lista y su jugador.
 pub type Touch = (usize, Option<i32>);
 
-pub fn step(discs: &mut [Disc], stadium: &Stadium, mut on_collision: impl FnMut(Touch, Touch)) {
+/// `fraction` es 1 salvo para dibujar un instante entre dos fotogramas.
+pub fn step(discs: &mut [Disc], stadium: &Stadium, fraction: f64, mut on_collision: impl FnMut(Touch, Touch)) {
     for d in discs.iter_mut() {
-        d.pos = d.pos + d.speed;
+        d.pos = d.pos + d.speed * fraction;
         d.speed = vec2(d.damping * (d.speed.x + d.gravity.x), d.damping * (d.speed.y + d.gravity.y));
     }
     for i in 0..discs.len() {
@@ -142,7 +143,9 @@ fn distance_to_segment(pos: Vec2, s: &Segment) -> Option<(Vec2, f64)> {
 /// Mantiene dos discos unidos a la distancia que marca la unión.
 fn pull(discs: &mut [Disc], joint: &Joint) {
     let [ia, ib] = joint.discs.map(usize::from);
-    let (Some(a), Some(b)) = (discs.get(ia).cloned(), discs.get(ib).cloned()) else { return };
+    let (Some(a), Some(b)) = (discs.get(ia).cloned(), discs.get(ib).cloned()) else {
+        return;
+    };
     let delta = a.pos - b.pos;
     let distance = delta.dot(delta).sqrt();
     if 0.0 >= distance {

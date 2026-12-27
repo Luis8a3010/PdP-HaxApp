@@ -1,0 +1,19 @@
+[package]
+name = "red"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo = { path = "../nucleo" }
+getrandom = "0.4"
+miniz_oxide = "0.8"
+data-encoding = "2"
+p256 = { version = "0.14", default-features = false, features = ["std", "ecdsa", "getrandom", "precomputed-tables"] }
+native-tls = "0.2"
+serde_json = "1"
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
+tungstenite = { version = "0.30", features = ["native-tls"] }
+
+[lints]
+workspace = true

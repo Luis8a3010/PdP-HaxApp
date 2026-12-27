@@ -1,0 +1,309 @@
+//! Ventana del cliente. El hilo principal atiende a Windows y manda las teclas a la sala sin
+//! esperar al dibujo, que va en otro hilo.
+#![windows_subsystem = "windows"]
+
+mod alert;
+mod camera;
+mod field;
+mod gl;
+mod keys;
+mod render;
+mod screen;
+mod settings;
+
+use std::{
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Sender},
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use red::{
+    identity::Identity,
+    session::{Join, RoomId, Servers, Session},
+    sync::Profile,
+};
+use winit::{
+    application::ApplicationHandler,
+    dpi::LogicalSize,
+    event::{ElementState, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
+    keyboard::{KeyCode, PhysicalKey},
+    window::{Window, WindowId},
+};
+
+use keys::Keys;
+use render::{Message, Meter, percentile};
+
+/// Entrar directamente en una sala de este PC, sin leer ni guardar nada. Solo para pruebas:
+///   haxball-cliente --prueba PUERTO [SEGUNDOS]
+/// Con segundos, pulsa teclas sola, escribe las medidas y se cierra.
+#[derive(Clone)]
+pub struct Trial {
+    port: u16,
+    seconds: Option<u64>,
+}
+
+impl Trial {
+    fn from_args(mut args: impl Iterator<Item = String>) -> Option<Self> {
+        args.find(|a| a == "--prueba")?;
+        Some(Self { port: args.next()?.parse().ok()?, seconds: args.next().and_then(|s| s.parse().ok()) })
+    }
+
+    pub fn join(&self, nick: &str) -> Join {
+        Join {
+            room: RoomId::parse("salalocal01").expect("identificador válido"),
+            password: None,
+            profile: Profile { name: nick.into(), flag: "".into(), avatar: None },
+            identity: Identity::generate(),
+            servers: Servers {
+                signaling: format!("ws://127.0.0.1:{}/", self.port),
+                origin: "http://127.0.0.1".into(),
+                stun: None,
+            },
+        }
+    }
+}
+
+/// Lo que comparten la ventana y el dibujo.
+pub struct Shared {
+    session: Mutex<Option<Arc<Session>>>,
+    /// El jugador escribe en el chat: las teclas no mueven.
+    pub typing: AtomicBool,
+    pub hidden: AtomicBool,
+    pub trial: Option<Trial>,
+    meter: Mutex<Meter>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Shared {
+    fn session(&self) -> Option<Arc<Session>> {
+        lock(&self.session).clone()
+    }
+
+    pub fn set_session(&self, session: Option<Arc<Session>>) {
+        *lock(&self.session) = session;
+    }
+
+    fn measuring(&self) -> bool {
+        self.trial.as_ref().is_some_and(|t| t.seconds.is_some())
+    }
+
+    pub fn about_to_draw(&self) {
+        if self.measuring() {
+            lock(&self.meter).about_to_draw();
+        }
+    }
+
+    pub fn drawn(&self) {
+        if self.measuring() {
+            lock(&self.meter).drawn(Instant::now());
+        }
+    }
+}
+
+struct App {
+    shared: Arc<Shared>,
+    keys: Keys,
+    window: Option<Arc<Window>>,
+    render: Option<(Sender<Message>, JoinHandle<()>)>,
+    problem: Arc<Mutex<Option<String>>>,
+    proxy: EventLoopProxy<()>,
+    start: Instant,
+    next_key: Instant,
+    right: bool,
+}
+
+impl App {
+    fn send_input(&self, input: Option<i32>) {
+        if let (Some(input), Some(session)) = (input, self.shared.session()) {
+            if self.shared.measuring() {
+                lock(&self.shared.meter).key(Instant::now());
+            }
+            session.set_input(input);
+        }
+    }
+
+    /// Atiende las teclas de juego. Devuelve si la interfaz también debe ver el evento.
+    fn key(&mut self, key: PhysicalKey, state: ElementState, repeat: bool) -> bool {
+        let typing = self.shared.typing.load(Ordering::Relaxed);
+        let playing = self.shared.session().is_some();
+        let PhysicalKey::Code(code) = key else { return typing || !playing };
+        if state == ElementState::Released {
+            // Aunque se esté escribiendo: la tecla pudo pulsarse antes de abrir el chat.
+            let input = self.keys.change(code, false);
+            self.send_input(input);
+            return true;
+        }
+        if typing || !playing {
+            return true;
+        }
+        match code {
+            KeyCode::Enter | KeyCode::NumpadEnter => {
+                if !repeat {
+                    self.shared.typing.store(true, Ordering::Relaxed);
+                    let input = self.keys.release_all();
+                    self.send_input(input);
+                }
+                false
+            }
+            KeyCode::Escape => true,
+            // El resto no llega a la interfaz: el espacio, por ejemplo, pulsaría un botón.
+            _ => {
+                let input = self.keys.change(code, true);
+                self.send_input(input);
+                false
+            }
+        }
+    }
+
+    fn close(&mut self, event_loop: &ActiveEventLoop) {
+        // Salir de la sala antes de cerrar, para no quedar en ella como un jugador colgado.
+        if let Some((messages, thread)) = self.render.take() {
+            let _ = messages.send(Message::Quit);
+            let _ = thread.join();
+        }
+        self.shared.set_session(None);
+        event_loop.exit();
+    }
+
+    /// Modo de medida: pulsa teclas a intervalos irregulares y al final escribe el resultado.
+    fn measure(&mut self, event_loop: &ActiveEventLoop, seconds: u64) {
+        if self.start.elapsed() > Duration::from_secs(seconds) {
+            let meter = lock(&self.shared.meter);
+            let total: f64 = meter.frames.iter().sum();
+            let health = self.shared.session().map(|s| s.health()).unwrap_or_default();
+            println!(
+                "{}",
+                serde_json::json!({
+                    "primera_imagen_ms": meter.first_frame.map(|at| (at - self.start).as_secs_f64() * 1000.0),
+                    "fps": meter.frames.len() as f64 * 1000.0 / total.max(1.0),
+                    "imagen_ms_p99": percentile(&meter.frames, 0.99),
+                    "tecla_a_imagen_ms": percentile(&meter.delays, 0.5),
+                    "tecla_a_imagen_ms_p99": percentile(&meter.delays, 0.99),
+                    "teclas": meter.delays.len(),
+                    "comprobaciones": health.checks,
+                    "desincronizada": health.desynced,
+                })
+            );
+            drop(meter);
+            return self.close(event_loop);
+        }
+        let now = Instant::now();
+        if now >= self.next_key {
+            self.right = !self.right;
+            let codes = [KeyCode::KeyD, KeyCode::KeyA];
+            let (press, release) = if self.right { (codes[0], codes[1]) } else { (codes[1], codes[0]) };
+            self.key(PhysicalKey::Code(press), ElementState::Pressed, false);
+            self.key(PhysicalKey::Code(release), ElementState::Released, false);
+            // 97 ms no es múltiplo de ninguna frecuencia de pantalla habitual.
+            self.next_key = now + Duration::from_millis(97);
+        }
+        event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_key));
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        let attributes = Window::default_attributes()
+            .with_title("HaxBall · cliente de Luih (no oficial)")
+            .with_inner_size(LogicalSize::new(1100.0, 720.0))
+            .with_min_inner_size(LogicalSize::new(640.0, 420.0))
+            // Aparece con la primera imagen, sin un parpadeo blanco.
+            .with_visible(false);
+        let opened = event_loop.create_window(attributes).map_err(|e| e.to_string()).and_then(|window| {
+            let target = gl::Target::new(&window).map_err(|e| e.to_string())?;
+            Ok((Arc::new(window), target))
+        });
+        let (window, target) = match opened {
+            Ok(opened) => opened,
+            Err(problem) => {
+                *lock(&self.problem) = Some(problem);
+                return event_loop.exit();
+            }
+        };
+        let (sender, messages) = mpsc::channel();
+        let (thread_window, shared) = (Arc::clone(&window), Arc::clone(&self.shared));
+        let (problem, proxy) = (Arc::clone(&self.problem), self.proxy.clone());
+        let thread = thread::spawn(move || {
+            if let Err(error) = render::run(&thread_window, target, shared, &messages) {
+                *lock(&problem) = Some(error);
+                let _ = proxy.send_event(());
+            }
+        });
+        self.window = Some(window);
+        self.render = Some((sender, thread));
+    }
+
+    /// El dibujo no puede seguir.
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, (): ()) {
+        self.close(event_loop);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let forward = match &event {
+            WindowEvent::CloseRequested => return self.close(event_loop),
+            WindowEvent::KeyboardInput { event, .. } => self.key(event.physical_key, event.state, event.repeat),
+            WindowEvent::Focused(false) => {
+                let input = self.keys.release_all();
+                self.send_input(input);
+                true
+            }
+            WindowEvent::Occluded(hidden) => {
+                self.shared.hidden.store(*hidden, Ordering::Relaxed);
+                true
+            }
+            _ => true,
+        };
+        if let (true, Some((messages, _))) = (forward, &self.render) {
+            let _ = messages.send(Message::Window(event));
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Sin hilo de dibujo ya se está cerrando.
+        if let (Some(seconds), true) = (self.shared.trial.as_ref().and_then(|t| t.seconds), self.render.is_some()) {
+            self.measure(event_loop, seconds);
+        }
+    }
+}
+
+fn main() {
+    let start = Instant::now();
+    let problem = Arc::new(Mutex::new(None));
+    let shared = Arc::new(Shared {
+        session: Mutex::new(None),
+        typing: AtomicBool::new(false),
+        hidden: AtomicBool::new(false),
+        trial: Trial::from_args(std::env::args()),
+        meter: Mutex::default(),
+    });
+    let result = EventLoop::new().and_then(|event_loop| {
+        let mut app = App {
+            shared,
+            keys: Keys::default(),
+            window: None,
+            render: None,
+            problem: Arc::clone(&problem),
+            proxy: event_loop.create_proxy(),
+            start,
+            next_key: start,
+            right: false,
+        };
+        event_loop.run_app(&mut app)
+    });
+    let problem = lock(&problem).take().or(result.err().map(|e| e.to_string()));
+    if let Some(problem) = problem {
+        alert::error(&problem);
+        std::process::exit(1);
+    }
+}

@@ -1,6 +1,6 @@
 //! Números y textos tal como viajan en el protocolo.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 /// Los datos se acaban antes de tiempo o no tienen sentido.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,8 +17,9 @@ pub type Result<T> = std::result::Result<T, Malformed>;
 
 /// Texto en unidades UTF-16, como en el cliente web. Un nick recortado puede acabar en medio
 /// emoji, y hay que conservarlo tal cual para que la sala siga siendo idéntica.
+/// Copiarlo es barato: la partida se copia en cada imagen para adelantarla.
 #[derive(Clone, PartialEq, Eq, Default)]
-pub struct Text(Vec<u16>);
+pub struct Text(Arc<[u16]>);
 
 impl Text {
     /// Longitud en unidades UTF-16, la que usan los límites del protocolo.
@@ -29,7 +30,9 @@ impl Text {
         self.0.is_empty()
     }
     pub fn truncate(&mut self, len: usize) {
-        self.0.truncate(len);
+        if len < self.len() {
+            self.0 = self.0[..len].into();
+        }
     }
 }
 impl From<&str> for Text {
@@ -140,7 +143,7 @@ fn decode(bytes: &[u8]) -> Result<Text> {
         }
         rest = tail;
     }
-    Ok(Text(units))
+    Ok(Text(units.into()))
 }
 
 #[derive(Default)]
@@ -172,24 +175,42 @@ impl Writer {
         self.u8(value as u8);
     }
 
+    pub fn bytes(&mut self, bytes: &[u8]) {
+        self.bytes.extend_from_slice(bytes);
+    }
+
+    pub fn text(&mut self, text: &Text) {
+        let encoded = encode(text);
+        self.varint(encoded.len() as i32);
+        self.bytes(&encoded);
+    }
+
     pub fn optional_text(&mut self, text: Option<&Text>) {
-        let Some(text) = text else { return self.varint(0) };
-        let mut encoded = Vec::with_capacity(text.len());
-        for &unit in &text.0 {
-            let low = |shift: u32| (unit >> shift & 63) as u8 | 128;
-            match unit {
-                0..0x80 => encoded.push(unit as u8),
-                0x80..0x800 => encoded.extend([(unit >> 6) as u8 | 0xc0, low(0)]),
-                _ => encoded.extend([(unit >> 12) as u8 | 0xe0, low(6), low(0)]),
-            }
-        }
+        let Some(text) = text else {
+            return self.varint(0);
+        };
+        let encoded = encode(text);
         self.varint(encoded.len() as i32 + 1);
-        self.bytes.extend(encoded);
+        self.bytes(&encoded);
     }
 
     pub fn into_bytes(self) -> Vec<u8> {
         self.bytes
     }
+}
+
+/// Cada mitad de un emoji se codifica por separado, como espera el protocolo.
+fn encode(text: &Text) -> Vec<u8> {
+    let mut encoded = Vec::with_capacity(text.len());
+    for &unit in text.0.iter() {
+        let low = |shift: u32| (unit >> shift & 63) as u8 | 128;
+        match unit {
+            0..0x80 => encoded.push(unit as u8),
+            0x80..0x800 => encoded.extend([(unit >> 6) as u8 | 0xc0, low(0)]),
+            _ => encoded.extend([(unit >> 12) as u8 | 0xe0, low(6), low(0)]),
+        }
+    }
+    encoded
 }
 
 #[cfg(test)]

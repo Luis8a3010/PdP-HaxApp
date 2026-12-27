@@ -2,7 +2,7 @@
 
 Cliente de escritorio no oficial para [HaxBall](https://www.haxball.com), centrado en el **análisis de partidas**: replays, estadísticas y consejos para mejorar.
 
-> Estado: el analizador está completo (fases 1 a 4) y listo para probar. El cliente para jugar está en construcción, en [Rust](cliente/README.md).
+> Estado: el analizador está completo (fases 1 a 4) y listo para probar. El cliente para jugar está en construcción, en [Rust](cliente/README.md): ya permite entrar en una sala por su enlace y jugar.
 
 ## Esquema de trabajo (propuesta)
 

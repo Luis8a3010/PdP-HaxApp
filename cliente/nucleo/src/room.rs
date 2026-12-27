@@ -216,7 +216,9 @@ impl Room {
     }
 
     pub(crate) fn set_team(&mut self, id: i32, team: Team) {
-        let Some(at) = self.players.iter().position(|p| p.id == id && p.team != team) else { return };
+        let Some(at) = self.players.iter().position(|p| p.id == id && p.team != team) else {
+            return;
+        };
         let mut player = self.players.remove(at);
         player.team = team;
         self.players.push(player);
@@ -239,7 +241,9 @@ impl Room {
     }
 
     fn remove_disc(&mut self, player: usize) {
-        let (Some(game), Some(removed)) = (&mut self.game, self.players[player].disc) else { return };
+        let (Some(game), Some(removed)) = (&mut self.game, self.players[player].disc) else {
+            return;
+        };
         game.discs.remove(removed);
         for p in &mut self.players {
             p.disc = match p.disc {
@@ -295,8 +299,12 @@ impl Room {
         let mut placed = [0; 3];
         for at in 0..self.players.len() {
             self.spawn_player(at);
-            let (player, Some(game)) = (&mut self.players[at], &mut self.game) else { return };
-            let (team, Some(disc)) = (player.team, player.disc) else { continue };
+            let (player, Some(game)) = (&mut self.players[at], &mut self.game) else {
+                return;
+            };
+            let (team, Some(disc)) = (player.team, player.disc) else {
+                continue;
+            };
             let count = &mut placed[team as usize];
             let spawns = if team == Team::Red { &stadium.red_spawns } else { &stadium.blue_spawns };
             game.discs[disc].pos = match spawns.get(*count).or(spawns.last()) {
@@ -315,6 +323,11 @@ impl Room {
 
     /// Avanza un fotograma.
     pub fn step(&mut self, observer: &mut dyn Observer) {
+        self.step_fraction(1.0, observer);
+    }
+
+    /// Avanza menos de un fotograma. Solo para dibujar: el resultado no sirve para seguir jugando.
+    pub fn step_fraction(&mut self, fraction: f64, observer: &mut dyn Observer) {
         let Some(game) = &mut self.game else { return };
         if game.pause > 0 {
             if game.pause < PAUSED {
@@ -337,7 +350,7 @@ impl Room {
                 count += 1;
             }
         }
-        physics::step(&mut game.discs, &self.stadium, |a, b| observer.collision(a, b));
+        physics::step(&mut game.discs, &self.stadium, fraction, |a, b| observer.collision(a, b));
         self.apply_rules(&balls[..count], observer);
     }
 

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::{
-    bytes::{Malformed, Reader, Result, Text},
+    bytes::{Malformed, Reader, Result, Text, Writer},
     room::{KickRate, Observer, Player, Room, TeamColors},
     stadium::{Stadium, Team},
 };
@@ -24,7 +24,8 @@ pub enum Action {
         sound: u8,
     },
     ChatIndicator(u8),
-    ConsistencyCheck,
+    /// Suma de control de la sala según el anfitrión.
+    ConsistencyCheck(i32),
     Input(i32),
     Chat(Text),
     Join {
@@ -79,6 +80,44 @@ pub enum Action {
     Other,
 }
 
+/// Lo que puede pedir un jugador a la sala.
+#[derive(Debug, Clone)]
+pub enum Command {
+    Input(i32),
+    Chat(Text),
+    SetTeam { player: i32, team: Team },
+    Desynced(bool),
+}
+
+impl Command {
+    pub fn write(&self, w: &mut Writer) {
+        match self {
+            Self::Input(input) => {
+                w.u8(3);
+                w.i32(*input);
+            }
+            Self::Chat(text) => {
+                let mut text = text.clone();
+                text.truncate(MAX_CHAT);
+                w.u8(4);
+                w.text(&text);
+            }
+            Self::SetTeam { player, team } => {
+                w.u8(12);
+                w.i32(*player);
+                w.u8(team.id());
+            }
+            Self::Desynced(desynced) => {
+                w.u8(16);
+                w.bool(*desynced);
+            }
+        }
+    }
+}
+
+/// Longitud máxima de un mensaje de chat.
+pub const MAX_CHAT: usize = 140;
+
 /// Cambio directo a un disco. Lo que es `None` se queda como estaba.
 #[derive(Debug, Clone)]
 pub struct DiscChange {
@@ -128,13 +167,10 @@ impl Action {
             1 => Self::ChatIndicator(r.u8()?),
             2 => {
                 let len = r.len()?;
-                if r.bytes(len)?.len() < 4 {
-                    return Err(Malformed);
-                }
-                Self::ConsistencyCheck
+                Self::ConsistencyCheck(Reader::new(r.bytes(len)?).i32()?)
             }
             3 => Self::Input(r.i32()?),
-            4 => Self::Chat(limited(r.text()?, 140)?),
+            4 => Self::Chat(limited(r.text()?, MAX_CHAT)?),
             5 => Self::Join {
                 id: r.i32()?,
                 name: r.optional_text()?,
@@ -319,7 +355,9 @@ impl Room {
         } else {
             usize::try_from(change.id).ok()
         };
-        let Some(disc) = self.game.as_mut().zip(index).and_then(|(game, i)| game.discs.get_mut(i)) else { return };
+        let Some(disc) = self.game.as_mut().zip(index).and_then(|(game, i)| game.discs.get_mut(i)) else {
+            return;
+        };
         let numbers = [
             &mut disc.pos.x,
             &mut disc.pos.y,
