@@ -8,11 +8,14 @@ Cliente de escritorio no oficial para [HaxBall](https://www.haxball.com), centra
 
 | Fase | Resultado |
 |---|---|
-| 0. Prueba técnica | Entrar a una sala, jugar con fluidez y extraer datos de un replay `.hbr2` |
-| 1. Base | Lista de salas, chat, controles, perfiles y ajustes |
-| 2. Lo esperado | FPS, favoritos, auto-join, atajos y grabación automática de replays |
-| 3. Análisis | Estadísticas, momentos clave, consejos y evolución del jugador |
-| 4. Lanzamiento | Instalador, actualizaciones automáticas y web |
+| 0. Prueba técnica | Leer replays `.hbr2` reales y comprobar los datos |
+| 1. Visor | Abrir un replay, reproducirlo y saltar en el tiempo |
+| 2. Estadísticas | Resumen, jugadores y línea de tiempo |
+| 3. Consejos | Recomendaciones enlazadas a la jugada que las justifica |
+| 4. Evolución e instalador | Comparación entre partidas y versión instalable |
+| Después | Entrar a salas y jugar online |
+
+Detalles en el [documento de diseño](docs/superpowers/specs/2026-12-26-analizador-replays-design.md).
 
 ## Principios
 
