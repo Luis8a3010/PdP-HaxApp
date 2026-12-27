@@ -15,10 +15,10 @@ use winit::keyboard::KeyCode;
 
 use crate::{
     Shared,
-    field::{self, Shot},
+    field::{self, Shot, depth::Effects},
     keys::{ACTIONS, Controls, label},
     lock,
-    look::{Look, MODES, Mode, NAME_SIZE, STRIPE},
+    look::{Depth, Look, MODES, Mode, NAME_SIZE, STRIPE, STYLES},
     recordings,
     settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, MENUS, Profile, RESOLUTION, Settings},
     theme,
@@ -363,7 +363,7 @@ fn chat(ui: &mut Ui, settings: &mut Settings) {
 }
 
 /// El modo y todo lo que se puede cambiar en él.
-fn graphics(ui: &mut Ui, settings: &mut Settings, preview: &Preview) {
+fn graphics(ui: &mut Ui, settings: &mut Settings, preview: &mut Preview) {
     ui.horizontal(|ui| {
         for (mode, _, name) in MODES {
             ui.selectable_value(&mut settings.mode, mode, name);
@@ -371,11 +371,15 @@ fn graphics(ui: &mut Ui, settings: &mut Settings, preview: &Preview) {
         ui.weak(match settings.mode {
             Mode::Classic => "Como HaxBall",
             Mode::Light => "Colores lisos: lo que menos cuesta dibujar",
+            Mode::Experimental => "Volumen, luz y sombras",
         });
     });
     preview.draw(ui, settings);
     let mode = settings.mode;
     let look = settings.look_mut();
+    if let Some(depth) = &mut look.depth {
+        volume(ui, depth);
+    }
     ui.columns(2, |columns| {
         let ui = &mut columns[0];
         let mut own = look.grass.is_some();
@@ -416,8 +420,29 @@ fn graphics(ui: &mut Ui, settings: &mut Settings, preview: &Preview) {
     ui.weak("Cada modo recuerda lo suyo. Los cambios solo los ves tú.");
 }
 
+/// Lo que solo tiene el modo experimental.
+fn volume(ui: &mut Ui, depth: &mut Depth) {
+    ui.horizontal(|ui| {
+        ui.label("Estilos");
+        for (name, style) in STYLES {
+            if ui.selectable_label(*depth == style, name).clicked() {
+                *depth = style;
+            }
+        }
+    });
+    let mut values = depth.values();
+    let half = values.len().div_ceil(2);
+    ui.columns(2, |columns| {
+        for (i, (_, name, value)) in values.iter_mut().enumerate() {
+            percent(&mut columns[usize::from(i >= half)], value, 0.0..=1.0, name);
+        }
+        columns[1].weak("Inclinada, las distancias engañan");
+    });
+    ui.add_space(6.0);
+}
+
 /// Una jugada quieta donde se ve cada cambio.
-struct Preview(Room);
+struct Preview(Room, Effects);
 
 impl Preview {
     fn new() -> Self {
@@ -451,12 +476,17 @@ impl Preview {
                 ball.pos = vec2(268.0, 22.0);
             }
         }
-        Self(room)
+        Self(room, Effects::default())
     }
 
-    fn draw(&self, ui: &mut Ui, settings: &Settings) {
+    fn draw(&mut self, ui: &mut Ui, settings: &Settings) {
         let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 150.0), Sense::hover());
         let shot = Shot { camera: vec2(260.0, 0.0), scale: 1.1, clear: rect };
-        field::draw(&ui.painter_at(rect), &self.0, 10, &shot, settings.mode, settings.look());
+        let painter = ui.painter_at(rect);
+        if settings.mode == Mode::Experimental {
+            self.1.draw(&painter, &self.0, 10, &shot, settings.look());
+        } else {
+            field::draw(&painter, &self.0, 10, &shot, settings.mode, settings.look());
+        }
     }
 }

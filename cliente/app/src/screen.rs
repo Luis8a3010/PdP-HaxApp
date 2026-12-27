@@ -354,7 +354,13 @@ impl Screen {
         if let Some(game) = &mut self.game {
             if game.session.status() == Status::Playing {
                 self.entered = true;
-                if game.show(ui, &self.shared, &mut self.settings) {
+                let leave = game.show(ui, &self.shared, &mut self.settings);
+                if game.again {
+                    self.leave(None);
+                    if let Some(target) = self.last.clone() {
+                        self.go(target, None);
+                    }
+                } else if leave {
                     self.leave(None);
                     self.lobby.refresh(ui.ctx());
                 }

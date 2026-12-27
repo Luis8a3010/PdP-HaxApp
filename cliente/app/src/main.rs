@@ -26,6 +26,7 @@ mod system;
 mod theme;
 
 use std::{
+    panic::{self, AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -295,7 +296,10 @@ impl ApplicationHandler for App {
         let (thread_window, shared) = (Arc::clone(&window), Arc::clone(&self.shared));
         let (problem, proxy) = (Arc::clone(&self.problem), self.proxy.clone());
         let thread = thread::spawn(move || {
-            if let Err(error) = render::run(&thread_window, target, shared, &messages) {
+            // Sin esto, un fallo aquí dejaría la ventana congelada y nadie sabría por qué.
+            let drawn = catch_unwind(AssertUnwindSafe(|| render::run(&thread_window, target, shared, &messages)));
+            let broken = "El programa falló al dibujar y se ha cerrado. Queda apuntado en diagnostico.txt";
+            if let Err(error) = drawn.unwrap_or_else(|_| Err(broken.into())) {
                 *lock(&problem) = Some(error);
                 let _ = proxy.send_event(());
             }
@@ -336,8 +340,20 @@ impl ApplicationHandler for App {
     }
 }
 
+/// Apunta cada fallo del programa, además de lo que se haga con él.
+fn log_failures() {
+    let before = panic::take_hook();
+    panic::set_hook(Box::new(move |failure| {
+        if let Some(folder) = settings::folder() {
+            let _ = recordings::log(&folder, &format!("versión {}\n{failure}\n", env!("CARGO_PKG_VERSION")));
+        }
+        before(failure);
+    }));
+}
+
 fn main() {
     let start = Instant::now();
+    log_failures();
     let problem = Arc::new(Mutex::new(None));
     let shared = Arc::new(Shared {
         session: Mutex::new(None),

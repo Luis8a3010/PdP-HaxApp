@@ -102,6 +102,9 @@ pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look) {
         _ => Color32::WHITE,
     };
     let top = painter.clip_rect().center_top();
+    if mode == Mode::Experimental {
+        return wide_score(painter, game, top, look, clock_color, time == Time::Extra);
+    }
     if mode == Mode::Light {
         return small_score(painter, game, top, look, if time == Time::Extra { theme::GOLD } else { clock_color });
     }
@@ -126,6 +129,27 @@ pub fn score(painter: &Painter, room: &Room, mode: Mode, look: &Look) {
     if extra {
         let at = pos2(bar.left() + right - 78.0, y);
         painter.text(at, Align2::RIGHT_CENTER, "TIEMPO EXTRA", theme::heavy(13.0), theme::GOLD);
+    }
+}
+
+/// Cada equipo a un lado del reloj, con su color en el borde.
+fn wide_score(painter: &Painter, game: &Game, top: Pos2, look: &Look, clock_color: Color32, extra: bool) {
+    let bar = Rect::from_min_size(top - size(126.0, 0.0), size(252.0, BAR));
+    let (left, right) = (CornerRadius { sw: 7, ..CornerRadius::ZERO }, CornerRadius { se: 7, ..CornerRadius::ZERO });
+    painter.rect_filled(bar, CornerRadius { sw: 7, se: 7, ..CornerRadius::ZERO }, Color32::from_rgb(12, 16, 21));
+    painter.rect_filled(Rect::from_center_size(bar.center(), size(104.0, BAR)), 0.0, Color32::from_white_alpha(20));
+    for (side, goals, color, round) in [(-1.0, game.red, look.red, left), (1.0, game.blue, look.blue, right)] {
+        let edge = Rect::from_center_size(bar.center() + size(side * 121.5, 0.0), size(9.0, BAR));
+        painter.rect_filled(edge, round, field::opaque(color));
+        let at = bar.center() + size(side * 84.0, 0.0);
+        painter.text(at, Align2::CENTER_CENTER, goals.to_string(), theme::heavy(23.0), Color32::WHITE);
+    }
+    let (up, clock_color) = if extra { (5.0, theme::GOLD) } else { (0.0, clock_color) };
+    let at = bar.center() - size(0.0, up);
+    painter.text(at, Align2::CENTER_CENTER, clock(game.time), theme::bold(20.0 - up * 0.6), clock_color);
+    if extra {
+        let at = bar.center() + size(0.0, 10.0);
+        painter.text(at, Align2::CENTER_CENTER, "TIEMPO EXTRA", theme::heavy(10.0), theme::GOLD);
     }
 }
 

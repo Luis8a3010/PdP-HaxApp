@@ -67,6 +67,16 @@ impl Saving {
     }
 }
 
+/// Apunta un fallo en `diagnostico.txt`, sin dejar que el archivo crezca para siempre.
+pub fn log(folder: &Path, text: &str) -> io::Result<()> {
+    const MAX: u64 = 256 << 10;
+    fs::create_dir_all(folder)?;
+    let path = folder.join("diagnostico.txt");
+    let full = fs::metadata(&path).is_ok_and(|data| data.len() > MAX);
+    let mut file = OpenOptions::new().create(true).write(true).append(!full).truncate(full).open(path)?;
+    writeln!(file, "{}\n{text}", system::timestamp())
+}
+
 /// El nombre de la sala lo elige otra persona: fuera lo que Windows no admite en un archivo.
 pub fn safe_name(room: &str) -> String {
     let kept: String = room.chars().map(|c| if c.is_alphanumeric() || " -_+".contains(c) { c } else { ' ' }).collect();
@@ -104,6 +114,21 @@ mod tests {
         let names = [(); 2].map(|()| write(&folder, "partida", "hbr2", b"x").unwrap());
         fs::remove_dir_all(&folder).unwrap();
         assert_eq!(names, ["partida.hbr2", "partida (2).hbr2"]);
+    }
+
+    #[test]
+    fn el_diagnostico_se_acumula_pero_no_crece_sin_fin() {
+        let folder = std::env::temp_dir().join(format!("haxball-diagnostico-{}", std::process::id()));
+        let read = || fs::read_to_string(folder.join("diagnostico.txt")).unwrap();
+        log(&folder, "uno").unwrap();
+        log(&folder, "dos").unwrap();
+        let both = read();
+        log(&folder, &"x".repeat(300 << 10)).unwrap();
+        log(&folder, "tres").unwrap();
+        let last = read();
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(both.contains("uno") && both.contains("dos"));
+        assert!(last.contains("tres") && last.len() < 100);
     }
 
     #[test]

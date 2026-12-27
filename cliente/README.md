@@ -34,7 +34,8 @@ El programa queda en `cliente/target/release/haxball-cliente.exe`. Solo funciona
 
 Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cosa, deja de pausar. En el chat funcionan `/avatar`, `/clear_avatar`, `/extrapolation` y `/store`, que guarda el mapa de la sala. Los de administrar están más abajo. Cualquier otra cosa que empiece por `/` se queda en el PC.
 
-- **Gráficos:** en Ajustes se elige entre Clásico, parecido a HaxBall, y Ligero, de colores lisos. Cada modo guarda sus propios colores, franjas, nombres, aro y flechas.
+- **Gráficos:** en Ajustes se elige entre Clásico, parecido a HaxBall, Ligero, de colores lisos, y Experimental, con volumen. Cada modo guarda sus propios colores, franjas, nombres, aro y flechas. El experimental trae además tres estilos (De día, Noche con focos y Cámara 3D) y siete controles: textura, luz, sombras, relieve, estela, redes e inclinación. Solo cambia lo que se ve: cada disco está en el mismo sitio en los tres modos.
+- **Si la partida deja de coincidir:** el programa compara la suya con la del anfitrión. Si se separan, avisa y ofrece volver a entrar, y apunta lo que pasó justo antes en `%APPDATA%\haxball-cliente\diagnostico.txt`. Ahí van también los fallos del propio programa. Ese archivo no sale de tu PC.
 - **Menú:** en Ajustes → Pantalla se elige entre Clásico, con la tabla de HaxBall, y Mejorado, con tu última sala en portada y tarjetas.
 - **Ajustes:** en `%APPDATA%\haxball-cliente`.
 - **Claves:** cada perfil tiene la suya, que es lo que las salas usan para reconocerte. Las guarda cifradas el Administrador de credenciales de Windows, con el nombre `haxball-cliente`. Para usar la de la web, crea un perfil nuevo y pégala.
@@ -82,6 +83,12 @@ Para probar una sala creada con la app, con siete bots y mala conexión:
 node cliente/arbitro/servidor.mjs --puerto 9000 --retraso 50 --perdida 0.03
 cliente/target/release/haxball-cliente.exe --prueba 9000 --crear
 node cliente/arbitro/jugadores.mjs 9000 --cuantos 7
+```
+
+Para buscar desincronizaciones hay una sala en la que pasa de todo a la vez, con los mapas `.hbs` de una carpeta. `TRUCOS` limita qué pasa, `CORTES` corta la red esos milisegundos cada cinco segundos y `SEGUNDOS` alarga la prueba:
+
+```sh
+MAPAS=carpeta cargo test --manifest-path cliente/Cargo.toml -p red --test sala -- --ignored agitada
 ```
 
 Con `--permiso`, ese servidor exige el permiso de HaxBall y una página local lo da. Con `--captcha`, la sala lo exige y una página local hace de oficial. En este modo no se leen ni se guardan ajustes ni claves, y las grabaciones van a la carpeta temporal.

@@ -17,9 +17,51 @@ pub enum Mode {
     Classic,
     /// Colores lisos, lo que menos cuesta dibujar.
     Light,
+    /// Con volumen, luz y sombras.
+    Experimental,
 }
 
-pub const MODES: [(Mode, &str, &str); 2] = [(Mode::Classic, "clasico", "Clásico"), (Mode::Light, "ligero", "Ligero")];
+pub const MODES: [(Mode, &str, &str); 3] = [
+    (Mode::Classic, "clasico", "Clásico"),
+    (Mode::Light, "ligero", "Ligero"),
+    (Mode::Experimental, "experimental", "Experimental"),
+];
+
+/// Lo que solo tiene el modo experimental. Todo va de 0 a 1, y con 0 no se dibuja.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Depth {
+    pub texture: f32,
+    /// Con 0 es de día; con 1, de noche y con los focos encendidos.
+    pub light: f32,
+    pub shadows: f32,
+    pub relief: f32,
+    pub trail: f32,
+    pub net: f32,
+    pub tilt: f32,
+}
+
+pub const NIGHT: Depth = Depth { texture: 0.7, light: 0.7, shadows: 0.7, relief: 0.6, trail: 0.6, net: 0.7, tilt: 0.0 };
+
+pub const STYLES: [(&str, Depth); 3] = [
+    ("De día", Depth { light: 0.0, shadows: 0.45, relief: 0.45, trail: 0.35, ..NIGHT }),
+    ("Noche con focos", NIGHT),
+    ("Cámara 3D", Depth { texture: 0.8, light: 0.8, shadows: 0.85, relief: 1.0, trail: 0.6, net: 0.8, tilt: 0.65 }),
+];
+
+impl Depth {
+    /// Cómo se guarda cada valor, cómo se llama en los ajustes y dónde está.
+    pub fn values(&mut self) -> [(&'static str, &'static str, &mut f32); 7] {
+        [
+            ("textura", "Textura del césped", &mut self.texture),
+            ("luz", "Luz de los focos", &mut self.light),
+            ("sombras", "Sombras", &mut self.shadows),
+            ("relieve", "Relieve", &mut self.relief),
+            ("estela", "Estela y chispas", &mut self.trail),
+            ("redes", "Movimiento de la red", &mut self.net),
+            ("inclinacion", "Inclinar la cámara", &mut self.tilt),
+        ]
+    }
+}
 
 /// Cambia lo que se ve, nunca dónde está nadie.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,25 +86,28 @@ pub struct Look {
     pub typing: bool,
     /// Flechas hacia la pelota y los jugadores que quedan fuera.
     pub arrows: bool,
+    /// Solo en el modo experimental.
+    pub depth: Option<Depth>,
 }
 
 impl Look {
     pub fn new(mode: Mode) -> Self {
-        let classic = mode == Mode::Classic;
+        let (classic, deep) = (mode == Mode::Classic, mode == Mode::Experimental);
         Self {
             grass: None,
-            stripes: if classic { 0.5 } else { 0.0 },
-            stripe_width: 46.0,
-            red: RED,
-            blue: BLUE,
+            stripes: if mode == Mode::Light { 0.0 } else { 0.5 },
+            stripe_width: if deep { 70.0 } else { 46.0 },
+            red: if deep { [232, 84, 62] } else { RED },
+            blue: if deep { [58, 126, 240] } else { BLUE },
             room_colors: true,
-            ring: 0.3,
+            ring: if deep { 0.7 } else { 0.3 },
             names: true,
             own_name: !classic,
             name_size: 13.0,
             avatars: true,
             typing: true,
             arrows: true,
+            depth: deep.then_some(NIGHT),
         }
     }
 }
@@ -93,11 +138,16 @@ impl Look {
         ] {
             flag(&value[name], into);
         }
+        if let Some(depth) = &mut look.depth {
+            for (name, _, into) in depth.values() {
+                number(&value[name], into, &(0.0..=1.0));
+            }
+        }
         look
     }
 
     pub fn write(&self) -> Value {
-        json!({
+        let mut value = json!({
             "cesped": self.grass,
             "rojo": self.red,
             "azul": self.blue,
@@ -111,6 +161,10 @@ impl Look {
             "avatares": self.avatars,
             "escribiendo": self.typing,
             "flechas": self.arrows,
-        })
+        });
+        for (name, _, depth) in self.depth.clone().iter_mut().flat_map(Depth::values) {
+            value[name] = json!(depth);
+        }
+        value
     }
 }

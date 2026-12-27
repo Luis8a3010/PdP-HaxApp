@@ -158,9 +158,14 @@ fn key(value: &Value) -> Option<KeyCode> {
     serde_json::from_value(value.clone()).ok()
 }
 
+/// Dónde guarda sus cosas el programa.
+pub fn folder() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("haxball-cliente"))
+}
+
 impl Settings {
     fn path() -> Option<PathBuf> {
-        Some(PathBuf::from(std::env::var_os("APPDATA")?).join("haxball-cliente").join("ajustes.json"))
+        folder().map(|folder| folder.join("ajustes.json"))
     }
 
     pub fn load() -> Self {
@@ -384,6 +389,7 @@ mod tests {
     use nucleo::room::input;
 
     use super::*;
+    use crate::look::{Depth, NIGHT, STYLES};
 
     #[test]
     fn se_guarda_y_se_recupera() {
@@ -421,6 +427,7 @@ mod tests {
         settings.look_mut().ring = 0.75;
         settings.looks[0].stripes = 0.25;
         settings.looks[0].names = false;
+        settings.looks[2].depth = Some(STYLES[2].1);
         settings.controls.assign(KeyCode::KeyQ, input::KICK);
         settings.controls.assign_message(KeyCode::F1, "gg wp".into());
         assert_eq!(Settings::parse(&settings.text()), settings);
@@ -450,12 +457,14 @@ mod tests {
     #[test]
     fn un_aspecto_danado_se_queda_en_su_sitio() {
         let odd = Settings::parse(
-            r#"{"modo":"experimental","opacidad_chat":0,"aspecto":{"clasico":
-            {"cesped":[1,2],"rojo":[300,0,0],"azul":"x","franjas":7,"ancho_franjas":0,"letra_nombres":1e30},"ligero":3}}"#,
+            r#"{"modo":"secreto","opacidad_chat":0,"aspecto":{"clasico":
+            {"cesped":[1,2],"rojo":[300,0,0],"azul":"x","franjas":7,"ancho_franjas":0,"letra_nombres":1e30},"ligero":3,
+            "experimental":{"luz":9,"relieve":-2,"inclinacion":"x"}}}"#,
         );
         let expected = Look { stripes: 1.0, stripe_width: 16.0, name_size: 24.0, ..Look::new(Mode::Classic) };
         assert_eq!((odd.mode, odd.look()), (Mode::Classic, &expected));
         assert_eq!((&odd.looks[1], odd.chat_opacity), (&Look::new(Mode::Light), 0.5));
+        assert_eq!(odd.looks[2].depth, Some(Depth { light: 1.0, relief: 0.0, ..NIGHT }));
     }
 
     #[test]

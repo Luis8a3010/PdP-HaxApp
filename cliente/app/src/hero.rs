@@ -159,7 +159,7 @@ impl Hero {
 }
 
 /// Briznas de hierba, siempre las mismas.
-fn blades() -> ColorImage {
+pub fn blades() -> ColorImage {
     const SIDE: usize = 256;
     let mut seed = 7_u64;
     let mut random = |limit: usize| {
@@ -183,7 +183,7 @@ fn blades() -> ColorImage {
 }
 
 /// Un círculo que pasa de un color en el centro a otro en el borde.
-fn glow(center: Pos2, radius: f32, inner: Color32, outer: Color32) -> Mesh {
+pub fn glow(center: Pos2, radius: f32, inner: Color32, outer: Color32) -> Mesh {
     const SIDES: u32 = 32;
     let mut mesh = Mesh::default();
     mesh.colored_vertex(center, inner);
@@ -212,7 +212,7 @@ fn shade(color: [f32; 3], light: f32) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-fn white(alpha: f32) -> Color32 {
+pub fn white(alpha: f32) -> Color32 {
     Color32::from_white_alpha((alpha.clamp(0.0, 1.0) * 255.0) as u8)
 }
 

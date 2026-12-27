@@ -12,9 +12,11 @@ use nucleo::{
 
 use crate::{
     chat::readable,
-    look::{Look, Mode, Rgb},
+    look::{BLUE, Look, Mode, RED, Rgb},
     theme,
 };
+
+pub mod depth;
 
 /// Sin color, en el protocolo.
 const TRANSPARENT: i32 = -1;
@@ -145,6 +147,7 @@ fn colors(background: &Background, mode: Mode, look: &Look) -> Colors {
     let (mut around, mut ground, lines) = match (background.kind, mode) {
         (1, Mode::Classic) => (map, rgb(0x718c5a), rgb(0xc7e6bd)),
         (1, Mode::Light) => (rgb(0x5d7a50), rgb(0x688a59), rgb(0xc3dcb8)),
+        (1, Mode::Experimental) => (rgb(0x2f5a30), rgb(0x3c6f38), rgb(0xf3f8ee)),
         (2, _) => (rgb(0x434b59), rgb(0x535d6e), rgb(0xe9cc6e)),
         _ => (map, map, map),
     };
@@ -171,7 +174,7 @@ fn ground(view: &View, rect: Rect, background: &Background, mode: Mode, look: &L
     if background.kind == 1 && look.stripes > 0.0 {
         let color = view.tone(Color32::from_white_alpha((look.stripes * 28.0) as u8));
         let step = look.stripe_width * view.shot.scale;
-        for stripe in stripes(&outline(field, corner, rect), center, step) {
+        for stripe in stripes(&outline(field, corner, rect), center, step, size(1.0, 1.0)) {
             painter.add(Shape::convex_polygon(stripe, color, Stroke::NONE));
         }
     }
@@ -245,22 +248,21 @@ fn cut(points: &[Pos2], side: Size, limit: f32) -> Vec<Pos2> {
     kept
 }
 
-/// Una franja en diagonal de cada dos, recortadas a la cancha. `step` es su ancho en pantalla.
-fn stripes(field: &[Pos2], origin: Pos2, step: f32) -> Vec<Vec<Pos2>> {
+/// Una franja de cada dos, recortadas a la cancha. `step` es su ancho en la dirección `across`.
+fn stripes(field: &[Pos2], origin: Pos2, step: f32, across: Size) -> Vec<Vec<Pos2>> {
     // Más finas que esto no se distinguen, y serían miles.
     if step < 3.0 || field.len() < 3 {
         return Vec::new();
     }
-    let along = |p: &Pos2| p.x + p.y;
+    let along = |p: &Pos2| p.to_vec2().dot(across);
     let origin = along(&origin);
     let first = field.iter().map(along).fold(f32::INFINITY, f32::min);
     let last = field.iter().map(along).fold(f32::NEG_INFINITY, f32::max);
-    let diagonal = size(1.0, 1.0);
     let first = ((first - origin) / (2.0 * step)).floor();
     let mut all = Vec::new();
     let mut from = origin + first * 2.0 * step;
     while from < last && all.len() < 2000 {
-        let stripe = cut(&cut(field, diagonal, from + step), -diagonal, -from);
+        let stripe = cut(&cut(field, across, from + step), -across, -from);
         if stripe.len() >= 3 {
             all.push(stripe);
         }
@@ -325,7 +327,7 @@ fn draw_player(view: &View, disc: &Disc, player: &Player, colors: &[TeamColors; 
     }
     let team = &colors[usize::from(player.team == Team::Blue)];
     let mut text = Color32::WHITE;
-    if team.stripes.is_empty() || !look.room_colors {
+    if plain(team, player.team, look) {
         view.disc(center, radius, team_color(look, player.team));
     } else {
         text = view.tone(rgb(team.text));
@@ -334,12 +336,23 @@ fn draw_player(view: &View, disc: &Disc, player: &Player, colors: &[TeamColors; 
     let edge = if player.kicking && !view.gray { Color32::WHITE } else { Color32::BLACK };
     painter.circle_stroke(center, radius, view.stroke(2.0, edge));
 
-    let avatar = player.room_avatar.as_ref().or(player.avatar.as_ref()).map(ToString::to_string);
-    let avatar = avatar.filter(|a| look.avatars && !a.trim().is_empty()).unwrap_or_else(|| player.id.to_string());
+    let avatar = avatar(player, look);
     painter.text(center, Align2::CENTER_CENTER, avatar, theme::heavy((radius * 1.0625).clamp(6.0, 60.0)), text);
     if player.typing && look.typing {
         bubble(view, center - size(0.0, radius + view.len(16.0)));
     }
+}
+
+/// La sala no ha puesto camiseta: valen los colores de los ajustes.
+fn plain(kit: &TeamColors, team: Team, look: &Look) -> bool {
+    let usual = opaque(if team == Team::Blue { BLUE } else { RED });
+    !look.room_colors || kit.stripes.is_empty() || matches!(kit.stripes[..], [one] if rgb(one) == usual)
+}
+
+/// Lo que lleva escrito el disco. Sin avatar, su número.
+fn avatar(player: &Player, look: &Look) -> String {
+    let avatar = player.room_avatar.as_ref().or(player.avatar.as_ref()).map(ToString::to_string);
+    avatar.filter(|a| look.avatars && !a.trim().is_empty()).unwrap_or_else(|| player.id.to_string())
 }
 
 /// El globo de quien está escribiendo.
@@ -361,25 +374,47 @@ fn kit(view: &View, center: Pos2, radius: f32, team: &TeamColors) {
         view.disc(center, radius, rgb(team.stripes[0]));
         return;
     }
-    let turn = f32::from(team.angle) * TAU / 256.0;
-    for (i, &color) in team.stripes.iter().enumerate() {
+    for (points, color) in slices(team, |angle| around(center, radius, angle)) {
+        view.painter.add(Shape::convex_polygon(points, view.tone(color), Stroke::NONE));
+    }
+}
+
+/// Las franjas de la camiseta. `edge` dice dónde queda cada ángulo del borde del disco.
+fn slices(team: &TeamColors, edge: impl Fn(f32) -> Pos2) -> Vec<(Vec<Pos2>, Color32)> {
+    let (count, turn) = (team.stripes.len(), f32::from(team.angle) * TAU / 256.0);
+    let slice = |(i, &color): (usize, &i32)| {
         // Ángulos donde el borde del disco corta los dos lados de la franja.
         let cut = |i: usize| (1.0 - 2.0 * i as f32 / count as f32).clamp(-1.0, 1.0).acos();
         let (from, to) = (cut(i), cut(i + 1));
         let side = |sign: f32| (0..=8).map(move |k| sign * (from + (to - from) * k as f32 / 8.0));
         // El ángulo 0 mira a la derecha: la primera franja es la de la izquierda.
-        let points = side(1.0).chain(side(-1.0).rev()).map(|a| around(center, radius, turn + TAU / 2.0 - a));
-        view.painter.add(Shape::convex_polygon(points.collect(), view.tone(rgb(color)), Stroke::NONE));
-    }
+        let points = side(1.0).chain(side(-1.0).rev()).map(|a| edge(turn + TAU / 2.0 - a));
+        (points.collect(), rgb(color))
+    };
+    team.stripes.iter().enumerate().map(slice).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const DIAGONAL: Size = size(1.0, 1.0);
+
     fn area(points: &[Pos2]) -> f32 {
         let next = points.iter().cycle().skip(1);
         points.iter().zip(next).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<f32>().abs() / 2.0
+    }
+
+    #[test]
+    fn los_colores_de_los_ajustes_valen_hasta_que_la_sala_pone_los_suyos() {
+        let mut room = Room::new("".into());
+        let look = Look::new(Mode::Classic);
+        assert!(plain(&room.colors[0], Team::Red, &look) && plain(&room.colors[1], Team::Blue, &look));
+        room.colors[0].stripes = vec![0x112233];
+        assert!(!plain(&room.colors[0], Team::Red, &look));
+        assert!(plain(&room.colors[0], Team::Red, &Look { room_colors: false, ..look.clone() }));
+        room.colors[1].stripes = vec![0x5689e5, 0xffffff];
+        assert!(!plain(&room.colors[1], Team::Blue, &look));
     }
 
     #[test]
@@ -394,7 +429,7 @@ mod tests {
         let seen = Rect::from_min_size(pos2(-200.0, -500.0), size(1000.0, 1000.0));
         for corner in [0.0, 60.0] {
             let outline = outline(field, corner, seen);
-            let stripes = stripes(&outline, pos2(0.0, 0.0), 20.0);
+            let stripes = stripes(&outline, pos2(0.0, 0.0), 20.0, DIAGONAL);
             let limit = field.intersect(seen).expand(0.01);
             assert!(stripes.iter().flatten().all(|p| limit.contains(*p)));
             let share = stripes.iter().map(|s| area(s)).sum::<f32>() / area(&outline);
@@ -408,12 +443,12 @@ mod tests {
         let seen = Rect::from_min_size(pos2(0.0, 0.0), size(2000.0, 1000.0));
         let huge = Rect::from_center_size(seen.center(), size(1e9, 1e9));
         let outline_ = outline(huge, 0.0, seen);
-        assert!(stripes(&outline_, seen.center(), 40.0).len() < 100);
-        assert!(stripes(&outline_, seen.center(), 0.01).is_empty());
+        assert!(stripes(&outline_, seen.center(), 40.0, DIAGONAL).len() < 100);
+        assert!(stripes(&outline_, seen.center(), 0.01, DIAGONAL).is_empty());
         let odd = Rect::from_center_size(seen.center(), size(f32::INFINITY, f32::NAN));
-        assert!(stripes(&outline(odd, 0.0, seen), seen.center(), 40.0).is_empty());
+        assert!(stripes(&outline(odd, 0.0, seen), seen.center(), 40.0, DIAGONAL).is_empty());
         let away = Rect::from_min_size(pos2(5000.0, 0.0), size(100.0, 100.0));
-        assert!(stripes(&outline(away, 0.0, seen), seen.center(), 40.0).is_empty());
+        assert!(stripes(&outline(away, 0.0, seen), seen.center(), 40.0, DIAGONAL).is_empty());
     }
 
     #[test]

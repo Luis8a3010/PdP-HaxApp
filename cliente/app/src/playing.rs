@@ -24,13 +24,13 @@ use crate::{
     admin::{self, Admin},
     camera::Camera,
     chat::{Chat, Entry, Style, mentions, readable},
-    field::{self, Shot, team_color},
+    field::{self, Shot, depth::Effects, team_color},
     hud::{self, Banner},
     keys,
-    look::Look,
+    look::{Look, Mode},
     options::Options,
-    recordings::Saving,
-    settings::{CHAT_HEIGHT, Settings, VIEW_WIDTH},
+    recordings::{self, Saving},
+    settings::{self, CHAT_HEIGHT, Settings, VIEW_WIDTH},
     sound::{Audio, Sound},
     theme,
 };
@@ -51,10 +51,15 @@ pub struct Playing {
     options: Option<Options>,
     confirm_exit: bool,
     banner: Option<Banner>,
+    effects: Effects,
     /// Segundos de partida en la imagen anterior.
     time: f64,
     /// Lo que la sala sabe: si se escribe, si se graba sola y la extrapolación.
     told: (bool, bool, i32),
+    /// Se cerró el aviso de que la partida no coincide.
+    ignored: bool,
+    /// Se quiere salir y volver a entrar.
+    pub again: bool,
 }
 
 impl Playing {
@@ -76,8 +81,11 @@ impl Playing {
             options: None,
             confirm_exit: false,
             banner: None,
+            effects: Effects::default(),
             time: 0.0,
             told: (false, settings.record_matches, settings.extrapolation),
+            ignored: false,
+            again: false,
         }
     }
 
@@ -87,6 +95,13 @@ impl Playing {
             self.note(&notice, settings);
         }
         self.announce();
+        if let (Some(report), Some(folder)) = (self.session.take_report(), settings::folder()) {
+            let ping = self.session.health().ping;
+            let text =
+                format!("sala: {}, ping {ping:.0}, extrapolación {}\n{report}", self.name, settings.extrapolation);
+            // Si no se puede apuntar, no hay nada más que hacer.
+            let _ = recordings::log(&folder, &text);
+        }
         for recording in self.session.take_recordings() {
             saving.save(recording, &self.name);
         }
@@ -150,6 +165,7 @@ impl Playing {
         let clear = Rect::from_min_max(full.min + size(0.0, hud::BAR), pos2(full.right(), chat.top()));
         self.draw_field(ui, &room, me, clear, chat, settings);
         self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0));
+        self.offer_return(ui, clear);
         if self.menu_button(ui, full) {
             (self.menu, self.confirm_exit) = (!self.menu, false);
         }
@@ -301,14 +317,22 @@ impl Playing {
         // El mapa puede limitar cuánto se ve, para que nadie juegue con ventaja.
         let limit = f32::from(room.stadium.max_view_width);
         let width = if limit > 0.0 { settings.view_width.min(limit) } else { settings.view_width };
+        // Con la cámara inclinada se ve más ancho lo del fondo: el límite del mapa vale también para eso.
+        let tilt = settings.look().depth.map_or(0.0, |depth| depth.tilt);
+        let [far, near] = field::depth::spread(clear, tilt);
+        let width = if limit > 0.0 { width.min(limit / far) } else { width };
         let scale = clear.width() / width;
-        let view = vec2(f64::from(width), f64::from(clear.height() / scale));
+        let view = vec2(f64::from(width * near), f64::from(clear.height() / scale));
         let seconds = f64::from(ui.input(|i| i.stable_dt.min(0.1)));
         let shot = Shot { camera: self.camera.follow(room, me, view, seconds), scale, clear };
 
         let painter = ui.painter_at(ui.max_rect());
         let (mode, look) = (settings.mode, settings.look());
-        field::draw(&painter, room, me, &shot, mode, look);
+        if mode == Mode::Experimental {
+            self.effects.draw(&painter, room, me, &shot, look);
+        } else {
+            field::draw(&painter, room, me, &shot, mode, look);
+        }
         hud::score(&painter, room, mode, look);
         let Some(game) = &room.game else {
             self.time = 0.0;
@@ -336,6 +360,10 @@ impl Playing {
         if health.recording {
             lines.insert(0, ("● Grabando".into(), Color32::from_rgb(255, 110, 100)));
         }
+        if health.waited > LONG_WAIT {
+            let text = format!("Sin datos {:.0} s", health.waited / 1000.0);
+            lines.insert(0, (text, theme::BAD));
+        }
         if health.desynced {
             lines.insert(0, ("Sin sincronía".into(), theme::BAD));
         }
@@ -346,6 +374,26 @@ impl Playing {
             let at = rect.left_top() + size(6.0, 4.0 + 19.0 * i as f32);
             ui.painter().text(at, Align2::LEFT_TOP, text, egui::FontId::proportional(13.5), color);
         }
+    }
+
+    /// Una partida que ya no coincide solo se arregla entrando de nuevo.
+    fn offer_return(&mut self, ui: &mut Ui, clear: Rect) {
+        if !self.session.health().desynced {
+            self.ignored = false;
+            return;
+        }
+        if self.ignored || self.room.is_none() || self.menu || self.options.is_some() {
+            return;
+        }
+        let rect = Rect::from_center_size(clear.center_top() + size(0.0, 26.0), size(470.0, 36.0));
+        ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
+        ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(size(10.0, 4.0))), |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.label("Tu partida ya no coincide con la del anfitrión");
+                self.again = ui.button("Volver a entrar").clicked();
+                self.ignored = ui.button("×").on_hover_text("Seguir así").clicked();
+            });
+        });
     }
 
     fn menu_button(&self, ui: &mut Ui, full: Rect) -> bool {
@@ -560,8 +608,11 @@ impl Playing {
             style.bold |= mention;
             self.chat.add(text, color, style);
         }
-        if *notice == Notice::GameStarted {
-            self.menu = false;
+        match notice {
+            Notice::GameStarted => self.menu = false,
+            Notice::Kick => self.effects.kick(),
+            Notice::Goal(scorer) => self.effects.goal(*scorer),
+            _ => {}
         }
         if let Some(banner) = banner(notice, settings.look()) {
             self.banner = Some(banner);
@@ -575,6 +626,9 @@ impl Playing {
 fn address(room: &RoomId) -> String {
     format!("https://www.haxball.com/play?c={}", room.as_str())
 }
+
+/// Milisegundos sin datos a partir de los que se avisa. Un corte corto no se nota.
+const LONG_WAIT: f64 = 1000.0;
 
 /// Lo que ocupan las medidas de la conexión a cada lado del chat.
 const SIDE: f32 = 116.0;
@@ -693,9 +747,7 @@ fn line(notice: &Notice) -> Option<(String, Color32, Style)> {
         Notice::Paused(true) => ("Partida en pausa".into(), quiet),
         Notice::Paused(false) => ("Sigue la partida".into(), quiet),
         Notice::Won(team) => (format!("Gana el equipo {}", team_name(*team)), quiet),
-        Notice::Desynced(true) => {
-            ("Tu partida ya no coincide con la del anfitrión. Sal y vuelve a entrar".into(), theme::BAD)
-        }
+        Notice::Desynced(true) => ("Tu partida ya no coincide con la del anfitrión".into(), theme::BAD),
         Notice::Desynced(false) => ("Tu partida vuelve a coincidir con la del anfitrión".into(), quiet),
         // El gol ya se ve en grande.
         Notice::Goal(_) | Notice::Kick => return None,
