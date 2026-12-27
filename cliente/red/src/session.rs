@@ -379,8 +379,8 @@ impl Session {
     }
 
     /// Y lo que hace falta para repetirla. Lleva nombres y chat: no debe salir de este PC.
-    pub fn take_black_box(&self) -> Option<Recording> {
-        self.timeline(Timeline::take_black_box).flatten()
+    pub fn take_black_box(&self, leaving: bool) -> Option<Recording> {
+        self.timeline(|t| t.take_black_box(leaving)).flatten()
     }
 
     /// Cómo ha ido la conexión en el último minuto.

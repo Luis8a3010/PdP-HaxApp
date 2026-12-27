@@ -106,8 +106,8 @@ fn summarize(file: &Path) -> Result<(), String> {
     }
     let checks = replay.checks();
     println!("  Sumas del anfitrión: {} iguales y {} distintas", checks.equal, checks.wrong.len());
-    if let Some((frame, own, host)) = checks.wrong.first() {
-        println!("    La primera, en el fotograma {frame}: {own:08x} aquí y {host:08x} allí");
+    for (frame, own, host) in &checks.wrong {
+        println!("    En el fotograma {frame}: {own:08x} aquí y {host:08x} allí");
     }
     println!("  Simulado en {} ms", start.elapsed().as_millis());
     Ok(())

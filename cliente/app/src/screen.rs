@@ -250,7 +250,7 @@ impl Screen {
                 self.settings.last_room = Some(LastRoom { id: visit.room.clone(), name: game.name.clone() });
             }
             self.hero.restart();
-            game.update(&self.settings, &mut self.saving);
+            game.update(&self.settings, &mut self.saving, true);
         }
         self.shared.set_session(None);
         for busy in [&self.shared.typing, &self.shared.changing, &self.shared.capturing] {
@@ -296,7 +296,7 @@ impl Screen {
     /// Lo que pasa sin que nadie mire, también con la ventana minimizada.
     pub fn update(&mut self, context: &egui::Context) {
         if let Some(game) = &mut self.game {
-            game.update(&self.settings, &mut self.saving);
+            game.update(&self.settings, &mut self.saving, false);
             if std::mem::take(&mut game.admin.wants_token) && self.captcha.is_none() {
                 let site = self.shared.trial.as_ref().map_or_else(Servers::default, |trial| trial.servers()).origin;
                 self.captcha = Some((Captcha::open_for_host(&site), Target::Renew));

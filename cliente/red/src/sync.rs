@@ -275,6 +275,9 @@ impl Recording {
     }
 }
 
+/// Comprobaciones malas seguidas que se graban; hay una cada diez segundos.
+const MAX_FAILED: u32 = 6;
+
 /// Lo que ha pasado desde la última vez que la partida coincidía, para saber qué la separó.
 #[derive(Default)]
 struct Trace {
@@ -285,6 +288,8 @@ struct Trace {
     report: Option<String>,
     /// La partida desde la última comprobación buena, por si la siguiente falla.
     black_box: Option<Recorder>,
+    /// Comprobaciones malas desde entonces.
+    failed: u32,
     separated: Option<Recording>,
 }
 
@@ -579,13 +584,23 @@ impl Timeline {
                 let desynced = sum != expected;
                 if desynced && !self.desynced {
                     self.trace.report = Some(self.describe(sum, expected));
-                    let black_box = self.trace.black_box.take();
-                    // El fotograma de más es para que se repita también esta comprobación.
-                    self.trace.separated =
-                        black_box.map(|recorder| Recording { recorder, end: self.frame + 1, by_hand: false });
                 }
                 self.trace.events.clear();
-                if !desynced {
+                // Lo que pase después también cuenta: cada suma mala es otra pista.
+                if desynced {
+                    self.trace.failed += 1;
+                    if self.trace.failed == MAX_FAILED {
+                        self.close_black_box();
+                    }
+                } else {
+                    if self.trace.failed > 0 {
+                        self.trace.report = Some(format!(
+                            "fotograma {}, vuelve a coincidir tras {} comprobaciones malas\n",
+                            self.frame, self.trace.failed
+                        ));
+                        self.close_black_box();
+                    }
+                    self.trace.failed = 0;
                     self.trace.good = Some(self.frame);
                     self.trace.black_box = Some(Recorder::new(&self.room, self.frame));
                 }
@@ -720,8 +735,19 @@ impl Timeline {
         self.trace.report.take()
     }
 
-    /// La partida desde la última vez que coincidía hasta que se separó, una sola vez.
-    pub fn take_black_box(&mut self) -> Option<Recording> {
+    fn close_black_box(&mut self) {
+        if let Some(recorder) = self.trace.black_box.take() {
+            // El fotograma de más es para que se repita también la última comprobación.
+            self.trace.separated = Some(Recording { recorder, end: self.frame + 1, by_hand: false });
+        }
+    }
+
+    /// La partida separada, desde la última vez que coincidía hasta que vuelve a coincidir.
+    /// Al salir de la sala, hasta donde haya llegado.
+    pub fn take_black_box(&mut self, leaving: bool) -> Option<Recording> {
+        if leaving && self.trace.failed > 0 {
+            self.close_black_box();
+        }
         self.trace.separated.take()
     }
 
@@ -1052,7 +1078,7 @@ mod tests {
     }
 
     #[test]
-    fn al_separarse_queda_grabado_como_repetirlo() {
+    fn al_separarse_se_graba_hasta_que_vuelve_a_coincidir() {
         let mut host = Host::new();
         let mut client = host.join(1);
         let mut say = |client: &mut Timeline, action: Option<Action>| {
@@ -1067,23 +1093,42 @@ mod tests {
             };
             client.receive(&message, 0.0).unwrap();
         };
+        let repeat = |recording: Recording| {
+            let mut replay = replays::Replay::open(&recording.into_file()).unwrap();
+            while replay.step(&mut ()) {}
+            (replay.frame(), replay.checks().equal, replay.checks().wrong.len())
+        };
         // Lo anterior a la última comprobación buena no hace falta.
         say(&mut client, Some(Action::Input(input::RIGHT)));
         say(&mut client, None);
         say(&mut client, None);
-        assert!(client.take_black_box().is_none());
+        assert!(client.take_black_box(true).is_none());
+        // Aquí se cambia algo que no viene en los mensajes: al repetirlos no aparece.
+        let limit = std::mem::replace(&mut client.room.score_limit, 9);
+        say(&mut client, None);
+        assert!(client.take_report().unwrap().contains("suma propia"));
         say(&mut client, Some(Action::Input(input::LEFT)));
-        // El anfitrión lleva otra cuenta: su suma no puede salir repitiendo los mensajes.
+        say(&mut client, None);
+        assert!(client.take_black_box(false).is_none());
+        client.room.score_limit = limit;
+        say(&mut client, None);
+        assert!(client.take_report().unwrap().contains("vuelve a coincidir"));
+        assert_eq!(repeat(client.take_black_box(false).unwrap()), (361, 3, 0));
+        // Si se sale antes, se guarda lo que haya.
         client.room.score_limit = 9;
         say(&mut client, None);
-        let mut repeated = replays::Replay::open(&client.take_black_box().unwrap().into_file()).unwrap();
-        while repeated.step(&mut ()) {}
-        assert_eq!(repeated.frame(), 181);
-        assert_eq!((repeated.checks().equal, repeated.checks().wrong.len()), (1, 0));
-        assert!(client.take_black_box().is_none());
-        // Mientras siga separada no hay nada nuevo que contar.
+        assert_eq!(repeat(client.take_black_box(true).unwrap()), (91, 1, 0));
+        // Y si no vuelve a coincidir, no se graba sin fin.
+        client.room.score_limit = limit;
         say(&mut client, None);
-        assert!(client.take_black_box().is_none());
+        client.room.score_limit = 9;
+        for _ in 0..MAX_FAILED {
+            assert!(client.take_black_box(false).is_none());
+            say(&mut client, None);
+        }
+        assert_eq!(repeat(client.take_black_box(false).unwrap()), (90 * MAX_FAILED + 1, MAX_FAILED, 0));
+        say(&mut client, None);
+        assert!(client.take_black_box(true).is_none());
     }
 
     #[test]

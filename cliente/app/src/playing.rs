@@ -92,7 +92,7 @@ impl Playing {
     }
 
     /// Lo que hay que atender aunque la ventana esté minimizada.
-    pub fn update(&mut self, settings: &Settings, saving: &mut Saving) {
+    pub fn update(&mut self, settings: &Settings, saving: &mut Saving, leaving: bool) {
         for notice in self.session.take_notices() {
             self.note(&notice, settings);
         }
@@ -103,9 +103,9 @@ impl Playing {
                 format!("sala: {}, ping {ping:.0}, extrapolación {}\n{report}", self.name, settings.extrapolation);
             // Si no se puede apuntar, no hay nada más que hacer.
             let _ = recordings::log(&folder, &text);
-            if let Some(black_box) = self.session.take_black_box() {
-                let _ = recordings::keep_black_box(&folder.join("separadas"), &black_box.into_file());
-            }
+        }
+        if let (Some(black_box), Some(folder)) = (self.session.take_black_box(leaving), settings::folder()) {
+            let _ = recordings::keep_black_box(&folder.join("separadas"), &black_box.into_file());
         }
         for recording in self.session.take_recordings() {
             saving.save(recording, &self.name);
