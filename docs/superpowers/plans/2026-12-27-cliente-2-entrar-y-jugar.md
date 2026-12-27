@@ -47,3 +47,27 @@ Luis pidió construir este paso, detenerse y no subir nada.
 ## Queda para el paso 3
 
 Lista de salas, perfiles, ajustes de teclas, sonido, captcha y grabación.
+
+## Resultado
+
+Media hora con la ventana final en una sala local, con unos 100 ms de ping y un 2 % de paquetes perdidos: 180 comprobaciones contra el anfitrión y ninguna desincronización. Otras tres salas de media hora, sin ventana y con la red anterior a los últimos arreglos, dieron lo mismo. Los 67 replays reales siguen iguales.
+
+| Medida, en el PC de Luis | Objetivo | Resultado |
+|---|---|---|
+| Tamaño del programa | Menos de 40 MB | 11 MB |
+| Memoria en partida | Menos de 150 MB | Unos 80 MB. **La primera vez que se abre, hasta 157 MB** |
+| Arranque hasta la primera imagen | Menos de 2 s | 0,2 a 0,7 s |
+| FPS | Los del monitor | 120, con el 99 % de las imágenes por debajo de 9 ms |
+| De tecla a imagen entregada | No peor que los otros clientes | 12,5 ms de mediana. **Falta comparar** |
+
+- La primera vez, el driver de NVIDIA compila los sombreadores y no suelta esa memoria hasta cerrar. Después los toma de su caché.
+- El retraso se mide dentro del programa: no incluye el teclado ni el monitor.
+- El servidor de HaxBall responde a la conexión. Se comprobó con una sala inexistente, sin entrar en ninguna real.
+- Con Chromium de anfitrión se abren los canales y se acepta la identidad. Es una prueba de conexión, no una partida.
+
+### Sin comprobar
+
+- Una sala real de HaxBall, a través de internet.
+- El mismo retraso en HaxBall Client 0.5.0 y HaxBall Zero.
+- Un PC modesto.
+- Guardar la identidad en el Administrador de credenciales: las pruebas usan claves de un solo uso.
