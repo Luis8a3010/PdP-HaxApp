@@ -26,6 +26,8 @@ pub enum Message {
     Fullscreen,
     Record,
     Pause,
+    /// La cámara de ese número del teclado.
+    Camera(u8),
     /// Hay algo nuevo que mirar.
     Wake,
     Quit,
@@ -76,6 +78,7 @@ pub fn run(
                 Message::Fullscreen => screen.toggle_fullscreen(),
                 Message::Record => screen.toggle_recording(),
                 Message::Pause => screen.toggle_pause(),
+                Message::Camera(key) => screen.set_camera(key),
                 Message::Wake => {}
                 Message::Quit => {
                     screen.quit();

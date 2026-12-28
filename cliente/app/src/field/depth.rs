@@ -368,6 +368,10 @@ impl Effects {
         // Los de delante tapan a los del fondo.
         seen.sort_by(|a, b| a.pos.y.total_cmp(&b.pos.y));
         let ball = discs.first().filter(|d| scene.sees(d));
+        // Sin relleno solo se ve el borde, pintado en el suelo: así señalan las salas un córner o un saque.
+        for disc in discs.iter().filter(|d| !shown(d) && d.radius > 0.0 && scene.sees(d)) {
+            scene.ring(flat(disc.pos), disc.radius as f32, 0.0, 2.0, EDGE);
+        }
         for disc in &seen {
             scene.shadow(flat(disc.pos), disc.radius as f32, scene.tall(disc));
         }
@@ -982,6 +986,27 @@ mod tests {
     fn shot() -> Shot {
         let clear = Rect::from_min_size(pos2(0.0, 40.0), size(1000.0, 500.0));
         Shot { camera: vec2(120.0, -30.0), scale: 1.25, clear }
+    }
+
+    #[test]
+    fn un_disco_sin_color_enseña_su_borde_en_el_suelo() {
+        let room = super::super::signal();
+        let clear = Rect::from_min_size(pos2(0.0, 0.0), size(1000.0, 1000.0));
+        let shot = Shot { camera: Vec2::default(), scale: 1.0, clear };
+        let look = Look { depth: Some(Depth { tilt: 0.0, ..crate::look::NIGHT }), ..Look::new(Mode::Experimental) };
+        let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
+        let mut output = egui::Context::default().run_ui(input, |ui| {
+            Effects::default().draw(ui.painter(), &room, 0, &shot, &look, &Wardrobe::default());
+        });
+        output.textures_delta.clear();
+        let around = |points: &[Pos2]| {
+            points.len() > 40 && points.iter().all(|p| ((*p - clear.center()).length() - 420.0).abs() < 0.5)
+        };
+        let drawn = |shape: &egui::epaint::ClippedShape| match &shape.shape {
+            Shape::Path(path) => path.fill == Color32::TRANSPARENT && around(&path.points),
+            _ => false,
+        };
+        assert!(output.shapes.iter().any(drawn));
     }
 
     #[test]

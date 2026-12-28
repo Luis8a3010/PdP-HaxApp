@@ -19,7 +19,10 @@ use crate::{
 };
 
 pub const MAX_NICK: usize = 25;
-pub const VIEW_WIDTH: std::ops::RangeInclusive<f32> = 300.0..=2400.0;
+/// Unidades del mapa que caben a lo alto de la ventana si la cámara va sola. Lo mismo que en HaxBall.
+pub const VIEW_HEIGHT: f32 = 610.0;
+/// Puntos de pantalla por unidad del mapa, si se elige a mano.
+pub const ZOOM: std::ops::RangeInclusive<f32> = 0.4..=4.0;
 pub const CHAT_HEIGHT: std::ops::RangeInclusive<f32> = 80.0..=400.0;
 pub const CHAT_OPACITY: std::ops::RangeInclusive<f32> = 0.5..=1.0;
 pub const RESOLUTION: std::ops::RangeInclusive<f32> = 0.6..=1.0;
@@ -87,8 +90,8 @@ pub struct Settings {
     /// Siempre hay al menos uno.
     pub profiles: Vec<Profile>,
     pub current: usize,
-    /// Ancho de cancha que cabe en la ventana, en unidades del mapa.
-    pub view_width: f32,
+    /// Cuánto acerca la cámara, dentro de `ZOOM`. Sin elegir, depende del alto de la ventana.
+    pub zoom: Option<f32>,
     pub controls: Controls,
     pub frame_rate: FrameRate,
     pub fullscreen: bool,
@@ -140,7 +143,7 @@ impl Default for Settings {
         Self {
             profiles: vec![Profile::default()],
             current: 0,
-            view_width: 900.0,
+            zoom: None,
             controls: Controls::default(),
             frame_rate: FrameRate::Screen,
             fullscreen: false,
@@ -202,7 +205,17 @@ pub fn folder() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("APPDATA")?).join("haxball-cliente"))
 }
 
+/// La cámara de cada número del teclado, con los tamaños de HaxBall. El 0 la deja sola.
+pub fn zoom(key: u8) -> Option<f32> {
+    (key > 0).then(|| 1.0 + 0.25 * f32::from(key - 1))
+}
+
 impl Settings {
+    /// Puntos de pantalla por unidad del mapa en una ventana de ese alto.
+    pub fn scale(&self, height: f32) -> f32 {
+        self.zoom.unwrap_or(height.max(1.0) / VIEW_HEIGHT)
+    }
+
     fn path() -> Option<PathBuf> {
         folder().map(|folder| folder.join("ajustes.json"))
     }
@@ -283,7 +296,8 @@ impl Settings {
         s.current = value["perfil"].as_u64().map_or(0, |i| i as usize).min(profiles.len() - 1);
         s.profiles = profiles;
 
-        number(&value["vista"], &mut s.view_width, &VIEW_WIDTH);
+        // Antes era "vista", un ancho: no se conserva, para empezar como en HaxBall.
+        s.zoom = value["camara"].as_f64().map(|zoom| (zoom as f32).clamp(*ZOOM.start(), *ZOOM.end()));
         number(&value["resolucion"], &mut s.resolution, &RESOLUTION);
         number(&value["volumen"], &mut s.volume, &(0.0..=1.0));
         number(&value["alto_chat"], &mut s.chat_height, &CHAT_HEIGHT);
@@ -380,7 +394,7 @@ impl Settings {
         let mut put = |name: &str, value: Value| all.insert(name.into(), value);
         put("perfiles", profiles.into());
         put("perfil", self.current.into());
-        put("vista", self.view_width.into());
+        put("camara", self.zoom.into());
         put("resolucion", self.resolution.into());
         put("volumen", self.volume.into());
         put("alto_chat", self.chat_height.into());
@@ -517,7 +531,7 @@ mod tests {
                 Profile { id: 7, nick: "otro".into(), avatar: String::new() },
             ],
             current: 1,
-            view_width: 1200.0,
+            zoom: Some(1.75),
             frame_rate: FrameRate::Limit(144),
             fullscreen: true,
             resolution: 0.75,
@@ -580,8 +594,17 @@ mod tests {
     fn conserva_el_perfil_de_la_version_anterior() {
         let settings = Settings::parse(r#"{"nick":"Luih","avatar":"10","vista":1200}"#);
         assert_eq!(settings.profiles, [Profile { id: 0, nick: "Luih".into(), avatar: "10".into() }]);
-        assert_eq!(settings.view_width, 1200.0);
+        assert_eq!(settings.zoom, None);
         assert_eq!(settings.controls, Controls::default());
+    }
+
+    #[test]
+    fn los_numeros_acercan_como_en_haxball() {
+        assert_eq!([0, 1, 2, 5, 7].map(zoom), [None, Some(1.0), Some(1.25), Some(2.0), Some(2.5)]);
+        let mut settings = Settings::default();
+        assert_eq!((settings.scale(610.0), settings.scale(1220.0)), (1.0, 2.0));
+        settings.zoom = zoom(3);
+        assert_eq!((settings.scale(610.0), settings.scale(1220.0)), (1.5, 1.5));
     }
 
     #[test]
@@ -610,16 +633,16 @@ mod tests {
 
     #[test]
     fn un_archivo_danado_no_impide_abrir() {
-        for text in ["", "{", "[]", r#"{"nick":3,"vista":"x","perfiles":[{}],"perfil":9,"fps":[],"teclas":3}"#] {
+        for text in ["", "{", "[]", r#"{"nick":3,"camara":"x","perfiles":[{}],"perfil":9,"fps":[],"teclas":3}"#] {
             assert_eq!(Settings::parse(text), Settings::default(), "{text}");
         }
         let odd = json!({
-            "nick": "a".repeat(99), "vista": 1e9, "fps": 5, "extrapolacion": -9999, "sala_plazas": 200,
+            "nick": "a".repeat(99), "camara": 1e9, "fps": 5, "extrapolacion": -9999, "sala_plazas": 200,
             "menu": "clasico", "inicio": 3, "ultima_sala": { "id": "no vale/", "nombre": "x" },
             "teclas": [["KeyQ", 16], ["NoExiste", 1], ["KeyE", 99], [], ["Enter", 1]],
         });
         let odd = Settings::parse(&odd.to_string());
-        assert_eq!((odd.profile().nick.len(), odd.view_width), (MAX_NICK, *VIEW_WIDTH.end()));
+        assert_eq!((odd.profile().nick.len(), odd.zoom), (MAX_NICK, Some(*ZOOM.end())));
         assert_eq!((odd.room_players, odd.menu, &odd.last_room), (20, Menu::Clean, &None));
         assert_eq!((odd.frame_rate, odd.extrapolation), (FrameRate::Limit(30), -200));
         assert_eq!(odd.controls.game, [(KeyCode::KeyQ, input::KICK)]);

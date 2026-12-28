@@ -15,6 +15,13 @@ pub const ACTIONS: [(i32, &str); 5] = [
     (input::KICK, "Patear"),
 ];
 
+/// El número de esa tecla, si es de los que acercan la cámara.
+pub fn zoom(key: KeyCode) -> Option<u8> {
+    use KeyCode::*;
+    let digits = [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7];
+    digits.iter().position(|digit| *digit == key).map(|at| at as u8)
+}
+
 /// Tienen siempre el mismo uso: chat, menú, pantalla completa y grabar.
 const FIXED: [KeyCode; 5] = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Escape, KeyCode::F11, KeyCode::F9];
 

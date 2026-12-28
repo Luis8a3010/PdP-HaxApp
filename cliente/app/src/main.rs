@@ -247,6 +247,12 @@ impl App {
                 }
                 false
             }
+            _ if let Some(number) = keys::zoom(code)
+                && lock(&shared.controls).is_free(code) =>
+            {
+                self.tell(Message::Camera(number));
+                false
+            }
             // El resto no llega a la interfaz: el espacio, por ejemplo, pulsaría un botón.
             _ => {
                 let controls = lock(&shared.controls);

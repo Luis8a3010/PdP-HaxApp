@@ -41,7 +41,7 @@ use crate::{
     options::Options,
     pilot::Pilot,
     recordings::{self, Saving},
-    settings::{self, CHAT_HEIGHT, Settings, VIEW_WIDTH},
+    settings::{self, CHAT_HEIGHT, Settings, ZOOM},
     sound::{Audio, Sound},
     theme,
 };
@@ -373,15 +373,16 @@ impl Playing {
     }
 
     fn draw_field(&mut self, ui: &mut Ui, room: &Room, me: i32, clear: Rect, chat: Rect, settings: &mut Settings) {
+        let height = ui.max_rect().height();
         let (wheel, inside) =
             ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos().is_some_and(|p| !chat.contains(p))));
         if wheel != 0.0 && inside && !self.menu && self.options.is_none() && room.game.is_some() {
-            let width = settings.view_width * (-wheel / 400.0).exp();
-            settings.view_width = width.clamp(*VIEW_WIDTH.start(), *VIEW_WIDTH.end());
+            let zoom = settings.scale(height) * (wheel / 400.0).exp();
+            settings.zoom = Some(zoom.clamp(*ZOOM.start(), *ZOOM.end()));
         }
         // El mapa puede limitar cuánto se ve, para que nadie juegue con ventaja.
         let limit = f32::from(room.stadium.max_view_width);
-        let width = if limit > 0.0 { settings.view_width.min(limit) } else { settings.view_width };
+        let width = clear.width() / settings.scale(height);
         // Con la cámara inclinada se ve más ancho lo del fondo: el límite del mapa vale también para eso.
         let tilt = settings.look().depth.map_or(0.0, |depth| depth.tilt);
         let [far, near] = field::depth::spread(clear, tilt);
@@ -752,7 +753,7 @@ fn help(settings: &Settings) -> [String; 2] {
         format!("{name}: {}", if used.is_empty() { t("sin tecla").into() } else { used.join(", ") })
     });
     let actions: Vec<_> = actions.collect();
-    [actions.join(" · "), t("Enter o Tab: escribir · Esc: sala y ajustes · Rueda: acercar").into()]
+    [actions.join(" · "), t("Enter o Tab: escribir · Esc: sala y ajustes · 0 a 7 o la rueda: acercar").into()]
 }
 
 /// Reserva un hueco centrado de ese ancho.

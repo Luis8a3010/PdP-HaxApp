@@ -181,6 +181,11 @@ impl Screen {
         }
     }
 
+    /// La cámara de ese número del teclado.
+    pub fn set_camera(&mut self, key: u8) {
+        self.settings.zoom = settings::zoom(key);
+    }
+
     /// Antes de cerrar el programa: nada se queda a medias.
     pub fn quit(&mut self) {
         self.leave(None);

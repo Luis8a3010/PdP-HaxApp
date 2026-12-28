@@ -124,9 +124,12 @@ pub fn draw(painter: &Painter, room: &Room, me: i32, shot: &Shot, mode: Mode, lo
         draw_player(&view, disc, player, &room.colors, player.id == me, look, wardrobe);
     }
     for disc in game.discs.iter().filter(|d| d.player.is_none() && visible(&view, rect, d)) {
+        let (center, radius) = (view.at(disc.pos), view.len(disc.radius));
         if disc.color as i32 != TRANSPARENT {
-            let (center, radius) = (view.at(disc.pos), view.len(disc.radius));
             view.disc(center, radius, rgb(disc.color as i32));
+        }
+        // Sin relleno también se ve el borde: así señalan las salas un córner o un saque.
+        if radius > 0.0 {
             painter.circle_stroke(center, radius, view.stroke(2.0, Color32::BLACK));
         }
     }
@@ -457,9 +460,41 @@ fn slices(team: &TeamColors, edge: impl Fn(f32) -> Pos2) -> Vec<(Vec<Pos2>, Colo
     team.stripes.iter().enumerate().map(slice).collect()
 }
 
+/// Una sala en juego con un disco transparente de radio 420, como la señal de un córner.
+#[cfg(test)]
+fn signal() -> Room {
+    let mut room = Room::new("".into());
+    room.apply(nucleo::event::Event { by: 0, action: nucleo::event::Action::StartGame }, &mut ());
+    let game = room.game.as_mut().unwrap();
+    let mut disc = game.discs[0].clone();
+    (disc.pos, disc.radius, disc.color) = (Vec2::default(), 420.0, TRANSPARENT as _);
+    game.discs.push(disc);
+    room
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_disco_sin_color_enseña_su_borde() {
+        let room = signal();
+        let clear = Rect::from_min_size(pos2(0.0, 0.0), size(1000.0, 1000.0));
+        let shot = Shot { camera: Vec2::default(), scale: 1.0, clear };
+        for mode in [Mode::Classic, Mode::Light] {
+            let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
+            let mut output = egui::Context::default().run_ui(input, |ui| {
+                draw(ui.painter(), &room, 0, &shot, mode, &Look::new(mode), &Wardrobe::default());
+            });
+            output.textures_delta.clear();
+            let signal = output.shapes.iter().find_map(|shape| match &shape.shape {
+                Shape::Circle(circle) if circle.radius == 420.0 => Some(circle),
+                _ => None,
+            });
+            let signal = signal.expect("no se dibuja");
+            assert_eq!((signal.fill, signal.stroke.color), (Color32::TRANSPARENT, Color32::BLACK));
+        }
+    }
 
     const DIAGONAL: Size = size(1.0, 1.0);
 

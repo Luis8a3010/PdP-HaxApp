@@ -1446,9 +1446,18 @@ Essa tecla é reservada: Enter, Esc, F9 e F11 têm sempre o mesmo uso
 Volver a las teclas iniciales
 Back to the default keys
 Voltar às teclas iniciais
-Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa y la rueda acerca.
-Enter opens the chat, Esc the teams and leaving, F9 records, F11 goes full screen and the wheel zooms.
-Enter abre o chat, Esc os times e sair, F9 grava, F11 põe em tela cheia e a roda dá zoom.
+Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa, y los números del 0 al 7 o la rueda acercan la cámara.
+Enter opens the chat, Esc the teams and leaving, F9 records, F11 goes full screen, and the numbers 0 to 7 or the wheel zoom the camera.
+Enter abre o chat, Esc os times e sair, F9 grava, F11 põe em tela cheia, e os números de 0 a 7 ou a roda aproximam a câmera.
+Cámara
+Camera
+Câmera
+Automática
+Automatic
+Automática
+Jugando, con las teclas del 0 al 7 o con la rueda
+In a match, with keys 0 to 7 or the wheel
+Na partida, com as teclas de 0 a 7 ou com a roda
 Escribe un mensaje y elige la tecla que lo manda.
 Type a message and choose the key that sends it.
 Escreva uma mensagem e escolha a tecla que a envia.
@@ -1805,9 +1814,9 @@ Azul
 sin tecla
 no key
 sem tecla
-Enter o Tab: escribir · Esc: sala y ajustes · Rueda: acercar
-Enter or Tab: chat · Esc: room and settings · Wheel: zoom
-Enter ou Tab: escrever · Esc: sala e ajustes · Roda: zoom
+Enter o Tab: escribir · Esc: sala y ajustes · 0 a 7 o la rueda: acercar
+Enter or Tab: chat · Esc: room and settings · 0 to 7 or the wheel: zoom
+Enter ou Tab: escrever · Esc: sala e ajustes · 0 a 7 ou a roda: zoom
 rojo
 red
 vermelho

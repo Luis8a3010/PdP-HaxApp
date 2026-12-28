@@ -346,7 +346,7 @@ impl Options {
             settings.controls.messages.retain(|(key, _)| used.iter().all(|(k, _)| k != key));
         }
         ui.weak(t(
-            "Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa y la rueda acerca.",
+            "Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa, y los números del 0 al 7 o la rueda acercan la cámara.",
         ));
     }
 
@@ -552,6 +552,10 @@ pub fn choose_language(ui: &mut Ui, settings: &mut Settings) {
 fn screen(ui: &mut Ui, settings: &mut Settings) {
     choose_language(ui, settings);
     toggle(ui, &mut settings.fullscreen, t("Pantalla completa"), t("También con F11"));
+    let cameras: Vec<_> = std::iter::once((None, t("Automática")))
+        .chain((1..).zip(["1", "2", "3", "4", "5", "6", "7"]).map(|(key, name)| (settings::zoom(key), name)))
+        .collect();
+    choice(ui, &mut settings.zoom, &cameras, t("Cámara"), t("Jugando, con las teclas del 0 al 7 o con la rueda"));
     let menus = MENUS.map(|(menu, _, name)| (menu, t(name)));
     choice(ui, &mut settings.menu, &menus, t("Menú"), t("El clásico enseña la tabla de salas de HaxBall"));
 }

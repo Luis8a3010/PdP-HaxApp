@@ -29,10 +29,12 @@ use crate::{
     hud::{self, clock},
     library::{Opened, Opening},
     look::Mode,
-    settings::{Settings, VIEW_WIDTH},
+    settings::{Settings, VIEW_HEIGHT},
 };
 
 pub const TABS: [&str; 4] = ["Replay", "Jugadores", "Mapa de calor", "Consejos"];
+/// Lo más que se puede acercar, en unidades del mapa a lo ancho.
+const CLOSEST: f32 = 300.0;
 /// Lo que ocupa la barra del tiempo.
 const BAR: f32 = 44.0;
 
@@ -245,12 +247,12 @@ impl Viewer {
         // Más ancho que el mapa entero no hay nada que ver.
         let fit = |half: f64, share: f32| (half as f32 * 2.0 * share).clamp(300.0, 6000.0);
         let whole = fit(room.stadium.width, 1.0).max(fit(room.stadium.height, area.width() / area.height()));
-        let widest = whole.max(*VIEW_WIDTH.start());
+        let widest = whole.max(CLOSEST);
         let response = ui.interact(area, ui.scope_id().with("cancha"), Sense::click());
         response.widget_info(|| WidgetInfo::labeled(Role::Image, true, t("Repetición")));
         let wheel = if response.contains_pointer() { ui.input(|i| i.smooth_scroll_delta.y) } else { 0.0 };
-        let width = self.width.unwrap_or(settings.view_width) * (-wheel / 400.0).exp();
-        let width = width.clamp(*VIEW_WIDTH.start(), widest);
+        let width = self.width.unwrap_or(area.width() / area.height() * VIEW_HEIGHT) * (-wheel / 400.0).exp();
+        let width = width.clamp(CLOSEST, widest);
         if wheel != 0.0 {
             self.width = Some(width);
         }
