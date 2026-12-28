@@ -248,10 +248,14 @@ pub fn mentions(text: &str, name: &str) -> bool {
 }
 
 /// Para enseñar nicks, salas y mensajes: los huecos invisibles que mucha gente usa, y que ninguna letra de Windows
-/// dibuja, pasan a ser espacios. Las marcas que dan la vuelta al texto se quitan.
+/// dibuja, pasan a ser espacios. Las marcas que dan la vuelta al texto se quitan,
+/// y también los signos que ya llegan rotos de la sala.
 pub fn readable(text: &str) -> String {
     let blank = |c| if matches!(c, '\u{115F}' | '\u{1160}' | '\u{2800}' | '\u{3164}' | '\u{FFA0}') { ' ' } else { c };
-    text.chars().filter(|c| !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')).map(blank).collect()
+    text.chars()
+        .filter(|c| !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FFFD}'))
+        .map(blank)
+        .collect()
 }
 
 /// Minúsculas y sin tildes, para buscar sin fijarse en ellas.
@@ -497,6 +501,7 @@ mod tests {
     fn los_huecos_invisibles_se_ensenan_como_espacios() {
         assert_eq!(readable("\u{3164}Luih\u{3164}10 ñ 🥇"), " Luih 10 ñ 🥇");
         assert_eq!(readable("a\u{202E}b"), "ab");
+        assert_eq!(readable("\u{FFFD}\u{FFFD} Sala"), " Sala");
     }
 
     #[test]

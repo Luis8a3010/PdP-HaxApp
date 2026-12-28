@@ -562,6 +562,8 @@ impl Timeline {
         self.notices.drain(..unread);
         let mut r = Reader::new(message);
         match r.u8()? {
+            // Otra vez el estado entero. Lo hacen las salas que enseñan a cada uno algo distinto.
+            1 => self.renew(Self::open(r.bytes(r.remaining())?)?),
             2 => {
                 let scheduled = read_scheduled(&mut r)?;
                 if scheduled.event.by == self.me {
@@ -595,6 +597,43 @@ impl Timeline {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Sigue desde otro estado, como si se acabara de entrar, sin perder lo elegido ni lo grabado.
+    fn renew(&mut self, new: Self) {
+        let by_hand = self.recorder.as_ref().map(|(_, by_hand)| *by_hand);
+        self.stop_recording();
+        if new.frame.abs_diff(self.frame) > 120 {
+            // Cuenta los fotogramas de otra manera: lo medido hasta ahora ya no vale.
+            self.offset = Median { samples: Vec::new() };
+        }
+        let separated = self.trace.separated.take();
+        Self {
+            room: self.room,
+            me: self.me,
+            frame: self.frame,
+            closed: self.closed,
+            applied: self.applied,
+            waiting: self.waiting,
+            predicted: self.predicted,
+            marks: self.marks,
+            trace: self.trace,
+            celebration: self.celebration,
+            search: self.search,
+            touches: self.touches,
+            feints: self.feints,
+            ..
+        } = new;
+        self.trace.separated = separated;
+        self.reel.cut();
+        if std::mem::take(&mut self.desynced) {
+            self.notices.push(Notice::Desynced(false));
+        }
+        match by_hand {
+            Some(true) => self.record(true),
+            _ if self.record_matches && self.room.game.is_some() => self.record(false),
+            _ => {}
+        }
     }
 
     fn schedule(&mut self, scheduled: Scheduled) -> Result<(), Failure> {
@@ -1283,6 +1322,46 @@ mod tests {
 
     fn position(room: &Room, id: i32) -> f64 {
         room.game.as_ref().unwrap().discs[room.player(id).unwrap().disc.unwrap()].pos.x
+    }
+
+    #[test]
+    fn si_la_sala_vuelve_a_mandarlo_todo_se_empieza_de_nuevo() {
+        let host = Host::new();
+        let mut client = host.join(1);
+        client.receive(&host.mark(), 0.0).unwrap();
+        client.start_recording();
+        // Otra sala distinta, con otros jugadores y otro mapa, como hacen las que tienen un menú para cada uno.
+        let mut other = Host::new();
+        (other.frame, other.closed) = (90_000, 7);
+        other.event(0, 0, |w| w.u8(8));
+        for id in 10..40 {
+            other.event(0, 0, |w| {
+                w.u8(5);
+                w.i32(id);
+                w.optional_text(Some(&"letra".into()));
+                w.optional_text(None);
+                w.optional_text(None);
+            });
+        }
+        client.receive(&other.state(2), 20.0).unwrap();
+        assert_eq!((client.me(), client.frame(), client.room().players.len()), (2, 90_000, 32));
+        assert_eq!(client.room().checksum(), other.room.checksum());
+        // Lo grabado hasta ahí se guarda, y se sigue grabando aparte.
+        assert!(client.recording() && client.take_recordings().len() == 1);
+        // Desde ahí se sigue como siempre.
+        let join = other.event(0, 0, |w| w.u8(7));
+        client.receive(&join, 30.0).unwrap();
+        for _ in 0..30 {
+            other.step();
+        }
+        client.receive(&other.mark(), 40.0).unwrap();
+        let check = other.check();
+        client.receive(&check, 50.0).unwrap();
+        client.receive(&other.mark(), 60.0).unwrap();
+        assert_eq!((client.frame(), client.room().checksum()), (other.frame, other.room.checksum()));
+        assert!(!client.take_notices().contains(&Notice::Desynced(true)));
+        // Un estado roto se rechaza sin caerse.
+        assert!(client.receive(&[1, 9, 9, 9], 70.0).is_err());
     }
 
     #[test]

@@ -843,11 +843,11 @@ fn person(fine: bool) -> Solid {
     }
     // En los polos hay triángulos sin superficie. Son miles de cabezas: no se mandan.
     let round = if fine { sphere(5, 8) } else { sphere(3, 6) };
-    let real = |face: &&[Point]| {
+    let real = |face: &&[Point; 3]| {
         let area = cross(sub(face[1].at, face[0].at), sub(face[2].at, face[0].at));
         dot(area, area) > 1e-9
     };
-    solid.0.extend(round.0.chunks_exact(3).filter(real).flatten().map(|point| Point {
+    solid.0.extend(round.0.as_chunks().0.iter().filter(real).flatten().map(|point| Point {
         at: add(times(point.at, 2.3), [0.3, 0.0, 11.4]),
         extra: [2.0, 0.0, Matter::Person as u8 as f32, 0.0],
         ..*point

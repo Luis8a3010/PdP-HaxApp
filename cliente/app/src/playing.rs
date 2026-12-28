@@ -263,7 +263,10 @@ impl Playing {
         let clear = Rect::from_min_max(full.min + size(0.0, hud::BAR), pos2(full.right(), chat.top()));
         let veiled = self.is_veiled(&room, clear, settings);
         self.draw_field(ui, &room, me, clear, chat, settings, veiled);
-        let turns = settings.mode == Mode::Experimental && settings.extra.stadium && settings.extra.steer;
+        let turns = settings.mode == Mode::Experimental
+            && settings.extra.stadium
+            && settings.extra.steer
+            && !field::is_panel(&room);
         shared.steer(None, Some(if turns { self.effects.eighth() } else { 0 }));
         let link = self.session.monitor();
         let health = self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0), &link);
@@ -464,7 +467,10 @@ impl Playing {
         let limit = f32::from(room.stadium.max_view_width);
         let width = clear.width() / settings.scale(height);
         // Con la cámara inclinada se ve más ancho lo del fondo: el límite del mapa vale también para eso.
-        let tilt = settings.look().depth.map_or(0.0, |depth| depth.tilt);
+        let panel = field::is_panel(room);
+        let mode = if panel { Mode::Classic } else { settings.mode };
+        let chosen = if panel { &settings.looks[mode as usize] } else { settings.look() };
+        let tilt = chosen.depth.map_or(0.0, |depth| depth.tilt);
         let [far, near] = field::depth::spread(clear, tilt);
         let width = if limit > 0.0 { width.min(limit / far) } else { width };
         let scale = clear.width() / width;
@@ -479,7 +485,7 @@ impl Playing {
         let shot = Shot { camera, scale, clear };
 
         let painter = ui.painter_at(ui.max_rect());
-        let (mode, look) = (settings.mode, &self.pilot.look(settings.look()));
+        let look = &self.pilot.look(chosen);
         // Mientras nadie juega, un paseo por el estadio.
         let arena = mode == Mode::Experimental && settings.extra.stadium && !arena::broken();
         let whole = (arena && room.game.is_none()).then(|| arena::stroll(ui.input(|i| i.time)));

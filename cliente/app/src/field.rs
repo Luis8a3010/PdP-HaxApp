@@ -49,6 +49,15 @@ pub struct Shot {
     pub clear: Rect,
 }
 
+/// Hay salas que no enseñan una partida, sino un menú: cada palabra es un jugador sin tamaño, puesto en su sitio.
+/// Eso solo se lee visto desde arriba.
+pub fn is_panel(room: &Room) -> bool {
+    let Some(game) = &room.game else { return false };
+    let sizes = room.players.iter().filter_map(|p| game.discs.get(p.disc?)).map(|disc| disc.radius);
+    let (words, all) = sizes.fold((0, 0), |(words, all), radius| (words + usize::from(radius <= 0.0), all + 1));
+    words >= 4 && words * 2 > all
+}
+
 /// Pasa de unidades del mapa a puntos de la pantalla.
 struct View<'a> {
     painter: &'a Painter,
@@ -509,6 +518,24 @@ mod tests {
         assert_eq!(avatar(&player, &look), "7");
         player.avatar = Some("GK".into());
         assert_eq!(avatar(&player, &look), "GK");
+    }
+
+    #[test]
+    fn un_menu_hecho_con_jugadores_se_mira_desde_arriba() {
+        assert!(!is_panel(&Room::new("".into())));
+        let mut room = signal();
+        let mut game = room.game.take().unwrap();
+        for (id, radius) in [(1, 15.0), (2, -1.0), (3, 0.0), (4, -1.0), (5, -1.0)] {
+            let mut player = Player::default();
+            (player.id, player.disc) = (id, Some(game.discs.len()));
+            game.discs.push(Disc { radius, ..game.discs[0].clone() });
+            room.players.push(player);
+        }
+        room.game = Some(game);
+        assert!(is_panel(&room));
+        // En una partida, aunque haya alguno escondido, no.
+        room.game.as_mut().unwrap().discs.iter_mut().rev().take(3).for_each(|disc| disc.radius = 15.0);
+        assert!(!is_panel(&room));
     }
 
     #[test]
