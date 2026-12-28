@@ -22,7 +22,7 @@
 - **Create rooms** and manage them, with `.hbs` maps.
 - **Record matches** and watch them again.
 - **Analyze your matches:** stats, heatmap, progress and tips.
-- **Choose how it looks:** three graphics modes, 18 scoreboards and skins only you can see.
+- **Choose how it looks:** three graphics modes, 18 scoreboards, 3D stadiums styled after ten famous grounds, and skins only you can see.
 - **Control your music** from Spotify, your browser or a folder of your own, without leaving the game.
 - **Use it in your language:** Spanish, English or Brazilian Portuguese.
 

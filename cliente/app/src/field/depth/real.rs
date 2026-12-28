@@ -60,8 +60,22 @@ fn goal(into: &mut Solid, net: &Net, burst: Option<(Size, f32)>, amount: f32, ey
     }
 }
 
+/// El estadio entero, desde lo alto y dando la vuelta.
+fn from_outside(clear: Rect, stadium: &Stadium, turn: f32) -> Eye {
+    let number = |value: f64| if value.is_finite() { value.clamp(80.0, 6000.0) as f32 } else { 500.0 };
+    let (wide, high) = (number(stadium.width) + 330.0, number(stadium.height) + 330.0);
+    let (sin, cos) = 0.98_f32.sin_cos();
+    // De lado cabe lo largo y de punta lo ancho: siempre lo justo.
+    let across = (wide * turn.cos()).hypot(high * turn.sin());
+    let deep = (wide * turn.sin()).hypot(high * turn.cos());
+    let scale = (clear.width() / (across * 1.95)).min(clear.height() / (deep * 1.5 + 480.0));
+    let distance = (wide.hypot(high) * 2.6).max(1.0);
+    let center = clear.center() + size(0.0, clear.height() * 0.025);
+    Eye { center, camera: Size::ZERO, scale: scale.max(1e-3), distance, sin, cos, turn }
+}
+
 impl Effects {
-    /// Lo mismo que `draw`, en el estadio.
+    /// Lo mismo que `draw`, en el estadio. Con `whole` se ve entero, girado lo que diga.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_real(
         &mut self,
@@ -72,13 +86,17 @@ impl Effects {
         look: &Look,
         wardrobe: &Wardrobe,
         extra: &Extra,
+        whole: Option<f32>,
     ) {
         let now = Instant::now();
         self.follow(room, look, now);
         let depth = look.depth.unwrap_or(crate::look::NIGHT);
         let Stage { center, camera, scale, distance, sin, cos } = Stage::new(shot, depth.tilt);
-        let eye = Eye { center, camera, scale, distance, sin, cos };
         let stadium = &room.stadium;
+        let eye = match whole {
+            Some(turn) => from_outside(shot.clear, stadium, turn),
+            None => Eye { center, camera, scale, distance, sin, cos, turn: 0.0 },
+        };
         let discs: &[Disc] = room.game.as_ref().map_or(&[], |game| &game.discs);
         let fine = |disc: &&Disc| flat(disc.pos).is_finite() && (0.1..2000.0).contains(&disc.radius);
         let owner = |disc: &Disc| disc.player.and_then(|id| room.player(id));
@@ -127,6 +145,8 @@ impl Effects {
         let inside = if known { ground } else { around };
         let frame = Frame {
             stadium: std::sync::Arc::clone(stadium),
+            venue: extra.venue,
+            whole: whole.is_some(),
             teams,
             eye,
             pucks,
@@ -146,7 +166,7 @@ impl Effects {
             cheer: self.goal.as_ref().map_or([99.0, 0.0], |goal| [(now - goal.at).as_secs_f32(), goal.side]),
             night: f32::from(u8::from(depth.light > 0.3)),
             shadows: depth.shadows,
-            neural: extra.neural.then_some((extra.style, extra.force)),
+            neural: (extra.neural && whole.is_none() && extra.unlocked()).then_some((extra.style, extra.force)),
         };
         arena::show(painter, frame);
         self.write(painter, room, me, shot, look, wardrobe, &eye);
@@ -291,7 +311,7 @@ mod tests {
         for tilt in [0.0, 0.4, 1.0] {
             let stage = Stage::new(&shot, tilt);
             let Stage { center, camera, scale, distance, sin, cos } = Stage::new(&shot, tilt);
-            let eye = Eye { center, camera, scale, distance, sin, cos };
+            let eye = Eye { center, camera, scale, distance, sin, cos, turn: 0.0 };
             for point in [size(0.0, 0.0), size(-420.0, 170.0), size(370.0, -200.0)] {
                 assert!((stage.at(point, 0.0) - eye.at(point, 0.0)).length() < 0.05, "{tilt} {point:?}");
             }
@@ -313,7 +333,7 @@ mod tests {
             let mut output = egui::Context::default().run_ui(input, |ui| {
                 let mut effects = Effects::default();
                 effects.goal(Team::Red);
-                effects.draw_real(ui.painter(), &room, 0, &shot, &look, &Wardrobe::default(), &Extra::default());
+                effects.draw_real(ui.painter(), &room, 0, &shot, &look, &Wardrobe::default(), &Extra::default(), None);
             });
             output.textures_delta.clear();
             assert!(output.shapes.iter().any(|shape| matches!(shape.shape, Shape::Callback(_))));

@@ -4,7 +4,7 @@ use idiomas::{LANGUAGES, t, tr};
 use std::{sync::atomic::Ordering, time::Duration};
 
 use egui::{
-    Button, CollapsingHeader, Color32, Rect, RichText, Role, ScrollArea, Sense, Slider, Stroke, TextEdit, Ui,
+    Button, CollapsingHeader, Color32, ComboBox, Rect, RichText, Role, ScrollArea, Sense, Slider, Stroke, TextEdit, Ui,
     UiBuilder, WidgetInfo, pos2, vec2 as size,
 };
 use nucleo::{
@@ -725,29 +725,35 @@ fn volume(ui: &mut Ui, depth: &mut Depth) {
     CollapsingHeader::new(title).id_salt("estilo").show_unindented(ui, open);
 }
 
-/// El estadio y DLSS 5. Sin la clave solo se ve dónde escribirla.
+/// El estadio, para todos, y DLSS 5, que sin la clave solo enseña dónde escribirla.
 fn arena(ui: &mut Ui, settings: &mut Settings) {
-    if !settings.extra.unlocked() {
-        row(ui, t("Estadio 3D"), t("En pruebas. Hace falta una clave"), 230.0, |ui| {
-            let edit = TextEdit::singleline(&mut settings.extra.key).password(true).char_limit(40).margin(EDIT);
-            ui.add(edit.hint_text(t("Clave")).desired_width(210.0));
+    let mut on = settings.extra.stadium;
+    toggle(ui, &mut on, t("Estadio 3D"), t("Gradas, público, focos y porterías de verdad. Pide más a la gráfica"));
+    if on != settings.extra.stadium {
+        settings.set_arena(on);
+    }
+    if !on {
+        return;
+    }
+    if arena::broken() {
+        ui.colored_label(BAD, t("Tu tarjeta gráfica no puede con el estadio 3D"));
+        return;
+    }
+    let extra = &mut settings.extra;
+    row(ui, t("Estadio"), "", 230.0, |ui| {
+        ComboBox::from_id_salt("estadio").selected_text(extra.venue.name()).width(210.0).show_ui(ui, |ui| {
+            for (venue, ..) in arena::VENUES {
+                ui.selectable_value(&mut extra.venue, venue, venue.name());
+            }
+        });
+    });
+    if !extra.unlocked() {
+        row(ui, "DLSS 5", t("En pruebas. Hace falta una clave"), 230.0, |ui| {
+            let edit = TextEdit::singleline(&mut extra.key).password(true).char_limit(40).margin(EDIT);
+            ui.add(edit.hint_text(t("Escribe la clave")).desired_width(210.0));
         });
         return;
     }
-    let before = settings.extra.stadium;
-    let help = t("En pruebas. Gradas, público, focos y porterías de verdad");
-    toggle(ui, &mut settings.extra.stadium, t("Estadio 3D"), help);
-    if !settings.extra.stadium {
-        return;
-    }
-    // Desde arriba del todo no se ve nada de lo que se levanta.
-    if !before
-        && let Some(depth) = &mut settings.look_mut().depth
-        && depth.tilt < 0.4
-    {
-        depth.tilt = 0.65;
-    }
-    let extra = &mut settings.extra;
     toggle(ui, &mut extra.neural, "DLSS 5", t("Solo tarjetas RTX. Añade unos milisegundos a cada imagen"));
     if !extra.neural {
         return;

@@ -1770,9 +1770,12 @@ Em testes. É preciso uma chave
 Estadio 3D
 3D stadium
 Estádio 3D
-En pruebas. Gradas, público, focos y porterías de verdad
-Experimental. Stands, crowd, floodlights and real goals
-Em testes. Arquibancadas, torcida, refletores e gols de verdade
+Gradas, público, focos y porterías de verdad. Pide más a la gráfica
+Stands, crowd, floodlights and real goals. Needs a better graphics card
+Arquibancadas, torcida, refletores e traves de verdade. Exige mais da placa de vídeo
+Escribe la clave
+Enter the key
+Digite a chave
 Solo tarjetas RTX. Añade unos milisegundos a cada imagen
 RTX cards only. Adds a few milliseconds to every frame
 Só placas RTX. Soma alguns milissegundos a cada imagem
@@ -2872,3 +2875,95 @@ Jogadores: {}
 Jugadores: {}, rojo {} - {} azul
 Players: {}, red {} - {} blue
 Jogadores: {}, vermelho {} - {} azul
+
+# Estadios
+Estadios
+Stadiums
+Estádios
+Europa
+Europe
+Europa
+América
+Americas
+Américas
+El estadio de PdP HaxApp
+The PdP HaxApp stadium
+O estádio do PdP HaxApp
+Estilo Camp Nou
+Camp Nou style
+Estilo Camp Nou
+Barcelona. Tres anillos azules y granas
+Barcelona. Three tiers in blue and claret
+Barcelona. Três anéis em azul e grená
+Estilo Bernabéu
+Bernabéu style
+Estilo Bernabéu
+Madrid. Acero, torres y gradas empinadas
+Madrid. Steel, towers and steep stands
+Madri. Aço, torres e arquibancadas íngremes
+Estilo Wembley
+Wembley style
+Estilo Wembley
+Londres. El gran arco y las gradas rojas
+London. The great arch and the red stands
+Londres. O grande arco e as arquibancadas vermelhas
+Estilo Old Trafford
+Old Trafford style
+Estilo Old Trafford
+Mánchester. Cuatro gradas bajo vigas blancas
+Manchester. Four stands under white beams
+Manchester. Quatro arquibancadas sob vigas brancas
+Estilo Múnich
+Munich style
+Estilo Munique
+Múnich. La fachada de rombos que se ilumina
+Munich. The glowing diamond facade
+Munique. A fachada de losangos que se ilumina
+Estilo Dortmund
+Dortmund style
+Estilo Dortmund
+Dortmund. El muro amarillo y sus pilares
+Dortmund. The yellow wall and its pylons
+Dortmund. A muralha amarela e seus pilares
+Estilo San Siro
+San Siro style
+Estilo San Siro
+Milán. Torres redondas y vigas rojas
+Milan. Round towers and red beams
+Milão. Torres redondas e vigas vermelhas
+Estilo Maracaná
+Maracanã style
+Estilo Maracanã
+Río de Janeiro. Un óvalo de techo blanco
+Rio de Janeiro. An oval with a white roof
+Rio de Janeiro. Um oval de cobertura branca
+Estilo Bombonera
+Bombonera style
+Estilo Bombonera
+Buenos Aires. Tres gradas y una pared de palcos
+Buenos Aires. Three stands and a wall of boxes
+Buenos Aires. Três arquibancadas e uma parede de camarotes
+Estilo Azteca
+Azteca style
+Estilo Azteca
+Ciudad de México. Un gigante rojo y muy hondo
+Mexico City. A red giant, very deep
+Cidade do México. Um gigante vermelho e muito fundo
+Apagado, se juega solo con la cancha
+When off, you play with just the pitch
+Desligado, joga-se só com o campo
+Tu tarjeta gráfica no puede con el estadio 3D
+Your graphics card can't run the 3D stadium
+Sua placa de vídeo não roda o estádio 3D
+Solo se ve con los gráficos en Experimental
+Only shown with Experimental graphics
+Só aparece com os gráficos em Experimental
+Cambiar a Experimental
+Switch to Experimental
+Mudar para Experimental
+Juega rodeado de gradas, público y focos, con diez estadios famosos.
+Play surrounded by stands, crowd and floodlights, in ten famous grounds.
+Jogue cercado de arquibancadas, torcida e refletores, em dez estádios famosos.
+Apagado
+Off
+Desligado

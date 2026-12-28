@@ -23,7 +23,7 @@ uniform vec4 own;                    // la ficha: sitio, radio y giro de sus fra
 uniform int kitCount;
 uniform float reach;
 uniform mat3 spin;
-uniform float lit, party;
+uniform float lit, party, stand;
 
 const float PI = 3.14159265;
 
@@ -49,6 +49,7 @@ float ggx(vec3 n, vec3 v, vec3 l, float rough, float base) {
 }
 
 float seen(int i, vec3 p, vec3 n) {
+    if (shade <= 0.0) return 1.0;
     vec4 q = lamps[i] * vec4(p + n * 0.9, 1.0);
     vec3 s = q.xyz / q.w * 0.5 + 0.5;
     if (any(greaterThan(abs(s.xy - 0.5), vec2(0.5))) || s.z > 1.0) return 1.0;
@@ -79,7 +80,7 @@ vec3 lamp(vec3 p, vec3 n, vec3 albedo, float rough, float base, float round) {
     vec3 v = normalize(eye - p), sum = vec3(0);
     // De noche los focos apuntan al campo: la grada queda en penumbra.
     vec2 off = abs(p.xy) - bounds;
-    float pitch = mix(1.0, mix(1.0, 0.2, smoothstep(-6.0, 150.0, max(off.x, off.y))), night);
+    float pitch = mix(1.0, mix(1.0, stand, smoothstep(-6.0, 150.0, max(off.x, off.y))), night);
     for (int i = 0; i < 4; i++) {
         if (lampLight[i].r <= 0.0) continue;
         vec3 to = lampAt[i] - p, l = normalize(to);
@@ -247,12 +248,65 @@ void main() {
         round_ = 0.35;
         // De vez en cuando, la foto de alguien.
         if (data.x > 1.5 && hash(vec2(who * 913.0 + tint.a * 77.0, floor(time * 7.0))) > 0.9988) extraLight = vec3(9.0) * night;
+    } else if (matter == 12) {
+        // Asientos de plástico, uno junto a otro, con sus pasillos de escaleras.
+        float fine = clamp(1.5 - fwidth(data.x) * 0.45, 0.0, 1.0);
+        vec2 cell = vec2(fract(data.x / 7.0), data.y);
+        float aisle = step(fract(data.x / 118.0), 0.11);
+        float gap = mix(1.0, smoothstep(0.02, 0.12, cell.x) * smoothstep(0.98, 0.88, cell.x) * 0.75 + 0.25, fine);
+        float seat = data.w > 0.5 ? smoothstep(0.0, 0.8, cell.y - 5.0) : smoothstep(0.0, 0.8, cell.y - 1.0);
+        albedo = mix(vec3(0.17, 0.175, 0.19), albedo * gap * (0.85 + 0.3 * hash(vec2(floor(data.x / 7.0), place.z))), mix(0.7, seat, fine));
+        if (aisle > 0.5) albedo = vec3(0.24, 0.245, 0.25) * (data.w > 0.5 ? 1.0 : 0.7);
+        rough = 0.5;
+    } else if (matter == 13) {
+        // Palcos: cristales con luz dentro.
+        vec2 p = vec2(fract(data.x / 34.0), data.y);
+        float glass = step(0.06, p.x) * step(p.x, 0.94) * step(4.0, p.y) * step(p.y, 15.0 + step(17.5, p.y) * 9.0) ;
+        float room = hash(vec2(floor(data.x / 34.0), floor(place.z * 0.03) + 3.0));
+        vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.75, 0.85, 1.0), step(0.75, room));
+        extraLight = warm * glass * (0.25 + room) * mix(0.25, 1.15, night);
+        albedo = mix(albedo, vec3(0.02), glass);
+        rough = mix(0.6, 0.15, glass);
+    } else if (matter == 14) {
+        if (data.w > 1.5) {
+            // Láminas de acero, con una línea de luz entre algunas.
+            float blade = fract(data.y / 16.0);
+            n = normalize(n + vec3(0.0, 0.0, (blade - 0.5) * 1.5));
+            albedo *= 0.55 + 0.45 * smoothstep(0.0, 0.2, blade);
+            extraLight = vec3(0.5, 0.62, 1.0) * step(0.93, blade) * night * 1.6;
+            rough = 0.3; base = 0.4;
+        } else if (data.w > 0.5) {
+            // Rombos de plástico iluminados por dentro.
+            vec2 q = vec2(data.x / 52.0, data.y / 52.0);
+            vec2 d = abs(fract(vec2(q.x + q.y, q.x - q.y)) - 0.5);
+            float edge = max(d.x, d.y);
+            float swell = 1.0 - edge * edge * 3.2;
+            extraLight = albedo * swell * mix(0.35, 2.1, night) * step(edge, 0.475);
+            albedo = mix(vec3(0.7), albedo, 0.4) * swell;
+            rough = 0.35;
+        } else {
+            // Pilares y, entre ellos, los huecos de los pasillos.
+            float pillar = smoothstep(0.3, 0.33, abs(fract(data.x / 44.0) - 0.5));
+            float floor_ = step(0.74, fract(data.y / 46.0));
+            float open = (1.0 - pillar) * (1.0 - floor_);
+            extraLight = vec3(1.0, 0.75, 0.45) * open * 0.16 * night;
+            albedo *= mix(1.0, 0.25, open);
+            rough = 0.85;
+        }
+    } else if (matter == 15) {
+        float sheet = fract(data.x / 26.0);
+        albedo *= 0.86 + 0.14 * smoothstep(0.0, 0.08, sheet) * smoothstep(1.0, 0.92, sheet);
+        rough = 0.45;
+        // Por debajo le llega la luz del campo.
+        if (facing.z < 0.0) extraLight = albedo * mix(0.1, 0.16, night);
+        else extraLight = albedo * 0.05 * night;
     } else if (matter == 10) {
         light = vec4(mix(vec3(0.5), vec3(15.0, 13.8, 11.6), night), 1.0);
     } else if (matter == 11) {
         light = vec4(tint.rgb * tint.a, tint.a);
     }
-    if (matter != 4 && matter != 10 && matter != 11) light = vec4(lamp(place, n, albedo, rough, base, round_) + extraLight, 1.0);
+    else if (matter == 16) light = vec4(tint.rgb * mix(0.35, 1.0, night), 1.0);
+    if (matter != 4 && matter != 10 && matter != 11 && matter != 16) light = vec4(lamp(place, n, albedo, rough, base, round_) + extraLight, 1.0);
     motion = (old.xy / old.w - now.xy / now.w) * 0.5 * screen;
     depth = gl_FragCoord.z;
 }

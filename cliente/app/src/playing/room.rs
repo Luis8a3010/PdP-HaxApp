@@ -35,9 +35,11 @@ fn place<R>(ui: &mut Ui, rect: Rect, layout: Layout, content: impl FnOnce(&mut U
     ui.scope_builder(UiBuilder::new().max_rect(rect).layout(layout), content).inner
 }
 
-/// Oscurece la cancha detrás del menú moderno. Por debajo de `edge` se va aclarando.
-pub fn veil(painter: &egui::Painter, full: Rect, edge: f32) {
-    let [dark, middle, light] = [240, 160, 112].map(|alpha| Color32::from_rgba_unmultiplied(0x0b, 0x12, 0x10, alpha));
+/// Oscurece la cancha detrás del menú moderno. Por debajo de `edge` se va aclarando. El estadio visto desde fuera
+/// (`whole`) se deja ver algo más.
+pub fn veil(painter: &egui::Painter, full: Rect, edge: f32, whole: bool) {
+    let [dark, middle, light] =
+        [if whole { 178 } else { 240 }, 160, 112].map(|alpha| Color32::from_rgba_unmultiplied(0x0b, 0x12, 0x10, alpha));
     let split = (edge + 30.0).min(full.bottom());
     painter.rect_filled(full.with_max_y(edge), 0.0, dark);
     painter.add(brush::fade(Rect::from_x_y_ranges(full.x_range(), edge..=split), [dark, middle], true));

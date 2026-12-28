@@ -306,6 +306,17 @@ impl Settings {
         &self.looks[self.mode as usize]
     }
 
+    /// Enciende o apaga el estadio 3D. Desde arriba del todo no se vería nada de lo que se levanta.
+    pub fn set_arena(&mut self, on: bool) {
+        self.extra.stadium = on;
+        if let Some(depth) = &mut self.looks[Mode::Experimental as usize].depth
+            && on
+            && depth.tilt < 0.4
+        {
+            depth.tilt = 0.65;
+        }
+    }
+
     pub fn look_mut(&mut self) -> &mut Look {
         &mut self.looks[self.mode as usize]
     }
@@ -607,7 +618,7 @@ mod tests {
             kit: Kit::Original,
             goal_effect: false,
             discord: false,
-            extra: Extra { stadium: true, style: 2, ..Extra::default() },
+            extra: Extra { stadium: true, venue: crate::arena::Venue::SanSiro, style: 2, ..Extra::default() },
             board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
             wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
             extrapolation: 40,

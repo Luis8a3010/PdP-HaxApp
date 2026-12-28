@@ -645,6 +645,7 @@ impl Screen {
             Choice::Analysis => self.menu.open_analysis(),
             Choice::Skins => self.menu.open_skins(),
             Choice::Board => self.menu.open_board(),
+            Choice::Grounds => self.menu.open_grounds(),
             Choice::Music => self.menu.open_music(),
             Choice::Create => {
                 self.settings.name_room();

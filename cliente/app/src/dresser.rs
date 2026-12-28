@@ -376,7 +376,7 @@ fn scroll(ui: &mut Ui, name: impl std::hash::Hash + std::fmt::Debug, content: im
 }
 
 /// Moverse por una cuadrícula con las flechas.
-fn moved(ui: &Ui, at: usize, count: usize, across: usize) -> usize {
+pub fn moved(ui: &Ui, at: usize, count: usize, across: usize) -> usize {
     let pressed = |key| ui.input(|i| i.key_pressed(key));
     let after = |step| if at + step < count { at + step } else { at };
     if pressed(Key::ArrowRight) {

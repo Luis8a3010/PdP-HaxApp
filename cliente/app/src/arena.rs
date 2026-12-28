@@ -1,10 +1,11 @@
-//! El estadio en tres dimensiones: una opción en pruebas del modo experimental, con clave.
+//! El estadio en tres dimensiones: una opción del modo experimental. Solo DLSS 5 va con clave.
 //!
 //! Aquí se decide qué hay y dónde; `engine` lo dibuja y `neural` le pasa la imagen a DLSS 5. Todo se ve donde está
 //! de verdad: la perspectiva del suelo es la misma que la del modo experimental.
 
 mod engine;
 mod neural;
+mod venue;
 
 use std::{
     collections::HashMap,
@@ -19,8 +20,9 @@ use sha2::{Digest, Sha256};
 
 use crate::settings::{flag, number};
 
-pub use engine::{ready, tidy};
+pub use engine::{broken, ready, tidy};
 pub use neural::{State, state};
+pub use venue::{VENUES, Venue};
 
 /// Lo alto que es un jugador, en unidades del mapa.
 pub const TALL: f32 = 12.0;
@@ -40,6 +42,7 @@ const KEY: [u8; 32] = [
 pub struct Extra {
     pub key: String,
     pub stadium: bool,
+    pub venue: Venue,
     pub neural: bool,
     pub style: u8,
     pub force: f32,
@@ -47,12 +50,12 @@ pub struct Extra {
 
 impl Default for Extra {
     fn default() -> Self {
-        Self { key: String::new(), stadium: false, neural: false, style: 0, force: 1.0 }
+        Self { key: String::new(), stadium: false, venue: Venue::Original, neural: false, style: 0, force: 1.0 }
     }
 }
 
 impl Extra {
-    /// Si la clave es buena. Los guiones, los espacios y las mayúsculas dan igual.
+    /// Si la clave de DLSS 5 es buena. Los guiones, los espacios y las mayúsculas dan igual.
     pub fn unlocked(&self) -> bool {
         let clean: String = self.key.chars().filter(char::is_ascii_alphanumeric).collect();
         !clean.is_empty() && Sha256::digest(clean.to_ascii_uppercase().as_bytes())[..] == KEY
@@ -62,6 +65,7 @@ impl Extra {
         let key = value["clave"].as_str().unwrap_or_default().chars().take(40).collect();
         let mut extra = Self { key, ..Self::default() };
         flag(&value["estadio"], &mut extra.stadium);
+        extra.venue = value["sede"].as_str().map_or(Venue::Original, Venue::read);
         flag(&value["dlss"], &mut extra.neural);
         number(&value["fuerza"], &mut extra.force, &(0.0..=1.0));
         extra.style = value["estilo"].as_u64().map_or(0, |style| style.min(2) as u8);
@@ -72,6 +76,7 @@ impl Extra {
         json!({
             "clave": self.key,
             "estadio": self.stadium,
+            "sede": self.venue.key(),
             "dlss": self.neural,
             "estilo": self.style,
             "fuerza": self.force,
@@ -92,6 +97,12 @@ pub enum Matter {
     Person = 9,
     Lamp = 10,
     Glow = 11,
+    Seat = 12,
+    Boxes = 13,
+    Shell = 14,
+    Roof = 15,
+    /// Tiene luz propia, y más de noche.
+    Shine = 16,
 }
 
 #[repr(C)]
@@ -245,7 +256,12 @@ impl Dice {
 #[derive(Default)]
 pub struct Set {
     pub solid: Solid,
+    /// Gradas altas y techos: se ven, pero no echan sombra en el campo.
+    pub high: Solid,
+    /// Lo que quedaría entre la cámara y el campo. En la partida no se dibuja.
+    pub front: Solid,
     pub crowd: Vec<Fan>,
+    pub crowd_front: Vec<Fan>,
     pub lamps: [P3; 4],
     /// Media cancha y media zona de juego, sin contar lo de fuera.
     pub field: Size,
@@ -258,7 +274,7 @@ fn sane(value: f64) -> f32 {
 }
 
 /// El estadio de alrededor. Nada de esto llega a donde se juega.
-pub fn build(stadium: &Stadium, teams: [Color32; 2]) -> Set {
+pub fn build(stadium: &Stadium, teams: [Color32; 2], venue: Venue) -> Set {
     let background = &stadium.background;
     let whole = size(sane(stadium.width).max(120.0), sane(stadium.height).max(80.0));
     let drawn = size(sane(background.width), sane(background.height));
@@ -267,25 +283,27 @@ pub fn build(stadium: &Stadium, teams: [Color32; 2]) -> Set {
     // Los jugadores pueden salir de la cancha: nada de adorno antes de esto.
     let bounds = whole.max(field + size(70.0, 45.0)) + size(14.0, 14.0);
     let mut set = Set { field, bounds, ..Set::default() };
-    let far = bounds.max_elem() * 2.0 + 3000.0;
+    let far = bounds.max_elem() * 8.0 + 9000.0;
     let ground = [size(-far, -far), size(far, -far), size(far, far), size(-far, far)].map(|p| up(p, 0.0));
     set.solid.flat(ground, [1.0; 4], Matter::Ground);
     let reach = field.max_elem();
-    let height = 230.0 + reach * 0.62;
+    let height = (230.0 + reach * 0.62).max(venue::height(venue));
     set.lamps = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
         .map(|(x, y)| [x * (bounds.x * 0.86 + 150.0), y * (bounds.y + 230.0), height]);
     boards(&mut set.solid, bounds);
     let mut dice = Dice(77);
-    stands(&mut set, bounds, teams, &mut dice);
-    for lamp in set.lamps {
-        tower(&mut set.solid, lamp);
+    if !venue::raise(&mut set, venue, bounds, teams, &mut dice) {
+        stands(&mut set, bounds, teams, &mut dice);
+        for lamp in set.lamps {
+            tower(&mut set.solid, lamp);
+        }
     }
     if known && background.kind == 1 {
         corners(&mut set.solid, field, sane(background.corner_radius), teams);
     }
     benches(&mut set.solid, bounds, teams);
     press(&mut set, bounds, &mut dice);
-    flags(&mut set.solid, bounds, teams, &mut dice);
+    flags(&mut set, bounds, teams, &mut dice);
     set
 }
 
@@ -435,16 +453,17 @@ fn press(set: &mut Set, bounds: Size, dice: &mut Dice) {
 }
 
 /// Banderas grandes entre el público.
-fn flags(solid: &mut Solid, bounds: Size, teams: [Color32; 2], dice: &mut Dice) {
-    for i in 0..26_u8 {
-        let row = 1.0 + (dice.roll() * 9.0).floor();
-        let (back, high) = (46.0 + row * 15.0, 14.0 + row * 8.0);
-        let place = dice.roll() * 1.8 - 0.9;
-        let foot = match i % 4 {
-            0 | 1 => size(bounds.x * place, -(bounds.y + back)),
-            2 => size(-(bounds.x + back), bounds.y * place),
-            _ => size(bounds.x + back, bounds.y * place),
-        };
+fn flags(set: &mut Set, bounds: Size, teams: [Color32; 2], dice: &mut Dice) {
+    // Entre los que están sentados al fondo o a los lados, y no muy arriba.
+    let near = |fan: &&Fan| (13.0..90.0).contains(&fan.at[2]) && fan.at[1] < bounds.y * 0.7;
+    let seats: Vec<Fan> = set.crowd.iter().filter(near).copied().collect();
+    if seats.is_empty() {
+        return;
+    }
+    let solid = &mut set.solid;
+    for _ in 0..26_u8 {
+        let [x, y, high, _] = seats[((dice.roll() * seats.len() as f32) as usize).min(seats.len() - 1)].at;
+        let foot = size(x, y);
         let mut color = linear(teams[usize::from(foot.x > 0.0)]);
         if dice.roll() < 0.3 {
             color = [0.8, 0.8, 0.78, 1.0];
@@ -509,13 +528,21 @@ pub struct Eye {
     pub distance: f32,
     pub sin: f32,
     pub cos: f32,
+    /// Lo que se ha girado alrededor del centro. En la partida, nada.
+    pub turn: f32,
 }
 
 pub type Matrix = [f32; 16];
 
 impl Eye {
+    /// Una dirección del campo, vista desde donde está la cámara.
+    fn turned(&self, v: Size) -> Size {
+        let (sin, cos) = self.turn.sin_cos();
+        size(v.x * cos + v.y * sin, v.y * cos - v.x * sin)
+    }
+
     pub fn at(&self, point: Size, height: f32) -> Pos2 {
-        let away = point - self.camera;
+        let away = self.turned(point - self.camera);
         let near = self.distance - away.y * self.sin - height * self.cos;
         let zoom = self.distance / near.max(self.distance * 0.1);
         self.center + size(away.x, away.y * self.cos - height * self.sin) * self.scale * zoom
@@ -523,12 +550,13 @@ impl Eye {
 
     /// Lo que se agranda algo a esa altura.
     pub fn len(&self, value: f32, point: Size, height: f32) -> f32 {
-        let near = self.distance - (point.y - self.camera.y) * self.sin - height * self.cos;
+        let near = self.distance - self.turned(point - self.camera).y * self.sin - height * self.cos;
         value * self.scale * self.distance / near.max(self.distance * 0.1)
     }
 
     pub fn place(&self) -> P3 {
-        [self.camera.x, self.camera.y + self.distance * self.sin, self.distance * self.cos]
+        let (sin, cos) = self.turn.sin_cos();
+        up(self.camera + size(-sin, cos) * self.distance * self.sin, self.distance * self.cos)
     }
 
     /// Por filas, y con la fila de arriba primero, como la quiere Direct3D.
@@ -538,11 +566,13 @@ impl Eye {
         let k = size(2.0, 2.0) * self.scale * self.distance / screen.size();
         // Lo lejos que está cada punto, como una fila más.
         let Size { x: cx, y: cy } = self.camera;
-        let deep = [0.0, -self.sin, -self.cos, self.distance + cy * self.sin];
+        let (sin, cos) = self.turn.sin_cos();
+        let ahead = cy * cos - cx * sin;
+        let deep = [sin * self.sin, -cos * self.sin, -self.cos, self.distance + ahead * self.sin];
         let row =
             |own: [f32; 4], share: f32, k: f32| -> [f32; 4] { std::array::from_fn(|i| own[i] * k + deep[i] * share) };
-        let x = row([1.0, 0.0, 0.0, -cx], share.x, k.x);
-        let y = row([0.0, self.cos, -self.sin, -cy * self.cos], share.y, k.y);
+        let x = row([cos, sin, 0.0, -cx * cos - cy * sin], share.x, k.x);
+        let y = row([-sin * self.cos, cos * self.cos, -self.sin, -ahead * self.cos], share.y, k.y);
         let mut z = deep.map(|v| v * (far + near) / (far - near));
         z[3] -= 2.0 * far * near / (far - near);
         let mut all = [0.0; 16];
@@ -579,6 +609,9 @@ pub struct Ball {
 /// Todo lo que hace falta para una imagen.
 pub struct Frame {
     pub stadium: Arc<Stadium>,
+    pub venue: Venue,
+    /// Se ve desde fuera, entero.
+    pub whole: bool,
     pub teams: [Color32; 2],
     pub eye: Eye,
     pub pucks: Vec<Puck>,
@@ -607,6 +640,11 @@ pub struct Ground {
     pub stripe: f32,
     pub texture: f32,
     pub corner: f32,
+}
+
+/// Lo girada que está la cámara que se pasea por fuera: una vuelta cada minuto y medio.
+pub fn stroll(time: f64) -> f32 {
+    (time / 90.0).fract() as f32 * TAU + 0.45
 }
 
 /// Dibuja el estadio en lo que ocupa `painter`. Lo que se pinte después queda encima.
@@ -703,36 +741,53 @@ mod tests {
 
     fn eye(tilt: f32) -> Eye {
         let (sin, cos) = tilt.sin_cos();
-        Eye { center: pos2(500.0, 290.0), camera: size(120.0, -30.0), scale: 1.25, distance: 1040.0, sin, cos }
+        Eye {
+            center: pos2(500.0, 290.0),
+            camera: size(120.0, -30.0),
+            scale: 1.25,
+            distance: 1040.0,
+            sin,
+            cos,
+            turn: 0.0,
+        }
     }
 
     #[test]
     fn la_tarjeta_dibuja_cada_cosa_donde_la_interfaz_cree_que_esta() {
         let screen = Rect::from_min_size(pos2(0.0, 0.0), size(1000.0, 600.0));
         for tilt in [0.0, 0.5, 0.92] {
-            let (eye, m) = (eye(tilt), eye(tilt).matrix(screen));
-            for (point, height) in [(size(0.0, 0.0), 0.0), (size(300.0, -170.0), 12.0), (size(-200.0, 90.0), 30.0)] {
-                let from = [point.x, point.y, height, 1.0];
-                let to: [f32; 4] = std::array::from_fn(|row| (0..4).map(|i| m[row * 4 + i] * from[i]).sum());
-                let drawn = pos2((to[0] / to[3] + 1.0) * 500.0, (to[1] / to[3] + 1.0) * 300.0);
-                assert!((drawn - eye.at(point, height)).length() < 0.05, "{tilt} {point:?} {drawn:?}");
-                assert!((-1.0..1.0).contains(&(to[2] / to[3])));
+            for turn in [0.0, 0.7, -2.0] {
+                let eye = Eye { turn, ..eye(tilt) };
+                let m = eye.matrix(screen);
+                for (point, height) in [(size(0.0, 0.0), 0.0), (size(300.0, -170.0), 12.0), (size(-200.0, 90.0), 30.0)]
+                {
+                    let from = [point.x, point.y, height, 1.0];
+                    let to: [f32; 4] = std::array::from_fn(|row| (0..4).map(|i| m[row * 4 + i] * from[i]).sum());
+                    let drawn = pos2((to[0] / to[3] + 1.0) * 500.0, (to[1] / to[3] + 1.0) * 300.0);
+                    assert!((drawn - eye.at(point, height)).length() < 0.05, "{tilt} {point:?} {drawn:?}");
+                    assert!((-1.0..1.0).contains(&(to[2] / to[3])));
+                }
             }
         }
     }
 
     #[test]
     fn los_adornos_no_entran_donde_se_juega() {
-        for stadium in Stadium::builtins().iter() {
-            let set = build(stadium, [Color32::RED, Color32::BLUE]);
+        for (stadium, venue) in Stadium::builtins().iter().flat_map(|s| VENUES.map(|(venue, ..)| (s, venue))) {
+            let set = build(stadium, [Color32::RED, Color32::BLUE], venue);
             // Los banderines van detrás de la curva de la esquina: ahí ya no se juega.
             let round = sane(stadium.background.corner_radius);
             let inside = |p: &&Point| {
                 let far = size(p.at[0].abs(), p.at[1].abs()) - (set.field - size(round, round));
                 p.at[2] > 0.0 && far.max(Size::ZERO).length() + far.max_elem().min(0.0) < round - 1.0
             };
-            assert_eq!(set.solid.0.iter().filter(inside).count(), 0, "{:?}", stadium.name);
-            assert!((300..=MAX_CROWD).contains(&set.crowd.len()), "{}", set.crowd.len());
+            let all = [&set.solid, &set.high, &set.front].map(|solid| solid.0.iter().filter(inside).count());
+            assert_eq!(all, [0; 3], "{:?} {venue:?}", stadium.name);
+            let people = set.crowd.len() + set.crowd_front.len();
+            assert!((300..=MAX_CROWD).contains(&people), "{venue:?} {people}");
+            // Lo que se dibuja en la partida no puede quedar por delante del campo.
+            let hides = |p: &&Point| p.at[2] > 130.0 && p.at[1] > set.bounds.y && p.at[0].abs() < set.bounds.x;
+            assert_eq!(set.high.0.iter().filter(hides).count(), 0, "{:?} {venue:?}", stadium.name);
         }
     }
 
@@ -743,9 +798,12 @@ mod tests {
             (stadium.width, stadium.height) = (bad, bad);
             (stadium.background.width, stadium.background.height) = (bad, bad);
             stadium.background.corner_radius = bad;
-            let set = build(&stadium, [Color32::RED, Color32::BLUE]);
-            assert!(set.solid.0.iter().flat_map(|p| p.at).all(f32::is_finite), "{bad}");
-            assert!(set.crowd.len() <= MAX_CROWD && set.solid.0.len() < 200_000);
+            for (venue, ..) in VENUES {
+                let set = build(&stadium, [Color32::RED, Color32::BLUE], venue);
+                let all = [&set.solid, &set.high, &set.front].map(|solid| solid.0.as_slice()).concat();
+                assert!(all.iter().flat_map(|p| p.at).all(f32::is_finite), "{bad} {venue:?}");
+                assert!(set.crowd.len() <= MAX_CROWD && all.len() < 250_000, "{bad} {venue:?} {}", all.len());
+            }
         }
     }
 
@@ -756,7 +814,8 @@ mod tests {
         }
         let odd = Extra::read(&json!({ "clave": 7, "estilo": 90, "fuerza": 9, "dlss": "x" }));
         assert_eq!((odd.key.as_str(), odd.style, odd.force, odd.neural), ("", 2, 1.0, false));
-        let own = Extra { key: "AB-1".into(), stadium: true, neural: true, style: 1, force: 0.5 };
+        let own =
+            Extra { key: "AB-1".into(), stadium: true, venue: Venue::Wembley, neural: true, style: 1, force: 0.5 };
         assert_eq!(Extra::read(&own.write()), own);
     }
 

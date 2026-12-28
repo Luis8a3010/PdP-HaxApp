@@ -22,7 +22,7 @@
 - **Criar salas** e administrá-las, com mapas `.hbs`.
 - **Gravar partidas** e assistir de novo.
 - **Analisar suas partidas:** estatísticas, mapa de calor, evolução e dicas.
-- **Escolher o visual:** três modos gráficos, 18 placares e skins que só você vê.
+- **Escolher o visual:** três modos gráficos, 18 placares, estádios em 3D no estilo de dez famosos e skins que só você vê.
 - **Controlar sua música** do Spotify, do navegador ou de uma pasta sua, sem sair do jogo.
 - **Usar no seu idioma:** espanhol, inglês ou português do Brasil.
 

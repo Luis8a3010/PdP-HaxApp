@@ -4,7 +4,10 @@
 use std::{
     collections::HashMap,
     mem::{offset_of, size_of},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -14,7 +17,7 @@ use nucleo::stadium::Stadium;
 
 pub use super::neural::ready;
 use super::{
-    Ball, Before, Fan, Frame, Matrix, P3, Point, Puck, Set, add, build, cross, dot, linear,
+    Ball, Before, Fan, Frame, Matrix, P3, Point, Puck, Set, Venue, add, build, cross, dot, linear,
     neural::{self, Neural, State, Wish},
     person, puck, sign, sphere, sub, unit, up,
 };
@@ -54,6 +57,17 @@ struct Targets {
     finish: glow::Framebuffer,
 }
 
+/// El estadio que está levantado, y para qué se levantó.
+struct Built {
+    stadium: Arc<Stadium>,
+    teams: [Color32; 2],
+    venue: Venue,
+    set: Set,
+    shape: Shape,
+    /// Dónde acaba cada parte: lo que hace sombra, lo alto y lo de delante.
+    ends: [i32; 3],
+}
+
 struct Engine {
     scene: Program,
     shadow: Program,
@@ -64,8 +78,9 @@ struct Engine {
     puck: Shape,
     ball: Shape,
     crowd: Shape,
-    fans: i32,
-    set: Option<(Arc<Stadium>, [Color32; 2], Set, Shape)>,
+    /// Cuántos hay siempre y cuántos más si se ve desde fuera.
+    fans: [i32; 2],
+    set: Option<Built>,
     loose: Shape,
     bright: Shape,
     letters: glow::Texture,
@@ -387,7 +402,7 @@ impl Engine {
                 puck: shape(gl, &puck().0, glow::STATIC_DRAW)?,
                 ball: shape(gl, &sphere(24, 32).0, glow::STATIC_DRAW)?,
                 crowd,
-                fans: 0,
+                fans: [0; 2],
                 set: None,
                 loose: shape(gl, &[], glow::STREAM_DRAW)?,
                 bright: shape(gl, &[], glow::STREAM_DRAW)?,
@@ -413,8 +428,8 @@ impl Engine {
             for shape in [self.puck, self.ball, self.crowd, self.loose, self.bright] {
                 shape.drop(gl);
             }
-            if let Some((_, _, _, shape)) = self.set {
-                shape.drop(gl);
+            if let Some(built) = self.set {
+                built.shape.drop(gl);
             }
             gl.delete_texture(self.letters);
             gl.delete_texture(self.shadows);
@@ -427,23 +442,33 @@ impl Engine {
 
     /// Lo que no se mueve con el tiempo se hace una vez por mapa.
     unsafe fn furnish(&mut self, gl: &glow::Context, frame: &Frame) -> Result<(), Failure> {
-        let same = |set: &(Arc<Stadium>, [Color32; 2], Set, Shape)| {
-            Arc::ptr_eq(&set.0, &frame.stadium) && set.1 == frame.teams
+        let same = |built: &Built| {
+            Arc::ptr_eq(&built.stadium, &frame.stadium) && built.teams == frame.teams && built.venue == frame.venue
         };
         if self.set.as_ref().is_some_and(same) {
             return Ok(());
         }
-        let set = build(&frame.stadium, frame.teams);
+        let mut set = build(&frame.stadium, frame.teams, frame.venue);
+        let mut points = std::mem::take(&mut set.solid.0);
+        let mut ends = [points.len() as i32; 3];
+        for (end, more) in [(1, &mut set.high.0), (2, &mut set.front.0)] {
+            points.append(more);
+            ends[end] = points.len() as i32;
+        }
+        let mut people = std::mem::take(&mut set.crowd);
+        let near = people.len();
+        people.append(&mut set.crowd_front);
         // SAFETY: quien llama responde del contexto.
         unsafe {
-            if let Some((_, _, _, old)) = self.set.take() {
-                old.drop(gl);
+            if let Some(old) = self.set.take() {
+                old.shape.drop(gl);
             }
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.crowd.buffers[1]));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&set.crowd), glow::STATIC_DRAW);
-            self.fans = set.crowd.len() as i32;
-            let solid = shape(gl, &set.solid.0, glow::STATIC_DRAW)?;
-            self.set = Some((Arc::clone(&frame.stadium), frame.teams, set, solid));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&people), glow::STATIC_DRAW);
+            self.fans = [near as i32, people.len() as i32];
+            let shape = shape(gl, &points, glow::STATIC_DRAW)?;
+            let (stadium, teams, venue) = (Arc::clone(&frame.stadium), frame.teams, frame.venue);
+            self.set = Some(Built { stadium, teams, venue, set, shape, ends });
         }
         Ok(())
     }
@@ -460,8 +485,9 @@ impl Engine {
             stand(still(SAME));
             program.whole(gl, "crowd", 0);
             program.whole(gl, "kitCount", 0);
-            if let Some((_, _, _, solid)) = &self.set {
-                solid.draw(gl);
+            if let Some(Built { shape, ends, .. }) = &self.set {
+                gl.bind_vertex_array(Some(shape.array));
+                gl.draw_arrays(glow::TRIANGLES, 0, ends[if shaded { 1 + usize::from(frame.whole) } else { 0 }]);
             }
             self.loose.draw(gl);
             let before = self.before.as_ref();
@@ -507,7 +533,7 @@ impl Engine {
                 let texture = Some(self.shadows);
                 gl.framebuffer_texture_layer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, texture, 0, i);
                 gl.clear(glow::DEPTH_BUFFER_BIT);
-                if lights.color[i as usize][0] > 0.0 {
+                if lights.color[i as usize][0] > 0.0 && frame.shadows > 0.0 {
                     self.shadow.matrix(gl, "view", &lights.aim[i as usize]);
                     self.shadow.matrix(gl, "before", &SAME);
                     self.shadow.floats(gl, "time", &[frame.time]);
@@ -519,7 +545,7 @@ impl Engine {
     }
 
     unsafe fn scene(&self, gl: &glow::Context, frame: &Frame, lights: &Lights, view: &Matrix, size: [i32; 2]) {
-        let Some((_, _, set, _)) = &self.set else { return };
+        let Some(Built { set, .. }) = &self.set else { return };
         let (program, ground) = (&self.scene, &frame.ground);
         // SAFETY: quien llama responde del contexto.
         unsafe {
@@ -533,6 +559,17 @@ impl Engine {
                 ("night", frame.night),
                 ("shade", frame.shadows),
                 ("reach", lights.reach),
+                // Con techo hay luz también para la grada, y desde fuera se quiere ver entera.
+                (
+                    "stand",
+                    if frame.whole {
+                        0.6
+                    } else if frame.venue == Venue::Original {
+                        0.2
+                    } else {
+                        0.42
+                    },
+                ),
                 ("party", f32::from(u8::from(frame.cheer[0] < 4.0))),
             ] {
                 program.floats(gl, name, &[value]);
@@ -566,7 +603,15 @@ impl Engine {
             program.whole(gl, "crowd", 1);
             program.whole(gl, "kitCount", 0);
             gl.bind_vertex_array(Some(self.crowd.array));
-            gl.draw_arrays_instanced(glow::TRIANGLES, 0, self.crowd.count, self.fans);
+            let fans = if frame.whole {
+                self.fans[1]
+            } else if frame.shadows > 0.0 {
+                self.fans[0]
+            } else {
+                // Sin sombras es que se busca ir deprisa: media grada.
+                self.fans[0] / 2
+            };
+            gl.draw_arrays_instanced(glow::TRIANGLES, 0, self.crowd.count, fans);
             program.whole(gl, "crowd", 0);
             // Lo que brilla se suma al color y no cambia lo lejos que está nada.
             gl.enable(glow::BLEND);
@@ -631,7 +676,7 @@ impl Engine {
                     None
                 }
             };
-            let (Some((_, _, set, _)), Some(targets)) = (&self.set, &self.targets) else { return Ok(()) };
+            let (Some(Built { set, .. }), Some(targets)) = (&self.set, &self.targets) else { return Ok(()) };
             let lights = Lights::new(frame, set, screen);
             let view = frame.eye.matrix(screen);
 
@@ -699,11 +744,17 @@ impl Engine {
     }
 }
 
+static BROKEN: AtomicBool = AtomicBool::new(false);
+
+/// Esta tarjeta no puede con el estadio: se juega con la vista de siempre.
+pub fn broken() -> bool {
+    BROKEN.load(Ordering::Relaxed)
+}
+
 /// Lo llama la interfaz cuando le toca, con su contexto abierto.
 pub fn draw(info: &egui::PaintCallbackInfo, gl: &glow::Context, frame: &Frame) {
-    static BROKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let mut engine = ENGINE.lock().unwrap_or_else(PoisonError::into_inner);
-    if BROKEN.load(std::sync::atomic::Ordering::Relaxed) {
+    if broken() {
         return;
     }
     // SAFETY: egui llama desde el hilo de dibujo, con el contexto abierto. El motor solo se toca aquí y en `tidy`.
@@ -712,7 +763,7 @@ pub fn draw(info: &egui::PaintCallbackInfo, gl: &glow::Context, frame: &Frame) {
             match Engine::new(gl) {
                 Ok(made) => *engine = Some(made),
                 Err(error) => {
-                    BROKEN.store(true, std::sync::atomic::Ordering::Relaxed);
+                    BROKEN.store(true, Ordering::Relaxed);
                     eprintln!("estadio: {error}");
                     return;
                 }
@@ -723,7 +774,7 @@ pub fn draw(info: &egui::PaintCallbackInfo, gl: &glow::Context, frame: &Frame) {
         engine.draw(gl, info, frame)
     };
     if let Err(error) = done {
-        BROKEN.store(true, std::sync::atomic::Ordering::Relaxed);
+        BROKEN.store(true, Ordering::Relaxed);
         eprintln!("estadio: {error}");
     }
 }

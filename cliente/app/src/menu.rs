@@ -15,6 +15,7 @@ use crate::{
     clean::{self, Plan, QUIET, row, slider, strong, tapped, text, toggle},
     create::MAX_PASSWORD,
     dresser::{self, Dresser},
+    grounds::{self, Grounds},
     keys::label,
     lobby::{Choice, Lobby},
     look::MODES,
@@ -27,7 +28,7 @@ use crate::{
     skin,
 };
 
-const HOME: [&str; 7] = ["Jugar", "Análisis", "Skins", "Marcador", "Música", "Ajustes", "Salir"];
+const HOME: [&str; 8] = ["Jugar", "Análisis", "Skins", "Marcador", "Estadios", "Música", "Ajustes", "Salir"];
 const PLAY: [&str; 5] = ["Salas", "Favoritas", "Guardadas", "Crear sala", "Con enlace"];
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -38,6 +39,7 @@ enum Page {
     Analysis,
     Skins,
     Board,
+    Grounds,
     Music,
     Options,
 }
@@ -59,6 +61,7 @@ pub struct Menu {
     page: Page,
     pub analysis: Analysis,
     dresser: Dresser,
+    grounds: Grounds,
     music: View,
     at: usize,
     play: usize,
@@ -116,6 +119,10 @@ impl Menu {
         self.page = Page::Board;
     }
 
+    pub fn open_grounds(&mut self) {
+        self.page = Page::Grounds;
+    }
+
     pub fn open_music(&mut self) {
         self.page = Page::Music;
     }
@@ -136,6 +143,7 @@ impl Menu {
             Page::Play => self.play(ui, &mut around, keys),
             Page::Analysis => self.analyze(ui, &mut around, keys),
             Page::Skins | Page::Board => self.dress(ui, &mut around, keys),
+            Page::Grounds => self.grounds(ui, &mut around, keys),
             Page::Music => self.music(ui, &mut around, keys),
             Page::Options => self.options(ui, &mut around, keys),
         };
@@ -180,8 +188,9 @@ impl Menu {
                 1 => self.open_analysis(),
                 2 => self.open_skins(),
                 3 => self.open_board(),
-                4 => self.open_music(),
-                5 => self.page = Page::Options,
+                4 => self.open_grounds(),
+                5 => self.open_music(),
+                6 => self.page = Page::Options,
                 _ => choice = Some(Choice::Quit),
             }
         }
@@ -220,7 +229,12 @@ impl Menu {
                 detail: t("El diseño, los nombres, los colores y el aviso de gol.").into(),
                 button: None,
             },
-            4 => {
+            4 => Showcase {
+                title: around.settings.extra.venue.name().into(),
+                detail: t("Juega rodeado de gradas, público y focos, con diez estadios famosos.").into(),
+                button: None,
+            },
+            5 => {
                 let song = around.shared.music.now().song.clone();
                 Showcase {
                     title: song.as_ref().map_or(t("No suena nada").into(), |song| song.title.clone()),
@@ -230,7 +244,7 @@ impl Menu {
                     button: None,
                 }
             }
-            5 => Showcase {
+            6 => Showcase {
                 title: t("Personalizado").into(),
                 detail: t("Gráficos, teclas, sonido, conexión y tu perfil.").into(),
                 button: None,
@@ -271,6 +285,11 @@ impl Menu {
             }
         } else if free.height() > 130.0 && free.width() > 230.0 {
             if self.at == 4 {
+                let wide = free.width().min(free.height() * 1.9).min(560.0);
+                let place = Rect::from_min_size(free.min, size(wide, wide / 1.9));
+                self.grounds.picture(ui, place, around.settings.extra.venue, 22);
+                grounds::showcase(ui.painter(), place, around.settings);
+            } else if self.at == 5 {
                 let radius = (free.height() * 0.46).min(130.0);
                 let center = pos2(free.left() + free.width() * 0.4, free.top() + radius * 1.05);
                 view::draw_cover(ui.painter(), center, radius, around.shared.music.now().song.as_ref(), 1.0);
@@ -477,6 +496,22 @@ impl Menu {
         choice
     }
 
+    fn grounds(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
+        let mut choice = None;
+        let mask = self.backdrop.inside(ui.painter(), ui.max_rect());
+        let tab = self.grounds.tab;
+        let (plan, clicked, back) = frame(ui, around.settings, t("Estadios"), &grounds::TABS.map(t), tab, &mut choice);
+        self.grounds.tab = clicked.unwrap_or(tab);
+        self.grounds.show(ui, &plan, around.settings, keys, mask);
+        clean::foot(ui, plan.foot, &[("Enter", t("Usar")), ("Esc", t("Volver"))]);
+        if back || keys && tapped(ui, Key::Escape) {
+            self.page = Page::Home;
+            self.grounds.close();
+            choice = Some(Choice::Keep);
+        }
+        choice
+    }
+
     fn music(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
         let mut choice = None;
         self.backdrop.inside(ui.painter(), ui.max_rect());
@@ -617,7 +652,7 @@ fn draw(painter: &Painter, free: Rect, at: usize, settings: &Settings) {
             let place = free.with_max_y(free.top() + free.height().min(170.0));
             dresser::draw_board(painter, place, settings.board.style, settings, 1.3);
         }
-        5 => {
+        6 => {
             let rate = match settings.frame_rate {
                 FrameRate::Screen => t("Por defecto").into(),
                 FrameRate::Limit(limit) => tr!("Hasta {}", limit),

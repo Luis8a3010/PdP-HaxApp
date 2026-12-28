@@ -32,7 +32,7 @@ use crate::{
 const ROW: f32 = 26.0;
 /// El ancho de la columna de botones.
 const SIDE: f32 = 150.0;
-const BUTTONS: f32 = 11.0;
+const BUTTONS: f32 = 12.0;
 /// HaxBall no renueva la lista más a menudo.
 const REFRESH: Duration = Duration::from_secs(10);
 
@@ -58,6 +58,7 @@ pub enum Choice {
     Analysis,
     Skins,
     Board,
+    Grounds,
     Music,
     Quit,
 }
@@ -267,6 +268,9 @@ impl Lobby {
                 }
                 if button(ui, true, t("Música")) {
                     choice = Some(Choice::Music);
+                }
+                if button(ui, true, t("Estadios")) {
+                    choice = Some(Choice::Grounds);
                 }
                 if button(ui, true, t("Marcador")) {
                     choice = Some(Choice::Board);

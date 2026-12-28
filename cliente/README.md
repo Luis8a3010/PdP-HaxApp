@@ -59,11 +59,12 @@ Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cos
 - **Grabaciones:** en `Documentos\HaxBall`. Se puede grabar a mano o todas las partidas; las automáticas de menos de 30 segundos se descartan.
 - **Captcha:** si una sala lo pide, se abre la página oficial en una ventana aparte. Lo resuelve el jugador; el programa solo recoge el permiso que da la página. Hace falta WebView2, que ya viene con Windows 11.
 
-## Marcador y skins
+## Marcador, estadios y skins
 
-Se eligen en **Marcador** y **Skins**, en los dos menús. Mientras no elijas nada, todo se ve como siempre.
+Se eligen en **Marcador**, **Estadios** y **Skins**, en los dos menús. Mientras no elijas nada, todo se ve como siempre.
 
 - **Marcador:** uno propio, Central, y dieciséis al estilo de las ligas, dibujados desde cero y sin logotipos. Se cambian los nombres de los equipos, los colores, el tamaño, el sitio y si el reloj cuenta lo jugado o lo que queda. Con cualquiera de ellos, el aviso de gol dice quién marcó y quién asistió. Sale de los últimos toques: si fue en contra o no está claro, nombra solo al equipo.
+- **Estadios:** gradas, público, focos y porterías en 3D alrededor de cualquier mapa, con los gráficos en Experimental. Hay uno propio y diez al estilo de Camp Nou, Bernabéu, Wembley, Old Trafford, Múnich, Dortmund, San Siro, Maracaná, Bombonera y Azteca, dibujados desde cero, sin fotos ni escudos y sin relación con los clubes ni con sus dueños. En la partida se quita lo que quedaría entre la cámara y el campo; mientras nadie juega, la cámara da una vuelta por fuera. Pide más a la gráfica que los otros modos. Si la tarjeta no puede, se juega con la vista de siempre.
 - **Skins:** camisetas, materiales, escudos o una imagen tuya en PNG o JPG, con colores y número. Solo las ves tú: a la sala no se le manda nada. El borde de la ficha conserva el color del equipo.
 - **Equipos:** apagado de serie, viste también a los dos equipos. Si la sala pone camisetas o avatares, manda la sala, salvo que enciendas «Mostrar mis skins siempre».
 

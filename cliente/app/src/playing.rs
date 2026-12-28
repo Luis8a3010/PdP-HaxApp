@@ -25,6 +25,7 @@ use red::{
 use crate::{
     Shared,
     admin::Admin,
+    arena,
     backdrop::Mask,
     board::Style as BoardStyle,
     camera::Camera,
@@ -428,10 +429,13 @@ impl Playing {
 
         let painter = ui.painter_at(ui.max_rect());
         let (mode, look) = (settings.mode, &self.pilot.look(settings.look()));
+        // Mientras nadie juega, un paseo por el estadio.
+        let arena = mode == Mode::Experimental && settings.extra.stadium && !arena::broken();
+        let whole = (arena && room.game.is_none()).then(|| arena::stroll(ui.input(|i| i.time)));
         if mode == Mode::Experimental {
             let wardrobe = &settings.wardrobe;
-            if settings.extra.stadium && settings.extra.unlocked() {
-                self.effects.draw_real(&painter, room, me, &shot, look, wardrobe, &settings.extra);
+            if arena {
+                self.effects.draw_real(&painter, room, me, &shot, look, wardrobe, &settings.extra, whole);
             } else {
                 self.effects.draw(&painter, room, me, &shot, look, wardrobe);
             }
@@ -442,7 +446,7 @@ impl Playing {
             quake.light(&painter);
         }
         if veiled {
-            room::veil(&painter, ui.max_rect(), clear.bottom());
+            room::veil(&painter, ui.max_rect(), clear.bottom(), whole.is_some());
         }
         let spot = hud::score(&painter, room, mode, look, &settings.board);
         self.covered = spot.map_or(0.0, |(rect, _)| rect.bottom());
