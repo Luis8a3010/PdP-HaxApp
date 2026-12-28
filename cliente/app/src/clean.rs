@@ -2,8 +2,8 @@
 
 use egui::{
     Align, Align2, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Galley, Id, Key, Label, Layout, Margin,
-    Painter, Rect, Response, RichText, Role, Sense, Shape, Slider, Stroke, TextStyle, TextWrapMode, Ui, UiBuilder,
-    WidgetInfo, WidgetText, emath::TSTransform, pos2, style::HandleShape, vec2 as size,
+    Painter, Popup, Rect, Response, RichText, Role, Sense, Shape, Slider, Stroke, Style, TextStyle, TextWrapMode, Ui,
+    UiBuilder, WidgetInfo, WidgetText, emath::TSTransform, pos2, style::HandleShape, vec2 as size,
 };
 use idiomas::{t, tr};
 use std::{ops::RangeInclusive, sync::Arc};
@@ -36,8 +36,8 @@ pub const GOLD: Color32 = Color32::from_rgb(0xe3, 0xc2, 0x6b);
 pub const QUIET: Color32 = Color32::from_rgb(0xc6, 0xcd, 0xca);
 pub const DIM: Color32 = Color32::from_rgb(0x9b, 0xa3, 0x9f);
 /// Botones y cajas donde se escribe.
-const GLASS: Color32 = Color32::from_rgb(0x36, 0x3f, 0x3c);
-const GLASS_HOVER: Color32 = Color32::from_rgb(0x4a, 0x55, 0x51);
+pub const GLASS: Color32 = Color32::from_rgb(0x36, 0x3f, 0x3c);
+pub const GLASS_HOVER: Color32 = Color32::from_rgb(0x4a, 0x55, 0x51);
 const PANEL: Color32 = Color32::from_rgb(0x16, 0x1d, 0x1b);
 
 const ROUND: CornerRadius = CornerRadius::same(24);
@@ -66,7 +66,10 @@ pub fn narrow(points: f32) -> FontId {
 
 /// Pone este aspecto a todo lo que se dibuje en `ui`.
 pub fn dress(ui: &mut Ui) {
-    let style = ui.style_mut();
+    dress_style(ui.style_mut());
+}
+
+fn dress_style(style: &mut Style) {
     for (kind, font) in [
         (TextStyle::Body, text(16.0)),
         (TextStyle::Button, strong(15.5)),
@@ -101,6 +104,15 @@ pub fn dress(ui: &mut Ui) {
         widget.fg_stroke.color = Color32::WHITE;
         widget.expansion = 0.0;
     }
+}
+
+/// Lo que se despliega al pulsar algo.
+pub fn popup(response: &Response, content: impl FnOnce(&mut Ui)) {
+    let frame = Frame::new().fill(PANEL).corner_radius(18).inner_margin(Margin::same(12));
+    Popup::menu(response).style(dress_style as fn(&mut Style)).frame(frame).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        content(ui);
+    });
 }
 
 pub fn is_dressed(ui: &Ui) -> bool {

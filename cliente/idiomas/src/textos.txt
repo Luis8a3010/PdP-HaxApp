@@ -1823,9 +1823,9 @@ Entrar de novo
 Listo
 Done
 Pronto
-Sala
-Room
-Sala
+Enlace
+Link
+Link
 Los equipos están cerrados
 Teams are locked
 Os times estão fechados
@@ -1850,9 +1850,6 @@ Sair da sala?
 Cerrar sala
 Close room
 Fechar sala
-Enlace
-Link
-Link
 Copia el enlace de la sala
 Copies the room link
 Copia o link da sala
@@ -2771,3 +2768,29 @@ Nas suas salas salvas, para voltar mesmo que não apareça na lista
 Sala guardada. Está con tus salas guardadas
 Room saved. It's with your saved rooms
 Sala salva. Está com as suas salas salvas
+
+# El menú de la sala
+Unirme
+Join
+Entrar
+Volver al juego
+Back to the game
+Voltar ao jogo
+Empezar partida
+Start game
+Começar partida
+Parar partida
+Stop game
+Parar partida
+Abrir equipos
+Unlock teams
+Abrir times
+Cerrar equipos
+Lock teams
+Fechar times
+Jugadores: {}
+Players: {}
+Jogadores: {}
+Jugadores: {}, rojo {} - {} azul
+Players: {}, red {} - {} blue
+Jogadores: {}, vermelho {} - {} azul

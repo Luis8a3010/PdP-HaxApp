@@ -16,6 +16,7 @@ use red::session::{Rejection, Session};
 
 use crate::{
     chat::readable,
+    clean,
     create::password_box,
     flags,
     maps::{self, Maps, Picked},
@@ -24,9 +25,6 @@ use crate::{
 
 /// Los límites que ofrece la web. 0 es sin límite.
 const LIMITS: std::ops::RangeInclusive<i32> = 0..=14;
-
-/// El ancho de los botones que mueven a todos.
-pub const TOOLS: f32 = 84.0;
 
 /// Una expulsión a medio decidir.
 struct Removal {
@@ -55,6 +53,38 @@ struct Dragged {
     /// Lo que mide su fila, y por dónde se ha cogido.
     row: Vec2,
     grab: Vec2,
+    /// Con el aspecto del menú moderno.
+    clean: bool,
+}
+
+/// Un límite de la partida, y lo que lo cambia.
+#[derive(Clone, Copy)]
+pub struct Limit {
+    pub name: &'static str,
+    unit: &'static str,
+    pub now: i32,
+    action: fn(i32) -> Action,
+}
+
+impl Limit {
+    pub fn text(&self, limit: i32) -> String {
+        if limit == 0 { t("Sin límite").into() } else { format!("{limit}{}", self.unit) }
+    }
+
+    pub fn list(&self, ui: &mut Ui, session: &Session) {
+        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            for limit in LIMITS {
+                if ui.selectable_label(limit == self.now, self.text(limit)).clicked() && limit != self.now {
+                    session.command(&(self.action)(limit));
+                }
+            }
+        });
+    }
+
+    pub fn combo(&self, ui: &mut Ui, session: &Session) {
+        let combo = ComboBox::from_id_salt(self.name).selected_text(self.text(self.now)).width(84.0);
+        combo.show_ui(ui, |ui| self.list(ui, session));
+    }
 }
 
 impl Admin {
@@ -82,38 +112,31 @@ impl Admin {
         }
     }
 
-    fn pick_map(&mut self) -> &mut Maps {
+    pub fn pick_map(&mut self) -> &mut Maps {
         self.maps.get_or_insert_with(|| Maps::new(self.folder.clone()))
     }
 
-    /// La columna de la izquierda: mover a todos a la vez.
-    pub fn team_tools(ui: &mut Ui, room: &Room, session: &Session) {
-        let button = |ui: &mut Ui, text: &str, tip: &str| {
-            ui.add_sized([TOOLS, 28.0], Button::new(text)).on_hover_text(tip).clicked()
-        };
-        if button(ui, t("Auto"), t("Manda al primer espectador a cada equipo")) {
-            session.command(&Action::AutoTeams);
-        }
-        if button(ui, t("Al azar"), t("Mezcla a quienes están en los equipos")) {
-            shuffle(room).iter().for_each(|action| session.command(action));
-        }
-        let (text, tip) = if room.teams_locked {
-            (t("Abrir"), t("Los equipos están cerrados: que cada uno elija el suyo"))
+    /// Lo que mueve a todos a la vez: su nombre, su explicación y lo que manda.
+    pub fn team_orders(room: &Room, long: bool) -> Vec<(&'static str, &'static str, Vec<Action>)> {
+        let lock = if room.teams_locked {
+            let text = if long { t("Abrir equipos") } else { t("Abrir") };
+            (text, t("Los equipos están cerrados: que cada uno elija el suyo"))
         } else {
-            (t("Cerrar"), t("Que nadie cambie de equipo por su cuenta"))
+            let text = if long { t("Cerrar equipos") } else { t("Cerrar") };
+            (text, t("Que nadie cambie de equipo por su cuenta"))
         };
-        if button(ui, text, tip) {
-            session.command(&Action::LockTeams(!room.teams_locked));
-        }
-        if button(ui, t("Vaciar"), t("Pasa a todos a espectadores")) {
-            for player in room.players.iter().filter(|p| p.team != Team::Spectators) {
-                session.command(&Action::SetTeam { player: player.id, team: Team::Spectators });
-            }
-        }
+        let playing = room.players.iter().filter(|p| p.team != Team::Spectators);
+        let empty = playing.map(|p| Action::SetTeam { player: p.id, team: Team::Spectators });
+        vec![
+            (t("Auto"), t("Manda al primer espectador a cada equipo"), vec![Action::AutoTeams]),
+            (t("Al azar"), t("Mezcla a quienes están en los equipos"), shuffle(room)),
+            (lock.0, lock.1, vec![Action::LockTeams(!room.teams_locked)]),
+            (t("Vaciar"), t("Pasa a todos a espectadores"), empty.collect()),
+        ]
     }
 
     /// Lo que se puede hacer con un jugador: arrastrarlo o abrir su menú.
-    pub fn player(&mut self, response: &Response, player: &Player, me: i32) -> Option<Action> {
+    pub fn player(&mut self, response: &Response, player: &Player, me: i32, clean: bool) -> Option<Action> {
         let name = player.name.as_ref().map(ToString::to_string).unwrap_or_default();
         if response.drag_started_by(egui::PointerButton::Primary) {
             let grabbed = response.ctx.input(|i| i.pointer.press_origin()).unwrap_or(response.rect.center());
@@ -124,6 +147,7 @@ impl Admin {
                 color: if player.admin { theme::GOLD } else { theme::TEXT },
                 row: response.rect.size(),
                 grab: grabbed - response.rect.min,
+                clean,
             });
         }
         if response.hovered() && !Self::is_dragging(&response.ctx) {
@@ -156,7 +180,11 @@ impl Admin {
         if response.secondary_clicked() {
             Popup::open_id(&response.ctx, Popup::default_response_id(response));
         }
-        Popup::menu(response).show(content);
+        if clean {
+            clean::popup(response, content);
+        } else {
+            Popup::menu(response).show(content);
+        }
         order
     }
 
@@ -177,10 +205,12 @@ impl Admin {
         let ready = ui.ctx().animate_bool_with_time(id, dragging, 0.12);
         let lit = ui.ctx().animate_bool_with_time(id.with("encima"), over, 0.1);
         if ready > 0.0 {
+            let clean = DragAndDrop::payload::<Dragged>(ui.ctx()).is_some_and(|dragged| dragged.clean);
+            let radius = if clean { 21.0 } else { 6.0 };
             let color = theme::team(team);
-            ui.painter().rect_filled(column, 6.0, color.gamma_multiply(0.04 * ready + 0.14 * lit));
+            ui.painter().rect_filled(column, radius, color.gamma_multiply(0.04 * ready + 0.14 * lit));
             let edge = (1.0 + lit, color.gamma_multiply(0.35 * ready + 0.65 * lit));
-            ui.painter().rect_stroke(column, 6.0, edge, StrokeKind::Outside);
+            ui.painter().rect_stroke(column, radius, edge, StrokeKind::Outside);
         }
         if !over || !ui.input(|i| i.pointer.any_released()) {
             return None;
@@ -195,7 +225,7 @@ impl Admin {
         let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) else { return };
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         let painter = ui.ctx().layer_painter(LayerId::new(Order::Tooltip, Id::unique("arrastrado")));
-        let font = theme::bold(14.5);
+        let font = if dragged.clean { clean::strong(16.5) } else { theme::bold(14.5) };
         let name = WidgetText::from(RichText::new(&dragged.name).font(font.clone()).color(dragged.color));
         let name = name.into_galley(ui, Some(egui::TextWrapMode::Truncate), (dragged.row.x - 44.0).max(40.0), font);
         let chip = vec2(name.size().x + 48.0, dragged.row.y + 6.0);
@@ -203,8 +233,10 @@ impl Admin {
         let grab = vec2(dragged.grab.x.min(chip.x - 8.0), dragged.grab.y + 3.0);
         let rect = Rect::from_min_size(pointer - grab, chip);
         let shadow = Shadow { offset: [0, 5], blur: 14, spread: 0, color: Color32::from_black_alpha(130) };
-        painter.add(shadow.as_shape(rect, 8.0));
-        painter.rect(rect, 8.0, theme::RAISED, (1.0, theme::HOVER), StrokeKind::Inside);
+        let (radius, fill, edge) =
+            if dragged.clean { (24.0, clean::GLASS, clean::GLASS_HOVER) } else { (8.0, theme::RAISED, theme::HOVER) };
+        painter.add(shadow.as_shape(rect, radius));
+        painter.rect(rect, radius, fill, (1.0, edge), StrokeKind::Inside);
         if let Some(flag) = &dragged.flag {
             let at = rect.left_center() + vec2(9.0, 0.0);
             painter.text(at, Align2::LEFT_CENTER, flag, theme::flag(), Color32::WHITE);
@@ -212,99 +244,78 @@ impl Admin {
         painter.galley(pos2(rect.left() + 36.0, rect.center().y - name.size().y / 2.0), name, dragged.color);
     }
 
-    /// Límites y estadio. Quien no administra solo los ve. Devuelve si quiere guardar el mapa.
-    pub fn limits(&mut self, ui: &mut Ui, room: &Room, session: &Session, admin: bool) -> bool {
-        let stopped = room.game.is_none();
-        let row = |ui: &mut Ui, name: &str, content: &mut dyn FnMut(&mut Ui)| {
-            ui.horizontal(|ui| {
-                let left = ui.cursor().left();
-                ui.label(name);
-                ui.add_space((left + 90.0 - ui.cursor().left()).max(0.0));
-                content(ui);
-            });
-        };
-        for (name, unit, now, action) in [
-            (t("Tiempo"), " min", room.time_limit, Action::TimeLimit as fn(i32) -> Action),
-            (t("Goles"), "", room.score_limit, Action::ScoreLimit),
-        ] {
-            let text = |limit| if limit == 0 { t("Sin límite").into() } else { format!("{limit}{unit}") };
-            row(ui, name, &mut |ui| {
-                ui.add_enabled_ui(admin && stopped, |ui| {
-                    ComboBox::from_id_salt(name).selected_text(text(now)).width(100.0).show_ui(ui, |ui| {
-                        for limit in LIMITS {
-                            if ui.selectable_label(limit == now, text(limit)).clicked() && limit != now {
-                                session.command(&action(limit));
-                            }
-                        }
-                    });
-                });
-            });
-        }
-        let mut save = false;
-        row(ui, t("Estadio"), &mut |ui| {
-            let own = room.stadium.builtin.is_none();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if admin && ui.add_enabled(stopped, Button::new(t("Elegir"))).clicked() {
-                    self.pick_map();
-                }
-                save = own && ui.button(t("Guardar")).on_hover_text(t("En tu carpeta de mapas")).clicked();
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let name = RichText::new(maps::name(&room.stadium));
-                    let name = name.color(if own { theme::GOLD } else { theme::TEXT });
-                    ui.add(egui::Label::new(name).truncate());
-                });
-            });
-        });
-        save
+    /// Los dos límites de la partida.
+    pub fn limits(room: &Room) -> [Limit; 2] {
+        [
+            Limit { name: t("Tiempo"), unit: " min", now: room.time_limit, action: Action::TimeLimit },
+            Limit { name: t("Goles"), unit: "", now: room.score_limit, action: Action::ScoreLimit },
+        ]
     }
 
-    pub fn match_tools(ui: &mut Ui, room: &Room, session: &Session) {
+    /// Empezar o parar, y pausar. Con `symbols`, como en los botones de la web.
+    pub fn match_orders(room: &Room, symbols: bool) -> Vec<(&'static str, &'static str, Action)> {
         let Some(game) = &room.game else {
-            if ui.add(Button::new(t("▶  Empezar partida"))).clicked() {
-                session.command(&Action::StartGame);
-            }
-            return;
+            let text = if symbols { t("▶  Empezar partida") } else { t("Empezar partida") };
+            return vec![(text, "", Action::StartGame)];
         };
-        if ui.add(Button::new(t("■  Parar partida"))).clicked() {
-            session.command(&Action::StopGame);
-        }
         let paused = game.is_paused();
-        if ui.button(if paused { t("Seguir") } else { t("Pausa") }).on_hover_text("P").clicked() {
-            session.command(&Action::Pause(!paused));
-        }
+        vec![
+            (if symbols { t("■  Parar partida") } else { t("Parar partida") }, "", Action::StopGame),
+            (if paused { t("Seguir") } else { t("Pausa") }, "P", Action::Pause(!paused)),
+        ]
     }
 
-    /// Lo que solo puede cambiar quien creó la sala.
+    /// Lo que le pasa a la sala propia con HaxBall.
+    pub fn problem(session: &Session) -> Option<Rejection> {
+        session.hosted()?.problem
+    }
+
+    pub fn show_problem(&mut self, ui: &mut Ui, session: &Session) {
+        let Some(problem) = Self::problem(session) else { return };
+        let captcha = problem == Rejection::Captcha;
+        let text = if captcha {
+            t("HaxBall pide otro captcha para que entre gente nueva")
+        } else {
+            t("Sin conexión con HaxBall: los de dentro siguen jugando. Reintentando…")
+        };
+        ui.horizontal(|ui| {
+            ui.colored_label(theme::GOLD, text);
+            if captcha && ui.button(t("Resolverlo")).clicked() {
+                self.wants_token = true;
+            }
+        });
+    }
+
+    /// Lo que solo puede cambiar quien creó la sala, en una fila.
     pub fn own_room(&mut self, ui: &mut Ui, session: &Session) {
         let Some(hosted) = session.hosted() else { return };
-        if let Some(problem) = hosted.problem {
-            let text = if problem == Rejection::Captcha {
-                t("HaxBall pide otro captcha para que entre gente nueva")
-            } else {
-                t("Sin conexión con HaxBall: los de dentro siguen jugando. Reintentando…")
-            };
-            ui.horizontal_wrapped(|ui| {
-                ui.colored_label(theme::GOLD, text);
-                if problem == Rejection::Captcha && ui.button(t("Resolverlo")).clicked() {
-                    self.wants_token = true;
-                }
-            });
-        }
         ui.horizontal(|ui| {
             let text = hosted.password.as_ref().map_or(t("Sin contraseña").into(), |p| tr!("Contraseña: {}", p));
             ui.label(text);
             if ui.button(t("Cambiar")).clicked() {
                 self.password = Some(hosted.password.clone().unwrap_or_default());
             }
-            let mut captcha = hosted.captcha;
-            let tip = t("Quien entre tendrá que resolver un captcha. Sirve contra los bots");
-            if ui.checkbox(&mut captcha, t("Pedir captcha")).on_hover_text(tip).clicked() {
-                session.set_captcha(captcha);
-            }
-            if ui.button(t("Perdonar vetos")).on_hover_text(t("Los vetados podrán volver a entrar")).clicked() {
-                session.clear_bans();
-            }
+            self.door(ui, session, hosted.captcha);
         });
+    }
+
+    /// Lo mismo en un menú.
+    pub fn own_menu(&mut self, ui: &mut Ui, session: &Session) {
+        let Some(hosted) = session.hosted() else { return };
+        if ui.button(t("Cambiar contraseña")).clicked() {
+            self.password = Some(hosted.password.clone().unwrap_or_default());
+        }
+        self.door(ui, session, hosted.captcha);
+    }
+
+    fn door(&self, ui: &mut Ui, session: &Session, mut captcha: bool) {
+        let tip = t("Quien entre tendrá que resolver un captcha. Sirve contra los bots");
+        if ui.checkbox(&mut captcha, t("Pedir captcha")).on_hover_text(tip).clicked() {
+            session.set_captcha(captcha);
+        }
+        if ui.button(t("Perdonar vetos")).on_hover_text(t("Los vetados podrán volver a entrar")).clicked() {
+            session.clear_bans();
+        }
     }
 
     /// Las ventanas que se abren encima. Devuelve lo que haya que contar en el chat.
@@ -430,7 +441,7 @@ mod tests {
                 ui.columns(2, |columns| {
                     let label = egui::Label::new("jugador").sense(egui::Sense::click_and_drag());
                     let label = columns[0].add(label);
-                    orders.extend(admin.player(&label, room.player(3).unwrap(), 0));
+                    orders.extend(admin.player(&label, room.player(3).unwrap(), 0, false));
                     let column = egui::Rect::from_min_size(columns[1].max_rect().min, egui::vec2(100.0, 100.0));
                     orders.extend(Admin::drop_zone(&columns[1], column, Team::Blue));
                 });
