@@ -22,11 +22,19 @@
 - **Criar salas** e administrá-las, com mapas `.hbs`.
 - **Gravar partidas** e assistir de novo.
 - **Analisar suas partidas:** estatísticas, mapa de calor, evolução e dicas.
-- **Escolher o visual:** três modos gráficos, 18 placares, estádios em 3D no estilo de dez famosos e skins que só você vê.
+- **Escolher o visual:** três modos gráficos, 18 placares, estádios em 3D no estilo de dez famosos, skins que só você vê e as letras do seu jeito.
+- **Jogar em 3D:** bonecos com sua camisa e seu número em vez de fichas, cinco câmeras, até em primeira pessoa, e qualidade Leve, Média ou Máxima.
+- **Ver os gols de novo:** replay quando sai um gol e clipes que se salvam sozinhos.
 - **Controlar sua música** do Spotify, do navegador ou de uma pasta sua, sem sair do jogo.
 - **Usar no seu idioma:** espanhol, inglês ou português do Brasil.
 
 ![Uma partida](docs/imagenes/partida-pt.jpg)
+
+### O estádio em 3D
+
+![O estádio em 3D com bonecos](docs/imagenes/estadio.jpg)
+
+Vá em **Ajustes → Gráficos → Experimental** e ligue **Estádio 3D**. Na partida, **B** troca as fichas por bonecos e **V** passa de uma câmera para outra: Clássica, Televisão, À beira do campo, Atrás do seu jogador e Primeira pessoa. Se o PC não der conta, baixe a qualidade para Leve ou fique no Clássico, que é como começa.
 
 ## Instalar
 
@@ -61,9 +69,11 @@ Não é preciso desativar o antivírus. Se alguém pedir isso para instalar, nã
 | F9 | Gravar |
 | F11 | Tela cheia |
 | 0 a 7, ou a roda do mouse | Aproximar ou afastar a câmera |
+| V | Trocar de câmera, com o estádio 3D |
+| B | Fichas ou bonecos, com o estádio 3D |
 | Ctrl + C | Copiar o que você marcou no chat |
 
-As teclas de mover, chutar e da música podem ser trocadas em **Ajustes**. O idioma fica em **Ajustes → Tela**.
+As teclas de mover, chutar, da música e do estádio podem ser trocadas em **Ajustes**. O idioma fica em **Ajustes → Tela**.
 
 ## É seguro?
 

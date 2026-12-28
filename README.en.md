@@ -22,11 +22,19 @@
 - **Create rooms** and manage them, with `.hbs` maps.
 - **Record matches** and watch them again.
 - **Analyze your matches:** stats, heatmap, progress and tips.
-- **Choose how it looks:** three graphics modes, 18 scoreboards, 3D stadiums styled after ten famous grounds, and skins only you can see.
+- **Choose how it looks:** three graphics modes, 18 scoreboards, 3D stadiums styled after ten famous grounds, skins only you can see, and the lettering you like.
+- **Play in 3D:** figures with your shirt and number instead of discs, five cameras, even first person, and Light, Medium or Maximum quality.
+- **Watch goals again:** a replay when someone scores, and clips that save themselves.
 - **Control your music** from Spotify, your browser or a folder of your own, without leaving the game.
 - **Use it in your language:** Spanish, English or Brazilian Portuguese.
 
 ![A match](docs/imagenes/partida-en.jpg)
+
+### The 3D stadium
+
+![The 3D stadium with figures](docs/imagenes/estadio.jpg)
+
+Go to **Settings → Graphics → Experimental** and turn on **3D stadium**. Once in a match, **B** swaps the discs for figures and **V** goes from one camera to the next: Classic, Television, Pitch side, Behind your player and First person. If your PC struggles, lower the quality to Light or stay in Classic, which is how it starts.
 
 ## Install it
 
@@ -61,9 +69,11 @@ You don't need to turn off your antivirus. If someone asks you to do that to ins
 | F9 | Record |
 | F11 | Full screen |
 | 0 to 7, or the mouse wheel | Zoom the camera in or out |
+| V | Change camera, with the 3D stadium |
+| B | Discs or figures, with the 3D stadium |
 | Ctrl + C | Copy what you selected in the chat |
 
-You can change the move, kick and music keys in **Settings**. The language is in **Settings → Display**.
+You can change the move, kick, music and stadium keys in **Settings**. The language is in **Settings → Display**.
 
 ## Is it safe?
 

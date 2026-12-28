@@ -22,11 +22,19 @@
 - **Crear salas** y administrarlas, con mapas `.hbs`.
 - **Grabar partidas** y volver a verlas.
 - **Analizar tus partidas:** estadísticas, mapa de calor, evolución y consejos.
-- **Elegir cómo se ve:** tres modos gráficos, 18 marcadores, estadios en 3D al estilo de diez famosos y skins que solo ves tú.
+- **Elegir cómo se ve:** tres modos gráficos, 18 marcadores, estadios en 3D al estilo de diez famosos, skins que solo ves tú y las letras a tu gusto.
+- **Jugar en 3D:** muñecos con tu camiseta y tu número en vez de fichas, cinco cámaras, hasta en primera persona, y calidad Ligera, Media o Máxima.
+- **Ver los goles otra vez:** repetición al marcar y clips que se guardan solos.
 - **Controlar tu música** de Spotify, del navegador o de una carpeta tuya, sin salir del juego.
 - **Usarlo en tu idioma:** español, inglés o portugués de Brasil.
 
 ![Una partida](docs/imagenes/partida-es.jpg)
+
+### El estadio en 3D
+
+![El estadio en 3D con muñecos](docs/imagenes/estadio.jpg)
+
+Elige **Ajustes → Gráficos → Experimental** y enciende **Estadio 3D**. Ya en la partida, **B** cambia las fichas por muñecos y **V** pasa de una cámara a otra: Clásica, Televisión, A pie de campo, Detrás de tu jugador y Primera persona. Si tu PC va justo, baja la calidad a Ligera o quédate en Clásico, que es como empieza.
 
 ## Instalarlo
 
@@ -61,9 +69,11 @@ No hace falta desactivar el antivirus. Si alguien te lo pide para instalar esto,
 | F9 | Grabar |
 | F11 | Pantalla completa |
 | 0 a 7, o la rueda del ratón | Acercar o alejar la cámara |
+| V | Cambiar de cámara, con el estadio 3D |
+| B | Fichas o muñecos, con el estadio 3D |
 | Ctrl + C | Copiar lo marcado en el chat |
 
-Las de moverte, patear y la música se cambian en **Ajustes**. El idioma está en **Ajustes → Pantalla**.
+Las de moverte, patear, la música y el estadio se cambian en **Ajustes**. El idioma está en **Ajustes → Pantalla**.
 
 ## ¿Es seguro?
 
