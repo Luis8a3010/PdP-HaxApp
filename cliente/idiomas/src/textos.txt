@@ -3087,3 +3087,63 @@ Faça um gol em qualquer sala e ele aparece aqui.
 ¿Seguro?
 Sure?
 Tem certeza?
+Clásica
+Classic
+Clássica
+Televisión
+Television
+Televisão
+A pie de campo
+Pitch side
+À beira do campo
+Detrás de tu jugador
+Behind your player
+Atrás do seu jogador
+Primera persona
+First person
+Primeira pessoa
+Cambiar de cámara
+Change camera
+Trocar de câmera
+Fichas o muñecos
+Discs or figures
+Fichas ou bonecos
+Las cámaras y los muñecos son del estadio 3D: Ajustes, Gráficos
+Cameras and figures belong to the 3D stadium: Settings, Graphics
+As câmeras e os bonecos são do estádio 3D: Ajustes, Gráficos
+Cámara: {}
+Camera: {}
+Câmera: {}
+Muñecos
+Figures
+Bonecos
+Fichas
+Discs
+Fichas
+Al jugar se cambia con una tecla: V, si no la has cambiado
+You can change it with a key while playing: V, unless you changed it
+Durante o jogo muda com uma tecla: V, se você não a trocou
+Calidad
+Quality
+Qualidade
+Ligera
+Light
+Leve
+Media
+Medium
+Média
+Ligera para equipos modestos, máxima para tarjetas potentes
+Light for modest PCs, maximum for powerful graphics cards
+Leve para PCs modestos, máxima para placas potentes
+Minimapa
+Minimap
+Minimapa
+Teclas según la cámara
+Keys follow the camera
+Teclas conforme a câmera
+Arriba es hacia delante, mires donde mires
+Up means forward, wherever you look
+Para cima é para a frente, olhe para onde olhar
+Máxima
+Maximum
+Máxima

@@ -24,7 +24,7 @@ use super::{
     team_color,
 };
 use crate::{
-    arena::Extra,
+    arena::{Director, Extra},
     brush::{blades, glow, white},
     chat::readable,
     lettering::write_name,
@@ -349,6 +349,8 @@ pub struct Effects {
     kicks: Vec<(Instant, i32)>,
     scored: Option<Team>,
     goal: Option<Burst>,
+    /// La cámara del estadio.
+    director: Director,
     born: Instant,
 }
 
@@ -363,6 +365,7 @@ impl Default for Effects {
             kicks: Vec::new(),
             scored: None,
             goal: None,
+            director: Director::default(),
             born: Instant::now(),
         }
     }
@@ -378,6 +381,11 @@ impl Effects {
     /// Este jugador ha hecho una fake.
     pub fn fake(&mut self, player: i32) {
         self.motion.faked(player);
+    }
+
+    /// Los octavos de vuelta que lleva dados la cámara. Con la de siempre, ninguno.
+    pub fn eighth(&self) -> u8 {
+        self.director.eighth()
     }
 
     pub fn goal(&mut self, scorer: Team) {

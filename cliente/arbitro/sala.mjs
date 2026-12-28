@@ -1,5 +1,5 @@
 // Una sala de verdad, con node-haxball de anfitrión, sin salir de este PC:
-//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n|archivo.hbs] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha] [--agitada carpeta [--trucos a,b]] [--cortes ms] [--saltos ms] [--goles ms]
+//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n|archivo.hbs] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha] [--agitada carpeta [--trucos a,b]] [--cortes ms] [--saltos ms] [--goles ms] [--dorsales]
 // Hace también de servidor de conexión. Con --retraso o --perdida, los paquetes pasan por un
 // intermediario que los atrasa y descarta. Con --captcha la sala pide un permiso, que da una
 // página local con la misma forma que la de HaxBall. Con --agitada pasa de todo a la vez, como en las
@@ -19,7 +19,8 @@ const { values: options } = parseArgs({
   options: {
     clave: { type: 'string' }, mapa: { type: 'string', default: '0' }, retraso: { type: 'string', default: '0' },
     perdida: { type: 'string', default: '0' }, cortes: { type: 'string', default: '0' }, saltos: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' },
-    captcha: { type: 'boolean' }, agitada: { type: 'string' }, trucos: { type: 'string' }, goles: { type: 'string', default: '0' }
+    captcha: { type: 'boolean' }, agitada: { type: 'string' }, trucos: { type: 'string' }, goles: { type: 'string', default: '0' },
+    dorsales: { type: 'boolean' }
   }
 })
 // --- Anfitrión.
@@ -55,6 +56,12 @@ Room.create({ name: 'Sala local ñ', password: options.clave ?? null, showInRoom
     for (const id of bots) {
       room.fakePlayerJoin(id, `bot ${id}`, 'es', '🙂', 'x', 'x')
       room.setPlayerTeam(id, 1 + (id % 2))
+    }
+    // Con --dorsales, camisetas a rayas y cada bot con su número.
+    if (options.dorsales) {
+      room.setTeamColors(1, 0, 0xffffff, 0xb0202a, 0x18326e, 0xb0202a)
+      room.setTeamColors(2, 60, 0x1c2a50, 0xf4f4f4, 0x9ec7ee)
+      for (const id of bots) room.fakeSetPlayerAvatar(String((id * 7) % 23 + 1), id)
     }
     room.startGame()
     // Los bots persiguen la pelota, para que haya toques y goles.

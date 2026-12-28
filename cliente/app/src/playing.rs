@@ -4,6 +4,7 @@ use idiomas::{t, tr};
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::Ordering},
+    time::Instant,
 };
 
 use egui::{
@@ -84,6 +85,8 @@ pub struct Playing {
     covered: f32,
     effects: Effects,
     glide: Glide,
+    /// Lo último que se cambió con una tecla.
+    sight: Option<(String, Instant)>,
     /// La repetición del último gol.
     encore: Option<Encore>,
     /// Se tienen a mano los últimos segundos de la partida.
@@ -133,6 +136,7 @@ impl Playing {
             covered: 0.0,
             effects: Effects::default(),
             glide: Glide::default(),
+            sight: None,
             encore: None,
             reel: false,
             time: 0.0,
@@ -233,6 +237,10 @@ impl Playing {
         }
     }
 
+    pub fn tell_sight(&mut self, news: String) {
+        self.sight = Some((news, Instant::now()));
+    }
+
     /// Devuelve si el jugador quiere salir.
     pub fn show(&mut self, ui: &mut Ui, shared: &Shared, settings: &mut Settings) -> bool {
         // Sin esto `egui` supone 60 imágenes por segundo al medir el tiempo entre dos.
@@ -255,6 +263,8 @@ impl Playing {
         let clear = Rect::from_min_max(full.min + size(0.0, hud::BAR), pos2(full.right(), chat.top()));
         let veiled = self.is_veiled(&room, clear, settings);
         self.draw_field(ui, &room, me, clear, chat, settings, veiled);
+        let turns = settings.mode == Mode::Experimental && settings.extra.stadium && settings.extra.steer;
+        shared.steer(None, Some(if turns { self.effects.eighth() } else { 0 }));
         let link = self.session.monitor();
         let health = self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0), &link);
         if health.clicked() {
@@ -501,6 +511,7 @@ impl Playing {
         if let Some(quake) = &self.quake {
             quake.light(&painter);
         }
+        self.sight.take_if(|(news, at)| !hud::notice(&painter, clear, news, at.elapsed().as_secs_f32()));
         if veiled {
             room::veil(&painter, ui.max_rect(), clear.bottom(), whole.is_some());
         }
@@ -658,7 +669,7 @@ const LOW: f32 = 380.0;
 const SIDE: f32 = 116.0;
 
 /// Las teclas de cada cosa, para quien entra por primera vez.
-fn help(settings: &Settings) -> [String; 2] {
+fn help(settings: &Settings) -> Vec<String> {
     let actions = keys::ACTIONS.iter().map(|(action, name)| {
         let name = t(name);
         let used = settings.controls.game.iter().filter(|(_, a)| a == action);
@@ -666,7 +677,17 @@ fn help(settings: &Settings) -> [String; 2] {
         format!("{name}: {}", if used.is_empty() { t("sin tecla").into() } else { used.join(", ") })
     });
     let actions: Vec<_> = actions.collect();
-    [actions.join(" · "), t("Enter o Tab: escribir · Esc: sala y ajustes · 0 a 7 o la rueda: acercar").into()]
+    let mut lines =
+        vec![actions.join(" · "), t("Enter o Tab: escribir · Esc: sala y ajustes · 0 a 7 o la rueda: acercar").into()];
+    if settings.mode == Mode::Experimental && settings.extra.stadium {
+        let sights = keys::SIGHTS.iter().filter_map(|(sight, _, name)| {
+            let (key, _) = settings.controls.sights.iter().find(|(_, own)| own == sight)?;
+            Some(format!("{}: {}", t(name), keys::label(*key)))
+        });
+        lines.push(sights.collect::<Vec<_>>().join(" · "));
+        lines.retain(|line| !line.is_empty());
+    }
+    lines
 }
 
 /// El tirador de encima del chat: se arrastra para cambiar su alto.

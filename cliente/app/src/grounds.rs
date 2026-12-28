@@ -16,6 +16,7 @@ use crate::{
     dresser::moved,
     field::{Shot, depth::Effects},
     look::{Look, Mode},
+    options::sights,
     settings::Settings,
     skin::Wardrobe,
 };
@@ -203,6 +204,9 @@ impl Grounds {
         toggle(ui, &mut on, t("Estadio 3D"), t("Apagado, se juega solo con la cancha"));
         if on != settings.extra.stadium {
             settings.set_arena(on);
+        }
+        if on {
+            sights(ui, &mut settings.extra);
         }
         if arena::broken() {
             ui.label(RichText::new(t("Tu tarjeta gráfica no puede con el estadio 3D")).color(BAD));

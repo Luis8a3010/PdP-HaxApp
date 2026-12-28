@@ -24,6 +24,7 @@ use crate::{
     clean,
     create::{self, Create},
     discord::{self, Doing, Presence},
+    keys::Sight,
     lobby::{Choice, Lobby},
     lock,
     menu::{Around, Menu},
@@ -194,6 +195,15 @@ impl Screen {
         self.settings.zoom = settings::zoom(key);
     }
 
+    /// Otra cámara del estadio, u otra manera de ver a los jugadores.
+    pub fn change_sight(&mut self, sight: Sight) {
+        let news = self.settings.change_sight(sight);
+        self.save();
+        if let Some(game) = &mut self.game {
+            game.tell_sight(news);
+        }
+    }
+
     /// Antes de cerrar el programa: nada se queda a medias.
     pub fn quit(&mut self) {
         self.leave(None);
@@ -299,6 +309,8 @@ impl Screen {
             game.update(&egui::Context::default(), &self.settings, &mut self.saving, true);
         }
         self.shared.set_session(None);
+        // En la próxima sala, las teclas empiezan sin girar.
+        self.shared.steer(None, Some(0));
         for busy in [&self.shared.typing, &self.shared.changing, &self.shared.capturing] {
             busy.store(false, Ordering::Relaxed);
         }

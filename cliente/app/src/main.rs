@@ -128,6 +128,8 @@ pub struct Shared {
     /// Los ajustes esperan una tecla, y la que se pulsó.
     pub capturing: AtomicBool,
     pub captured: Mutex<Option<KeyCode>>,
+    /// Las teclas de jugar que se tienen pulsadas, y los octavos de vuelta que lleva dados la cámara.
+    steer: Mutex<(i32, u8)>,
     pub trial: Option<Trial>,
     /// Lo escrito por otros programas, como el panel de emoticonos.
     written: Mutex<String>,
@@ -145,6 +147,19 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Shared {
     fn session(&self) -> Option<Arc<Session>> {
         lock(&self.session).clone()
+    }
+
+    /// Manda a la sala lo que se tiene pulsado, girado con la cámara. Cada hilo cuenta lo suyo.
+    pub fn steer(&self, held: Option<i32>, eighths: Option<u8>) {
+        let mut steer = lock(&self.steer);
+        let old = keys::turned(steer.0, steer.1);
+        *steer = (held.unwrap_or(steer.0), eighths.unwrap_or(steer.1));
+        let new = keys::turned(steer.0, steer.1);
+        if new != old
+            && let Some(session) = self.session()
+        {
+            session.set_input(new);
+        }
     }
 
     pub fn set_session(&self, session: Option<Arc<Session>>) {
@@ -184,11 +199,11 @@ struct App {
 
 impl App {
     fn send_input(&self, input: Option<i32>) {
-        if let (Some(input), Some(session)) = (input, self.shared.session()) {
+        if input.is_some() {
             if self.shared.measuring() {
                 lock(&self.shared.meter).key(Instant::now());
             }
-            session.set_input(input);
+            self.shared.steer(input, None);
         }
     }
 
@@ -263,6 +278,12 @@ impl App {
                 && lock(&shared.controls).is_free(code) =>
             {
                 self.tell(Message::Camera(number));
+                false
+            }
+            _ if let Some(sight) = lock(&shared.controls).sight(code) => {
+                if !repeat {
+                    self.tell(Message::Sight(sight));
+                }
                 false
             }
             // El resto no llega a la interfaz: el espacio, por ejemplo, pulsaría un botón.
@@ -436,6 +457,7 @@ fn main() {
         controls: Mutex::default(),
         capturing: AtomicBool::new(false),
         captured: Mutex::default(),
+        steer: Mutex::default(),
         trial: Trial::from_args(std::env::args()),
         written: Mutex::default(),
         drawing: Mutex::default(),

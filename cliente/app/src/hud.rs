@@ -13,6 +13,7 @@ use red::scorer::Author;
 use crate::{
     board::{self, Board, Facts, Style, Tick},
     chat::readable,
+    clean::strong,
     field,
     look::{Look, Mode},
     skin::Wardrobe,
@@ -122,6 +123,21 @@ pub fn paused(painter: &Painter, clear: Rect, pause: i32) {
         let bar = Rect::from_center_size(clear.center() + size(0.0, clear.height() * 0.3), size(left, 14.0));
         painter.rect_filled(bar, 0.0, Color32::WHITE);
     }
+}
+
+/// Lo que se acaba de cambiar con una tecla, arriba en el centro. `since` son los segundos que lleva puesto.
+pub fn notice(painter: &Painter, clear: Rect, words: &str, since: f32) -> bool {
+    const LAST: f32 = 1.7;
+    let share = (since / 0.12).min((LAST - since) / 0.3).clamp(0.0, 1.0);
+    let galley = painter.layout(words.into(), strong(18.0), Color32::WHITE, (clear.width() - 80.0).max(100.0));
+    let area = Rect::from_center_size(pos2(clear.center().x, clear.top() + 86.0), galley.size() + size(40.0, 18.0));
+    painter.rect_filled(area, area.height() / 2.0, Color32::from_black_alpha(190).gamma_multiply(share));
+    painter.galley_with_override_text_color(
+        area.center() - galley.size() / 2.0,
+        galley,
+        Color32::WHITE.gamma_multiply(share),
+    );
+    since < LAST
 }
 
 /// Minutos y segundos.

@@ -25,7 +25,7 @@ use crate::{
         Shot,
         depth::{Effects, Style},
     },
-    keys::{ACTIONS, Controls, label},
+    keys::{ACTIONS, Controls, SIGHTS, Sight, label},
     lettering::{self, CHAT_SIZE, Lettering},
     lock,
     look::{Depth, Look, MODES, Mode, NAME_SIZE, STRIPE, STYLES},
@@ -42,6 +42,7 @@ enum Wanted {
     Game(i32),
     /// Un atajo de chat nuevo.
     Message,
+    Sight(Sight),
 }
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -361,6 +362,7 @@ impl Options {
         }
         let assigned = match wanted {
             Wanted::Game(action) => settings.controls.assign(key, action),
+            Wanted::Sight(sight) => settings.controls.assign_sight(key, sight),
             Wanted::Message => {
                 let text = self.new_message.trim().to_owned();
                 let assigned = settings.controls.assign_message(key, text);
@@ -397,6 +399,18 @@ impl Options {
             });
             ui.add_space(6.0);
         }
+        ui.label(RichText::new(t("Estadio 3D")).font(strong(17.0)));
+        for (sight, _, name) in SIGHTS {
+            row(ui, t(name), "", 200.0, |ui| {
+                let own = settings.controls.sights.iter().find(|(_, own)| *own == sight).map(|(key, _)| label(*key));
+                let waiting = self.wanted == Some(Wanted::Sight(sight));
+                let text = if waiting { t("Pulsa una tecla…").into() } else { own.unwrap_or(t("Sin tecla").into()) };
+                if word(ui, &text, waiting, strong(15.5)).clicked() {
+                    self.want(Wanted::Sight(sight), shared);
+                }
+            });
+        }
+        ui.add_space(6.0);
         if self.key_problem {
             ui.colored_label(BAD, t("Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso"));
         }
@@ -404,6 +418,7 @@ impl Options {
             settings.controls.game = Controls::default().game;
             let used = settings.controls.game.clone();
             settings.controls.messages.retain(|(key, _)| used.iter().all(|(k, _)| k != key));
+            settings.controls.sights.retain(|(key, _)| used.iter().all(|(k, _)| k != key));
         }
         ui.weak(t(
             "Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa, y los números del 0 al 7 o la rueda acercan la cámara.",
@@ -810,6 +825,7 @@ fn arena(ui: &mut Ui, settings: &mut Settings) {
             }
         });
     });
+    sights(ui, extra);
     if !extra.unlocked() {
         row(ui, "DLSS 5", t("En pruebas. Hace falta una clave"), 230.0, |ui| {
             let edit = TextEdit::singleline(&mut extra.key).password(true).char_limit(40).margin(EDIT);
@@ -834,6 +850,33 @@ fn arena(ui: &mut Ui, settings: &mut Settings) {
     row(ui, t("Estado de DLSS 5"), "", 230.0, |ui| {
         ui.label(RichText::new(word).font(strong(16.0)).color(color));
     });
+}
+
+/// Cómo se ve la partida dentro del estadio.
+pub fn sights(ui: &mut Ui, extra: &mut arena::Extra) {
+    let people = [(false, t("Fichas")), (true, t("Muñecos"))];
+    choice(ui, &mut extra.people, &people, t("Jugadores"), "");
+    row(ui, t("Cámara"), t("Al jugar se cambia con una tecla: V, si no la has cambiado"), 230.0, |ui| {
+        ComboBox::from_id_salt("camara-estadio").selected_text(extra.view.name()).width(210.0).show_ui(ui, |ui| {
+            for (view, ..) in arena::VIEWS {
+                ui.selectable_value(&mut extra.view, view, view.name());
+            }
+        });
+    });
+    let qualities = arena::QUALITIES.map(|(quality, _, name)| (quality, t(name)));
+    choice(
+        ui,
+        &mut extra.quality,
+        &qualities,
+        t("Calidad"),
+        t("Ligera para equipos modestos, máxima para tarjetas potentes"),
+    );
+    if extra.view != arena::View::Classic {
+        toggle(ui, &mut extra.map, t("Minimapa"), "");
+    }
+    if extra.view.follows() {
+        toggle(ui, &mut extra.steer, t("Teclas según la cámara"), t("Arriba es hacia delante, mires donde mires"));
+    }
 }
 
 /// Una jugada quieta donde se ve cada cambio.

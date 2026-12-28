@@ -24,6 +24,10 @@ uniform int kitCount;
 uniform float reach;
 uniform mat3 spin;
 uniform float lit, party, stand;
+uniform int taps, casts;             // cuántas veces se mira cada sombra y cuántos focos la hacen
+uniform float haze;
+// Un muñeco: tres colores de camiseta, pantalón, medias, botas, piel, pelo y número, y luego franjas, giro, dibujo y cifra.
+uniform vec4 wear[10];
 
 const float PI = 3.14159265;
 
@@ -49,17 +53,18 @@ float ggx(vec3 n, vec3 v, vec3 l, float rough, float base) {
 }
 
 float seen(int i, vec3 p, vec3 n) {
-    if (shade <= 0.0) return 1.0;
+    if (shade <= 0.0 || i >= casts) return 1.0;
     vec4 q = lamps[i] * vec4(p + n * 0.9, 1.0);
     vec3 s = q.xyz / q.w * 0.5 + 0.5;
     if (any(greaterThan(abs(s.xy - 0.5), vec2(0.5))) || s.z > 1.0) return 1.0;
     float turn = hash(gl_FragCoord.xy) * 6.2832, sum = 0.0;
     mat2 r = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
-    for (int k = 0; k < 8; k++) {
-        float a = float(k) * 2.4, w = sqrt((float(k) + 0.5) / 8.0);
-        sum += texture(shadows, vec4(s.xy + r * vec2(cos(a), sin(a)) * w * 1.7 / 2048.0, float(i), s.z - 0.00025));
+    float wide = 1.7 / float(textureSize(shadows, 0).x);
+    for (int k = 0; k < taps; k++) {
+        float a = float(k) * 2.4, w = sqrt((float(k) + 0.5) / float(taps));
+        sum += texture(shadows, vec4(s.xy + r * vec2(cos(a), sin(a)) * w * wide, float(i), s.z - 0.00025));
     }
-    return mix(1.0, sum / 8.0, shade);
+    return mix(1.0, sum / float(taps), shade);
 }
 
 // La luz que falta donde dos cosas se tocan.
@@ -97,8 +102,11 @@ vec3 lamp(vec3 p, vec3 n, vec3 albedo, float rough, float base, float round) {
     return sum + sky * edge * open * 0.8;
 }
 
+// Se pinta una brizna: su color sale entero del sitio donde nace.
+bool leaf = false;
+
 float lane(vec2 p) {
-    float cut = max(fwidth(p.x) / turf.y, 0.02);
+    float cut = leaf ? 0.02 : max(fwidth(p.x) / turf.y, 0.02);
     float s = p.x / turf.y;
     return smoothstep(-cut, cut, sin(s * PI) * 0.32);
 }
@@ -108,7 +116,7 @@ vec3 court(inout vec3 n, out float rough, out float base) {
     float out_ = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - turf.w;
     float in_ = smoothstep(0.7, -0.7, out_);
     vec3 color = mix(around.rgb, inside.rgb, in_);
-    float fine = clamp(1.4 - fwidth(p.x) * 0.7, 0.0, 1.0);
+    float fine = leaf ? 0.0 : clamp(1.4 - fwidth(p.x) * 0.7, 0.0, 1.0);
     if (floorKind == 1) {
         float wide = clouds(p * 0.011), mid = clouds(p * 0.07 + 11.0);
         // Las briznas, tumbadas hacia un lado o hacia otro según la franja.
@@ -184,6 +192,129 @@ vec3 board() {
     vec3 back = mix(team * 0.16, team * 0.5, wave * smoothstep(12.0, 0.0, cell.y));
     vec3 gold = mix(vec3(1.0), vec3(1.0, 0.72, 0.2), step(0.5, party) * (0.5 + 0.5 * sin(time * 16.0)));
     return mix(back, gold * 1.5, on) * dotted * mix(1.4, 2.3, night);
+}
+
+// Tuerce la luz como si la superficie tuviera ese relieve.
+vec3 bump(vec3 n, float h) {
+    vec3 dx = dFdx(place), dy = dFdy(place), a = cross(dy, n), b = cross(n, dx);
+    float det = dot(dx, a);
+    return normalize(abs(det) * n - sign(det) * (dFdx(h) * a + dFdy(h) * b));
+}
+
+float stroke(vec2 p, vec2 a, vec2 b) {
+    vec2 d = b - a, q = p - a;
+    return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0));
+}
+
+// Lo lejos que queda una cifra de camiseta. Mide 1 de ancho y 2 de alto, con el centro en el cero.
+float figure(vec2 p, int n) {
+    const int on[10] = int[10](0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f);
+    if (n == 1) return min(stroke(p, vec2(0.08, -0.92), vec2(0.08, 0.92)), stroke(p, vec2(0.08, 0.92), vec2(-0.26, 0.62)));
+    if (n == 7) return min(stroke(p, vec2(-0.46, 0.92), vec2(0.46, 0.92)), stroke(p, vec2(0.46, 0.92), vec2(-0.1, -0.92)));
+    vec2 k[6] = vec2[6](vec2(-0.46, 0.92), vec2(0.46, 0.92), vec2(-0.46, 0.0), vec2(0.46, 0.0), vec2(-0.46, -0.92), vec2(0.46, -0.92));
+    int bits = on[n];
+    float far = 9.0;
+    if ((bits & 1) != 0) far = min(far, stroke(p, k[0], k[1]));
+    if ((bits & 2) != 0) far = min(far, stroke(p, k[0], k[2]));
+    if ((bits & 4) != 0) far = min(far, stroke(p, k[1], k[3]));
+    if ((bits & 8) != 0) far = min(far, stroke(p, k[2], k[3]));
+    if ((bits & 16) != 0) far = min(far, stroke(p, k[2], k[4]));
+    if ((bits & 32) != 0) far = min(far, stroke(p, k[3], k[5]));
+    if ((bits & 64) != 0) far = min(far, stroke(p, k[4], k[5]));
+    return far;
+}
+
+float number(vec2 p, int n) {
+    if (n < 10) return figure(p, n);
+    return min(figure(p + vec2(0.76, 0.0), n / 10), figure(p - vec2(0.76, 0.0), n % 10));
+}
+
+// La tela de la camiseta: `p` va de -1 a 1 a lo ancho y a lo alto, y `y` crece hacia abajo.
+vec3 shirt(vec2 p) {
+    int kind = int(wear[9].z + 0.5);
+    vec3 a = wear[0].rgb, b = wear[1].rgb;
+    if (kind == 0) {
+        float across = dot(p, vec2(cos(wear[9].y), sin(wear[9].y)));
+        int many = int(wear[9].x + 0.5);
+        return wear[clamp(int((across * 0.5 + 0.5) * float(many)), 0, max(many - 1, 0))].rgb;
+    }
+    float on = 0.0;
+    if (kind == 1) on = step(0.5, fract((p.x + 1.0) * 1.75 + 0.25));
+    else if (kind == 2) on = step(abs(p.x - p.y) , 0.42);
+    else if (kind == 3) on = step(0.0, p.x);
+    else if (kind == 4) on = step(abs(p.y + 0.1), 0.34);
+    else if (kind == 5) on = step(0.5, fract(p.y * 2.2 + 0.1));
+    else if (kind == 6) on = step(0.0, p.x * p.y);
+    else if (kind == 7) on = step(0.5, fract((p.y + abs(p.x) * 0.7) * 1.6));
+    else if (kind == 8) on = step(p.y + abs(p.x) * 0.9, -0.28);
+    else if (kind == 9) return mix(a, b, smoothstep(0.35, 0.68, clouds(p * 3.2 + 9.0)));
+    else on = step(0.86, abs(p.y));
+    return mix(a, b, on);
+}
+
+vec3 body(inout vec3 n, vec3 v, out float rough, out float round_) {
+    int part = int(data.w + 0.5);
+    float x = data.x, z = data.y, y = tint.z, back = -tint.x, inner = tint.y;
+    vec3 color = wear[6].rgb;
+    rough = 0.72;
+    round_ = 0.28;
+    if (part == 0 || part == 8) {
+        vec2 p = part == 0 ? vec2(x / 5.6, (32.0 - z) / 9.0) : vec2(sign(x) * 0.96, (32.0 - z) / 9.0);
+        color = shirt(p);
+        // El vivo del cuello, el del bajo y el de la manga.
+        vec3 trim = int(wear[9].z + 0.5) == 0 ? wear[3].rgb : wear[1].rgb;
+        float edge = part == 0 ? max(step(39.6, z), step(z, 23.2)) : step(z, 33.1);
+        color = mix(color, trim, edge * 0.85);
+        int own = int(wear[9].w);
+        if (part == 0 && own >= 0) {
+            float soft = max(fwidth(x) * 0.6, 0.03);
+            // Grande en la espalda y pequeño en el pecho.
+            vec2 q = back > 0.0 ? vec2(x, z - 33.2) / 2.75 : vec2(-x - 1.9, z - 35.4) / 0.95;
+            float scale = back > 0.0 ? 2.75 : 0.95;
+            float far = abs(back) > 0.25 ? number(q, own) : 9.0;
+            vec3 rim = dot(wear[8].rgb, vec3(0.33)) > 0.2 ? vec3(0.02) : vec3(0.85);
+            color = mix(color, rim, smoothstep(soft, -soft, (far - 0.30) * scale) * 0.75);
+            color = mix(color, wear[8].rgb, smoothstep(soft, -soft, (far - 0.19) * scale));
+        }
+        // Las arrugas de la tela.
+        float fold = noise(vec2(x * 0.55 + z * 0.35, z * 0.9 - x * 0.2)) * 0.8 + noise(vec2(x * 1.3 - z * 0.5, z * 0.4 + y)) * 0.5;
+        n = bump(n, fold * 0.42);
+        rough = 0.8;
+    } else if (part == 1) {
+        color = wear[3].rgb;
+        float side = smoothstep(4.6, 4.9, abs(x)) * step(abs(y), 0.8);
+        color = mix(color, wear[0].rgb, max(side, step(z, 16.2)) * 0.8);
+        n = bump(n, noise(vec2(x * 0.9, z * 0.5 + y * 0.4)) * 0.5);
+        rough = 0.82;
+    } else if (part == 2) {
+        color = mix(wear[4].rgb, wear[0].rgb, step(8.7, z) * step(z, 9.7));
+        n = bump(n, sin(z * 9.0) * 0.012);
+        rough = 0.9;
+    } else if (part == 4) {
+        color = wear[7].rgb * (0.7 + 0.6 * noise(vec2(atan(y, x) * 14.0, z * 1.4)));
+        rough = 0.74;
+        round_ = 0.4;
+    } else if (part == 5) {
+        color = mix(wear[5].rgb, vec3(0.03), step(z, 0.42));
+        color = mix(color, vec3(0.85), step(abs(y - 1.6), 0.25) * step(1.0, z) * 0.9);
+        rough = 0.28;
+        round_ = 0.0;
+    } else if (part == 6) {
+        color = vec3(0.72);
+        rough = 0.2;
+    } else if (part == 7) {
+        color = vec3(0.022, 0.014, 0.01);
+        rough = 0.12;
+    } else if (part == 9) {
+        color *= vec3(0.82, 0.52, 0.5);
+        rough = 0.45;
+    } else {
+        // La piel deja pasar algo de luz, y brilla un poco.
+        color *= mix(vec3(1.0), vec3(1.08, 0.9, 0.86), noise(vec2(x * 1.7, z * 1.7)) * 0.5);
+        rough = 0.52;
+        round_ = 0.42;
+    }
+    return color * inner;
 }
 
 void main() {
@@ -300,6 +431,20 @@ void main() {
         // Por debajo le llega la luz del campo.
         if (facing.z < 0.0) extraLight = albedo * mix(0.1, 0.16, night);
         else extraLight = albedo * 0.05 * night;
+    } else if (matter == 17) {
+        albedo = body(n, v, rough, round_);
+        // Un borde de luz que lo separa del fondo.
+        extraLight = (albedo * 0.5 + 0.03) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * mix(0.55, 0.32, night) * smoothstep(4.0, 24.0, place.z);
+    } else if (matter == 18) {
+        vec3 up = n;
+        leaf = true;
+        n = normalize(facing);
+        // De lejos se confunde con el suelo; de cerca, la punta es más clara que el pie.
+        float near = 1.0 - smoothstep(120.0, 430.0, length(eye - place));
+        albedo = court(up, rough, base) * mix(1.0, mix(0.6, 1.42, data.x) * (0.8 + data.y * 0.4), near);
+        n = normalize(mix(up, n, 0.5));
+        rough = 0.7;
+        glare = 0.05;
     } else if (matter == 10) {
         light = vec4(mix(vec3(0.5), vec3(15.0, 13.8, 11.6), night), 1.0);
     } else if (matter == 11) {
@@ -307,6 +452,10 @@ void main() {
     }
     else if (matter == 16) light = vec4(tint.rgb * mix(0.35, 1.0, night), 1.0);
     if (matter != 4 && matter != 10 && matter != 11 && matter != 16) light = vec4(lamp(place, n, albedo, rough, base, round_) + extraLight, 1.0);
+    if (haze > 0.0 && matter != 11) {
+        float far = length(eye - place) / 5200.0;
+        light.rgb = mix(light.rgb, mix(vec3(0.72, 0.84, 1.0), vec3(0.055, 0.047, 0.05), night), haze * (1.0 - exp(-far * far)));
+    }
     motion = (old.xy / old.w - now.xy / now.w) * 0.5 * screen;
     depth = gl_FragCoord.z;
 }

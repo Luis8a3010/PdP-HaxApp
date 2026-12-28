@@ -474,7 +474,8 @@ pub(super) fn raise(set: &mut Set, venue: Venue, bounds: Size, teams: [Color32; 
                     at(a, na, row.from, row.high),
                 ];
                 let high = row.high - row.low;
-                let uv = [[sa, 0.0], [sb, 0.0], [sb, high], [sa, high]];
+                // Se lee desde el campo, de izquierda a derecha.
+                let uv = [[-sa, 0.0], [-sb, 0.0], [-sb, high], [-sa, high]];
                 match row.band {
                     Some(Band::Screen) => into.quad(wall, face, [1.0; 4], uv, Matter::Board, 4.0),
                     Some(Band::Boxes) => into.quad(wall, face, shade(plan.shell, 0.5), uv, Matter::Boxes, 0.0),

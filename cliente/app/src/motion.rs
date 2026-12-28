@@ -100,10 +100,6 @@ impl Motion {
         self.faked.push(player);
     }
 
-    pub fn bodies(&self) -> &[Body] {
-        &self.bodies
-    }
-
     pub fn body(&self, player: i32) -> Option<&Body> {
         self.bodies.iter().find(|body| body.id == player)
     }

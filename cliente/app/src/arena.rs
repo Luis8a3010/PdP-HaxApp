@@ -3,7 +3,9 @@
 //! Aquí se decide qué hay y dónde; `engine` lo dibuja y `neural` le pasa la imagen a DLSS 5. Todo se ve donde está
 //! de verdad: la perspectiva del suelo es la misma que la del modo experimental.
 
+mod camera;
 mod engine;
+mod figure;
 mod neural;
 mod venue;
 
@@ -14,13 +16,16 @@ use std::{
 };
 
 use egui::{Color32, Painter, Pos2, Rect, Vec2 as Size, vec2 as size};
+use idiomas::t;
 use nucleo::stadium::Stadium;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::settings::{flag, number};
 
+pub use camera::{Director, Shoot, VIEWS, View};
 pub use engine::{broken, ready, tidy};
+pub use figure::{Bone, Dress, Figure, HEAD, Pose, bones, person_of};
 pub use neural::{State, state};
 pub use venue::{VENUES, Venue};
 
@@ -46,11 +51,84 @@ pub struct Extra {
     pub neural: bool,
     pub style: u8,
     pub force: f32,
+    /// Se juega con muñecos en vez de con fichas.
+    pub people: bool,
+    pub view: View,
+    /// El campo en pequeño, con las cámaras que no lo enseñan entero.
+    pub map: bool,
+    /// Con las cámaras que giran, arriba es hacia delante.
+    pub steer: bool,
+    pub quality: Quality,
+}
+
+/// Lo que se le pide a la tarjeta gráfica.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Quality {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+/// Cada calidad, cómo se guarda y cómo se llama.
+pub const QUALITIES: [(Quality, &str, &str); 3] =
+    [(Quality::Low, "ligera", "Ligera"), (Quality::Medium, "media", "Media"), (Quality::High, "maxima", "Máxima")];
+
+impl Quality {
+    fn pick<T>(self, [low, medium, high]: [T; 3]) -> T {
+        match self {
+            Self::Low => low,
+            Self::Medium => medium,
+            Self::High => high,
+        }
+    }
+
+    /// Parte de la pantalla a la que se dibuja, por lado.
+    fn share(self) -> f32 {
+        self.pick([0.72, 1.0, 1.0])
+    }
+
+    /// Muestras por punto, para los bordes.
+    fn samples(self) -> i32 {
+        self.pick([2, 4, 8])
+    }
+
+    /// Lado de cada mapa de sombras, cuántas veces se mira y cuántos focos hacen sombra.
+    fn shadow(self) -> [i32; 3] {
+        self.pick([[1024, 4, 2], [2048, 8, 4], [3072, 14, 4]])
+    }
+
+    /// Briznas por lado delante de las cámaras bajas, y lo que mide cada hueco.
+    fn grass(self) -> (i32, f32) {
+        self.pick([(0, 1.0), (230, 2.6), (420, 1.9)])
+    }
+
+    /// Parte del público que va al campo.
+    fn crowd(self) -> f32 {
+        self.pick([0.5, 1.0, 1.0])
+    }
+
+    /// Desde qué alto en pantalla lleva un muñeco todo el detalle, en puntos.
+    fn detail(self) -> f32 {
+        self.pick([f32::INFINITY, 120.0, 40.0])
+    }
 }
 
 impl Default for Extra {
     fn default() -> Self {
-        Self { key: String::new(), stadium: false, venue: Venue::Original, neural: false, style: 0, force: 1.0 }
+        Self {
+            key: String::new(),
+            stadium: false,
+            venue: Venue::Original,
+            neural: false,
+            style: 0,
+            force: 1.0,
+            people: false,
+            view: View::Classic,
+            map: true,
+            steer: true,
+            quality: Quality::Medium,
+        }
     }
 }
 
@@ -69,6 +147,12 @@ impl Extra {
         flag(&value["dlss"], &mut extra.neural);
         number(&value["fuerza"], &mut extra.force, &(0.0..=1.0));
         extra.style = value["estilo"].as_u64().map_or(0, |style| style.min(2) as u8);
+        flag(&value["munecos"], &mut extra.people);
+        flag(&value["minimapa"], &mut extra.map);
+        flag(&value["girar_teclas"], &mut extra.steer);
+        extra.view = value["camara"].as_str().map_or(View::Classic, View::read);
+        let quality = QUALITIES.iter().find(|(_, key, _)| value["calidad"] == *key);
+        extra.quality = quality.map_or(Quality::Medium, |(quality, ..)| *quality);
         extra
     }
 
@@ -80,6 +164,11 @@ impl Extra {
             "dlss": self.neural,
             "estilo": self.style,
             "fuerza": self.force,
+            "munecos": self.people,
+            "camara": self.view.key(),
+            "minimapa": self.map,
+            "girar_teclas": self.steer,
+            "calidad": QUALITIES[self.quality as usize].1,
         })
     }
 }
@@ -103,6 +192,7 @@ pub enum Matter {
     Roof = 15,
     /// Tiene luz propia, y más de noche.
     Shine = 16,
+    // El 17 es un muñeco y el 18, una brizna.
 }
 
 #[repr(C)]
@@ -273,13 +363,24 @@ fn sane(value: f64) -> f32 {
     if value.is_finite() { value.clamp(0.0, 6000.0) as f32 } else { 0.0 }
 }
 
-/// El estadio de alrededor. Nada de esto llega a donde se juega.
-pub fn build(stadium: &Stadium, teams: [Color32; 2], venue: Venue) -> Set {
+/// Media zona de juego, media cancha, y si la cancha se sabe o se supone.
+fn measures(stadium: &Stadium) -> (Size, Size, bool) {
     let background = &stadium.background;
     let whole = size(sane(stadium.width).max(120.0), sane(stadium.height).max(80.0));
     let drawn = size(sane(background.width), sane(background.height));
     let known = matches!(background.kind, 1 | 2) && drawn.min_elem() > 0.0;
-    let field = if known { drawn.min(whole) } else { whole };
+    (whole, if known { drawn.min(whole) } else { whole }, known)
+}
+
+/// Media cancha.
+pub fn field(stadium: &Stadium) -> Size {
+    measures(stadium).1
+}
+
+/// El estadio de alrededor. Nada de esto llega a donde se juega.
+pub fn build(stadium: &Stadium, teams: [Color32; 2], venue: Venue) -> Set {
+    let background = &stadium.background;
+    let (whole, field, known) = measures(stadium);
     // Los jugadores pueden salir de la cancha: nada de adorno antes de esto.
     let bounds = whole.max(field + size(70.0, 45.0)) + size(14.0, 14.0);
     let mut set = Set { field, bounds, ..Set::default() };
@@ -541,17 +642,26 @@ impl Eye {
         size(v.x * cos + v.y * sin, v.y * cos - v.x * sin)
     }
 
+    /// Más cerca que esto no se ve nada.
+    fn close(&self) -> f32 {
+        // Las cámaras bajas tienen cosas muy cerca.
+        self.distance * 0.12 * (self.cos * 1.3).clamp(0.02, 1.0)
+    }
+
+    /// Lo lejos que está algo por delante de la cámara. Si queda detrás, menos de cero.
+    pub fn ahead(&self, point: Size, height: f32) -> f32 {
+        self.distance - self.turned(point - self.camera).y * self.sin - height * self.cos
+    }
+
     pub fn at(&self, point: Size, height: f32) -> Pos2 {
         let away = self.turned(point - self.camera);
-        let near = self.distance - away.y * self.sin - height * self.cos;
-        let zoom = self.distance / near.max(self.distance * 0.1);
+        let zoom = self.distance / self.ahead(point, height).max(self.close() * 0.83);
         self.center + size(away.x, away.y * self.cos - height * self.sin) * self.scale * zoom
     }
 
     /// Lo que se agranda algo a esa altura.
     pub fn len(&self, value: f32, point: Size, height: f32) -> f32 {
-        let near = self.distance - self.turned(point - self.camera).y * self.sin - height * self.cos;
-        value * self.scale * self.distance / near.max(self.distance * 0.1)
+        value * self.scale * self.distance / self.ahead(point, height).max(self.close() * 0.83)
     }
 
     pub fn place(&self) -> P3 {
@@ -561,7 +671,7 @@ impl Eye {
 
     /// Por filas, y con la fila de arriba primero, como la quiere Direct3D.
     pub fn matrix(&self, screen: Rect) -> Matrix {
-        let (near, far) = (self.distance * 0.12, self.distance * 5.0 + 2000.0);
+        let (near, far) = (self.close(), self.distance * 5.0 + 9000.0);
         let share = (self.center - screen.min) / screen.size() * 2.0 - size(1.0, 1.0);
         let k = size(2.0, 2.0) * self.scale * self.distance / screen.size();
         // Lo lejos que está cada punto, como una fila más.
@@ -615,6 +725,7 @@ pub struct Frame {
     pub teams: [Color32; 2],
     pub eye: Eye,
     pub pucks: Vec<Puck>,
+    pub figures: Vec<Figure>,
     pub ball: Option<Ball>,
     /// Redes, líneas, estela y papelillos: lo que se hace de nuevo cada vez.
     pub loose: Solid,
@@ -628,6 +739,14 @@ pub struct Frame {
     pub night: f32,
     pub shadows: f32,
     pub neural: Option<(u8, f32)>,
+    pub quality: Quality,
+}
+
+impl Frame {
+    /// Se mira de lado, desde el campo: se ven el cielo, los focos y las gradas.
+    fn low(&self) -> bool {
+        !self.whole && self.eye.cos < 0.62
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -730,8 +849,50 @@ fn person() -> Solid {
     solid
 }
 
-/// Dónde estaba cada disco en la imagen anterior.
-type Before = HashMap<usize, Size>;
+/// El resplandor de cada foco y el haz que baja al campo.
+fn beams(lamps: &[P3; 4], eye: P3) -> Solid {
+    let mut all = Solid::default();
+    let mut light = |points: [P3; 3], glow: [f32; 3]| {
+        for (at, glow) in points.into_iter().zip(glow) {
+            let extra = [0.0, 0.0, Matter::Glow as u8 as f32, 0.0];
+            all.0.push(Point { at, normal: [0.0, 0.0, 1.0], color: [1.0, 0.95, 0.86, glow], extra });
+        }
+    };
+    for &lamp in lamps {
+        let to_eye = unit(sub(eye, lamp));
+        let side = unit(cross(to_eye, [0.0, 0.0, 1.0]));
+        let high = cross(side, to_eye);
+        let around = |i: u8, radius: f32| {
+            let (sin, cos) = (f32::from(i) / 20.0 * TAU).sin_cos();
+            add(times(side, cos * radius), times(high, sin * radius))
+        };
+        let front = add(lamp, times(to_eye, 14.0));
+        for i in 0..20 {
+            for (radius, glow) in [(75.0, 0.42), (210.0, 0.09)] {
+                light([front, add(front, around(i, radius)), add(front, around(i + 1, radius))], [glow, 0.0, 0.0]);
+            }
+        }
+        // El haz: dos láminas anchas que se apagan por los lados y al caer.
+        let way = sub([lamp[0] * 0.12, lamp[1] * 0.1, 0.0], lamp);
+        let across = unit(cross(way, sub(eye, lamp)));
+        for (from, to, glow) in [(0.0, 0.35, [0.075, 0.03]), (0.35, 0.8, [0.03, 0.0])] {
+            let at =
+                |share: f32, off: f32| add(add(lamp, times(way, share)), times(across, off * (34.0 + 330.0 * share)));
+            for off in [-1.0, 1.0] {
+                light([at(from, 0.0), at(from, off), at(to, 0.0)], [glow[0], 0.0, glow[1]]);
+                light([at(from, off), at(to, 0.0), at(to, off)], [0.0, glow[1], 0.0]);
+            }
+        }
+    }
+    all
+}
+
+/// Dónde estaba cada disco y cada muñeco en la imagen anterior.
+#[derive(Default)]
+struct Before {
+    pucks: HashMap<usize, Size>,
+    figures: HashMap<usize, (Size, [Bone; figure::BONES])>,
+}
 
 #[cfg(test)]
 mod tests {
@@ -814,8 +975,19 @@ mod tests {
         }
         let odd = Extra::read(&json!({ "clave": 7, "estilo": 90, "fuerza": 9, "dlss": "x" }));
         assert_eq!((odd.key.as_str(), odd.style, odd.force, odd.neural), ("", 2, 1.0, false));
-        let own =
-            Extra { key: "AB-1".into(), stadium: true, venue: Venue::Wembley, neural: true, style: 1, force: 0.5 };
+        let own = Extra {
+            key: "AB-1".into(),
+            stadium: true,
+            venue: Venue::Wembley,
+            neural: true,
+            style: 1,
+            force: 0.5,
+            people: true,
+            view: View::Behind,
+            map: false,
+            steer: false,
+            quality: Quality::High,
+        };
         assert_eq!(Extra::read(&own.write()), own);
     }
 

@@ -25,12 +25,24 @@ pub fn zoom(key: KeyCode) -> Option<u8> {
 /// Tienen siempre el mismo uso: chat, menú, pantalla completa y grabar.
 const FIXED: [KeyCode; 5] = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Escape, KeyCode::F11, KeyCode::F9];
 
+/// Lo que cambia de cómo se ve el estadio 3D sin dejar de jugar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sight {
+    Camera,
+    People,
+}
+
+/// Cada una, cómo se guarda y cómo se llama.
+pub const SIGHTS: [(Sight, &str, &str); 2] =
+    [(Sight::Camera, "camara", "Cambiar de cámara"), (Sight::People, "munecos", "Fichas o muñecos")];
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Controls {
     pub game: Vec<(KeyCode, i32)>,
     /// Mensajes que se mandan al chat con una tecla.
     pub messages: Vec<(KeyCode, String)>,
     pub music: Vec<(KeyCode, Press)>,
+    pub sights: Vec<(KeyCode, Sight)>,
 }
 
 impl Default for Controls {
@@ -54,7 +66,8 @@ impl Default for Controls {
             (Numpad0, input::KICK),
         ];
         let music = vec![(F5, Press::Previous), (F6, Press::Pause), (F7, Press::Next)];
-        Self { game: game.into(), messages: Vec::new(), music }
+        let sights = vec![(KeyV, Sight::Camera), (KeyB, Sight::People)];
+        Self { game: game.into(), messages: Vec::new(), music, sights }
     }
 }
 
@@ -72,9 +85,14 @@ impl Controls {
         self.music.iter().find(|(k, _)| *k == key).map(|(_, press)| *press)
     }
 
+    /// Lo que cambia de cómo se ve.
+    pub fn sight(&self, key: KeyCode) -> Option<Sight> {
+        self.sights.iter().find(|(k, _)| *k == key).map(|(_, sight)| *sight)
+    }
+
     /// Si no tiene ningún uso.
     pub fn is_free(&self, key: KeyCode) -> bool {
-        self.action(key) == 0 && self.message(key).is_none() && self.press(key).is_none()
+        self.action(key) == 0 && self.message(key).is_none() && self.press(key).is_none() && self.sight(key).is_none()
     }
 
     fn free(&mut self, key: KeyCode) -> bool {
@@ -85,6 +103,7 @@ impl Controls {
         self.game.retain(|(k, _)| *k != key);
         self.messages.retain(|(k, _)| *k != key);
         self.music.retain(|(k, _)| *k != key);
+        self.sights.retain(|(k, _)| *k != key);
         true
     }
 
@@ -103,6 +122,16 @@ impl Controls {
         if free {
             self.music.retain(|(_, p)| *p != press);
             self.music.push((key, press));
+        }
+        free
+    }
+
+    /// Una sola tecla para cada una.
+    pub fn assign_sight(&mut self, key: KeyCode, sight: Sight) -> bool {
+        let free = self.free(key);
+        if free {
+            self.sights.retain(|(_, own)| *own != sight);
+            self.sights.push((key, sight));
         }
         free
     }
@@ -150,6 +179,26 @@ pub fn label(key: KeyCode) -> String {
     }
 }
 
+/// Las mismas teclas de moverse, giradas esos octavos de vuelta hacia la derecha.
+pub fn turned(keys: i32, eighths: u8) -> i32 {
+    const AROUND: [i32; 8] = [
+        input::UP,
+        input::UP | input::RIGHT,
+        input::RIGHT,
+        input::RIGHT | input::DOWN,
+        input::DOWN,
+        input::DOWN | input::LEFT,
+        input::LEFT,
+        input::LEFT | input::UP,
+    ];
+    let way = |a: i32, b: i32| i32::from(keys & b != 0) - i32::from(keys & a != 0);
+    let (x, y) = (way(input::LEFT, input::RIGHT), way(input::UP, input::DOWN));
+    let place = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)];
+    // Dos contrarias a la vez no van a ningún lado: se mandan como están.
+    let Some(at) = place.iter().position(|own| *own == (x, y)).filter(|_| eighths > 0) else { return keys };
+    keys & !(input::UP | input::DOWN | input::LEFT | input::RIGHT) | AROUND[(at + usize::from(eighths)) % 8]
+}
+
 /// Teclas que están pulsadas ahora.
 #[derive(Default)]
 pub struct Keys {
@@ -170,7 +219,7 @@ impl Keys {
     /// Suelta todo. Al perder la ventana el foco ya no avisan de que se levanta una tecla.
     pub fn release_all(&mut self) -> Option<i32> {
         self.held.clear();
-        self.update(&Controls { game: Vec::new(), messages: Vec::new(), music: Vec::new() })
+        self.update(&Controls { game: Vec::new(), messages: Vec::new(), music: Vec::new(), sights: Vec::new() })
     }
 
     fn update(&mut self, controls: &Controls) -> Option<i32> {
@@ -223,6 +272,32 @@ mod tests {
         keys.change(&controls, KeyCode::KeyW, true);
         controls.assign(KeyCode::KeyW, input::KICK);
         assert_eq!(keys.change(&controls, KeyCode::KeyW, false), Some(0));
+    }
+
+    #[test]
+    fn con_la_camara_girada_arriba_es_hacia_delante() {
+        let (up, right, kick) = (input::UP, input::RIGHT, input::KICK);
+        assert_eq!(turned(up | kick, 0), up | kick);
+        assert_eq!(turned(up | kick, 2), right | kick);
+        assert_eq!(turned(up, 1), up | right);
+        assert_eq!(turned(up | right, 7), up);
+        assert_eq!(turned(kick, 5), kick);
+        assert_eq!(turned(up | input::DOWN, 3), up | input::DOWN);
+        for keys in 0..32 {
+            assert_eq!(turned(turned(keys, 3), 5) & kick, keys & kick);
+        }
+    }
+
+    #[test]
+    fn la_tecla_de_la_camara_se_puede_usar_para_otra_cosa() {
+        let mut controls = Controls::default();
+        assert_eq!(controls.sight(KeyCode::KeyV), Some(Sight::Camera));
+        assert!(controls.assign_message(KeyCode::KeyV, "gg".into()));
+        assert_eq!(controls.sight(KeyCode::KeyV), None);
+        assert!(
+            controls.assign_sight(KeyCode::KeyC, Sight::Camera) && controls.assign_sight(KeyCode::KeyN, Sight::Camera)
+        );
+        assert_eq!((controls.sight(KeyCode::KeyC), controls.sight(KeyCode::KeyN)), (None, Some(Sight::Camera)));
     }
 
     #[test]

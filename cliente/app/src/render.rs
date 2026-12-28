@@ -15,6 +15,7 @@ use winit::{
 use crate::{
     Shared, arena,
     gl::{Gl, Target},
+    keys::Sight,
     lock,
     screen::Screen,
     settings::FrameRate,
@@ -28,6 +29,8 @@ pub enum Message {
     Pause,
     /// La cámara de ese número del teclado.
     Camera(u8),
+    /// Otra cámara del estadio, u otra manera de ver a los jugadores.
+    Sight(Sight),
     /// Hay algo nuevo que mirar.
     Wake,
     Quit,
@@ -79,6 +82,7 @@ pub fn run(
                 Message::Record => screen.toggle_recording(),
                 Message::Pause => screen.toggle_pause(),
                 Message::Camera(key) => screen.set_camera(key),
+                Message::Sight(sight) => screen.change_sight(sight),
                 Message::Wake => {}
                 Message::Quit => {
                     screen.quit();

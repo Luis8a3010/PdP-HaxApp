@@ -12,7 +12,7 @@ use crate::{
     arena::Extra,
     board::Board,
     encore::{KEEPS, Keep, PLACES, Place},
-    keys::{ACTIONS, Controls},
+    keys::{ACTIONS, Controls, SIGHTS, Sight},
     lettering::Lettering,
     library::Sources,
     look::{Look, MODES, Mode},
@@ -324,6 +324,23 @@ impl Settings {
         }
     }
 
+    /// Cambia lo que dice esa tecla, y devuelve lo que hay que contar.
+    pub fn change_sight(&mut self, sight: Sight) -> String {
+        if self.mode != Mode::Experimental || !self.extra.stadium {
+            return t("Las cámaras y los muñecos son del estadio 3D: Ajustes, Gráficos").into();
+        }
+        match sight {
+            Sight::Camera => {
+                self.extra.view = self.extra.view.next();
+                tr!("Cámara: {}", self.extra.view.name())
+            }
+            Sight::People => {
+                self.extra.people = !self.extra.people;
+                t(if self.extra.people { "Muñecos" } else { "Fichas" }).into()
+            }
+        }
+    }
+
     /// Las letras son las mismas en todos los modos.
     pub fn set_letters(&mut self, letters: Lettering) {
         self.looks.iter_mut().for_each(|look| look.letters = letters);
@@ -462,6 +479,15 @@ impl Settings {
                 s.controls.assign_message(key, limited(text, nucleo::event::MAX_CHAT));
             }
         }
+        if let Some(saved) = value["teclas_camara"].as_array() {
+            s.controls.sights.clear();
+            for pair in saved.iter().take(SIGHTS.len()) {
+                let sight = SIGHTS.iter().find(|(_, name, _)| pair[1] == *name);
+                if let (Some(key), Some((sight, ..))) = (key(&pair[0]), sight) {
+                    s.controls.assign_sight(key, *sight);
+                }
+            }
+        }
         // Sin guardar todavía, se quedan las iniciales que no se usaran ya para otra cosa.
         if let Some(saved) = value["teclas_musica"].as_array() {
             s.controls.music.clear();
@@ -546,6 +572,8 @@ impl Settings {
         let name = |press: Press| PRESSES.iter().find(|(p, _)| *p == press).map(|(_, name)| *name);
         let music: Vec<_> = self.controls.music.iter().map(|(key, press)| json!([key, name(*press)])).collect();
         put("teclas_musica", music.into());
+        let sights = self.controls.sights.iter().map(|(key, own)| json!([key, SIGHTS[*own as usize].1]));
+        put("teclas_camara", sights.collect::<Vec<_>>().into());
         serde_json::to_string_pretty(&all).unwrap_or_default()
     }
 
@@ -787,6 +815,21 @@ mod tests {
         forget(second).unwrap();
         assert_ne!(first, second);
         assert_eq!(read, [a.public(), b.public()]);
+    }
+
+    #[test]
+    fn las_camaras_solo_se_cambian_en_el_estadio() {
+        let mut s = Settings::default();
+        s.change_sight(Sight::Camera);
+        s.change_sight(Sight::People);
+        assert_eq!(s.extra, Settings::default().extra);
+        (s.mode, s.extra.stadium) = (Mode::Experimental, true);
+        s.change_sight(Sight::Camera);
+        s.change_sight(Sight::People);
+        assert!(s.extra.people && s.extra.view == crate::arena::View::Tv);
+        assert!(s.controls.assign_sight(KeyCode::KeyC, Sight::Camera));
+        let read = Settings::parse(&s.text());
+        assert_eq!((read.extra, read.controls), (s.extra, s.controls));
     }
 
     #[test]

@@ -17,6 +17,7 @@ use nucleo::{
 use red::{reel::Clip, scorer::Author};
 
 use crate::{
+    arena::{Extra, View},
     camera::Camera,
     chat::readable,
     clean::{self, strong},
@@ -195,7 +196,10 @@ impl Encore {
         let room = film.room();
         let view = vec2(f64::from(clear.width() / scale), f64::from(clear.height() / scale));
         let shot = Shot { camera: self.camera.follow(&room, me, view, seconds), scale, clear };
-        self.effects.show(painter, &room, me, &shot, style);
+        // Con muñecos, la jugada se ve de cerca y desde la banda, como en la tele.
+        let near = style.extra.filter(|extra| extra.people);
+        let near = near.map(|extra| Extra { view: View::Side, map: false, ..extra.clone() });
+        self.effects.show(painter, &room, me, &shot, &Style { extra: near.as_ref().or(style.extra), ..*style });
         let since = self.shown.get_or_insert_with(Instant::now).elapsed().as_secs_f32();
         self.label(painter, clear.left_top() + size(24.0, 22.0), style.look, (since / 0.2).min(1.0));
     }
