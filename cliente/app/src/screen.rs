@@ -123,6 +123,9 @@ impl Screen {
         };
         if let Some(trial) = screen.shared.trial.clone() {
             screen.settings.profile_mut().nick = "prueba".into();
+            if trial.classic {
+                screen.settings.gameplay = settings::Gameplay::Classic;
+            }
             if trial.create {
                 screen.settings.room_name = "Sala local".into();
                 screen.host(String::new());
@@ -523,7 +526,11 @@ impl Screen {
     fn show_home(&mut self, ui: &mut Ui) {
         let choice = if self.is_clean() {
             clean::dress(ui);
-            let covered = self.naming || self.asking.is_some() || self.create.is_some() || self.lobby.is_editing();
+            let covered = self.shared.updates.is_open()
+                || self.naming
+                || self.asking.is_some()
+                || self.create.is_some()
+                || self.lobby.is_editing();
             let around = Around {
                 lobby: &mut self.lobby,
                 options: &mut self.options,
@@ -550,6 +557,14 @@ impl Screen {
         self.ask_password(ui);
         self.ask_room(ui);
         self.ask_nick(ui);
+        if self.settings.updates {
+            self.shared.updates.watch(ui.ctx());
+        }
+        // De uno en uno: sin nick todavía no se puede jugar, y eso va antes.
+        if !self.naming && self.asking.is_none() && self.create.is_none() {
+            self.shared.updates.show(ui);
+        }
+        self.closing |= self.shared.updates.ready().is_some();
     }
 
     /// El menú limpio, o los ajustes y el análisis, que son los mismos con los dos menús.

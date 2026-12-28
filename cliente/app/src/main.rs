@@ -48,6 +48,7 @@ mod skin;
 mod sound;
 mod system;
 mod theme;
+mod update;
 
 use idiomas::t;
 use std::{
@@ -62,7 +63,10 @@ use std::{
 };
 
 use checkup::{Boost, Drawing};
-use red::session::{RoomId, Servers, Session};
+use red::{
+    releases::Source,
+    session::{RoomId, Servers, Session},
+};
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalSize},
@@ -81,13 +85,15 @@ use render::{Message, Meter, percentile};
 const NAME: &str = "PdP HaxApp";
 
 /// Entrar directamente en una sala de este PC, sin leer ni guardar nada. Solo para pruebas:
-///   pdp-haxapp --prueba PUERTO [SEGUNDOS] [--crear]
+///   pdp-haxapp --prueba PUERTO [SEGUNDOS] [--crear] [--clasica]
 /// Con segundos, pulsa teclas sola, escribe las medidas y se cierra. Con --crear, la sala es propia.
 #[derive(Clone)]
 pub struct Trial {
     port: u16,
     seconds: Option<u64>,
     pub create: bool,
+    /// Con la jugabilidad clásica.
+    pub classic: bool,
 }
 
 impl Trial {
@@ -98,6 +104,7 @@ impl Trial {
             port: after.next()?.parse().ok()?,
             seconds: after.next().and_then(|s| s.parse().ok()),
             create: args.iter().any(|a| a == "--crear"),
+            classic: args.iter().any(|a| a == "--clasica"),
         })
     }
 
@@ -137,6 +144,7 @@ pub struct Shared {
     pub boost: Mutex<Boost>,
     pub music: Arc<Music>,
     pub originals: originals::Originals,
+    pub updates: update::Updates,
     meter: Mutex<Meter>,
 }
 
@@ -449,6 +457,9 @@ fn main() {
     let start = Instant::now();
     log_failures();
     let problem = Arc::new(Mutex::new(None));
+    let trial = Trial::from_args(std::env::args());
+    let updates = trial.as_ref().map(|trial| update::Updates::new(Source::local(&trial.servers().origin)));
+    update::tidy();
     let shared = Arc::new(Shared {
         session: Mutex::new(None),
         typing: AtomicBool::new(false),
@@ -458,12 +469,13 @@ fn main() {
         capturing: AtomicBool::new(false),
         captured: Mutex::default(),
         steer: Mutex::default(),
-        trial: Trial::from_args(std::env::args()),
+        trial,
         written: Mutex::default(),
         drawing: Mutex::default(),
         boost: Mutex::default(),
         music: Arc::default(),
         originals: Default::default(),
+        updates: updates.unwrap_or_default(),
         meter: Mutex::default(),
     });
     if let Some(folder) = settings::folder() {
@@ -498,6 +510,10 @@ fn main() {
     });
     boosted.music.close();
     lock(&boosted.boost).stop();
+    if let Some(exe) = boosted.updates.ready() {
+        // Si no se abre, la versión nueva sale la próxima vez que lo abra el jugador.
+        let _ = std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn();
+    }
     let problem = lock(&problem).take().or(result.err().map(|e| e.to_string()));
     if let Some(problem) = problem {
         system::error(&problem);

@@ -394,6 +394,8 @@ impl Lateness {
 /// las fakes: enseñar que se patea y no llegar a hacerlo. No mira la pelota ni decide cuándo patear.
 #[derive(Default)]
 struct Tap {
+    /// Sin ninguna ayuda: se suelta cuando se suelta.
+    plain: bool,
     /// Lo último que se ha mandado.
     sent: i32,
     pressed: f64,
@@ -412,6 +414,9 @@ impl Tap {
 
     /// Cuándo soltar una tecla que el jugador ha soltado en `now`.
     fn release(&self, now: f64, ahead: i32) -> f64 {
+        if self.plain {
+            return now;
+        }
         if now - self.pressed < Self::FAKE {
             return now.max(self.pressed + Self::SHORTEST);
         }
@@ -800,6 +805,11 @@ impl Timeline {
     /// Lo que se está adelantando sola y lo que han fallado las últimas teclas, en milisegundos.
     pub fn lateness(&self) -> (f64, f64) {
         (self.lateness.shift / FRAMES_PER_MS, self.lateness.missed() / FRAMES_PER_MS)
+    }
+
+    /// Que la tecla de patear dure justo lo que se pulsa.
+    pub fn set_plain(&mut self, wanted: bool) {
+        self.tap.plain = wanted;
     }
 
     pub fn set_extrapolation(&mut self, ms: i32) {
@@ -1738,14 +1748,14 @@ mod tests {
         let mut glide = Glide::default();
         let plain = position(&client.snapshot(0.0).simulate(), 2);
         // La primera imagen no tiene de dónde venir.
-        assert_eq!(position(&glide.show(client.snapshot(0.0), 1, 0.0), 2), plain);
+        assert_eq!(position(&glide.show(client.snapshot(0.0), 1, 0.0, true), 2), plain);
         // Se sabe ahora que el otro ya corría: su sitio de verdad es otro.
         client.receive(&host.command(2, 1, &Action::Input(input::LEFT)), 0.0).unwrap();
         let real = position(&client.snapshot(0.0).simulate(), 2);
         assert!(plain - real > 2.0, "{plain} {real}");
-        let shown = position(&glide.show(client.snapshot(0.0), 1, 16.0), 2);
+        let shown = position(&glide.show(client.snapshot(0.0), 1, 16.0, true), 2);
         assert!(plain - shown > 0.0 && plain - shown < (plain - real) * 0.4, "{plain} {shown} {real}");
-        let shown = position(&glide.show(client.snapshot(0.0), 1, 1000.0), 2);
+        let shown = position(&glide.show(client.snapshot(0.0), 1, 1000.0, true), 2);
         assert!((shown - real).abs() < 0.03, "{shown} {real}");
         // La partida de verdad no se ha tocado.
         assert_eq!(client.room().checksum(), host.room.checksum());
@@ -1757,11 +1767,11 @@ mod tests {
         let mut client = host.join(1);
         client.receive(&host.pong(500.0, 0.0), 0.0).unwrap();
         let mut glide = Glide::default();
-        glide.show(client.snapshot(0.0), 1, 0.0);
+        glide.show(client.snapshot(0.0), 1, 0.0, true);
         let values = [Some(300.0), Some(50.0), None, None, None, None, None, None, None, None];
         let change = DiscChange { id: 0, of_player: false, values, flags: [None; 3] };
         client.receive(&host.command(0, 0, &Action::SetDisc(Box::new(change))), 0.0).unwrap();
-        let room = glide.show(client.snapshot(0.0), 1, 5.0);
+        let room = glide.show(client.snapshot(0.0), 1, 5.0, true);
         assert_eq!(room.game.unwrap().discs[0].pos.x, 300.0);
     }
 

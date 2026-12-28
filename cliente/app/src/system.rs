@@ -3,6 +3,7 @@
 
 use std::{
     ffi::c_void,
+    path::Path,
     ptr::{null, null_mut},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -19,6 +20,7 @@ use windows_sys::{
         Storage::FileSystem::FileTimeToLocalFileTime,
         System::{
             Power::{PowerGetActiveScheme, PowerReadFriendlyName, PowerSetActiveScheme},
+            Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegGetValueW, RegSetKeyValueW},
             SystemInformation::GetLocalTime,
         },
         UI::{
@@ -45,6 +47,33 @@ pub fn open_web(address: &str) {
     let (verb, address) = (wide("open"), wide(address));
     // SAFETY: los dos textos acaban en cero y viven hasta que vuelve la llamada; lo demás puede faltar.
     unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), address.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+}
+
+/// Apunta la versión nueva en la lista de programas de Windows, si el de esta carpeta es el instalado.
+pub fn set_installed_version(folder: &Path, version: &str) {
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PdP HaxApp");
+    let (place, name, version) = (wide("InstallLocation"), wide("DisplayVersion"), wide(version));
+    let mut text = [0u16; 1024];
+    let mut bytes = size_of_val(&text) as u32;
+    // SAFETY: los nombres acaban en cero, y `bytes` es lo que cabe en `text`.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            place.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            text.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    let len = text.iter().position(|&unit| unit == 0).unwrap_or_default();
+    if read != 0 || Path::new(&String::from_utf16_lossy(&text[..len])) != folder {
+        return;
+    }
+    let bytes = size_of_val(version.as_slice()) as u32;
+    // SAFETY: los nombres acaban en cero, y `version` ocupa `bytes`. Si falla, solo queda el número antiguo.
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, version.as_ptr().cast(), bytes) };
 }
 
 /// Un aviso, para los fallos que impiden abrir la ventana.

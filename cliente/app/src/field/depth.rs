@@ -337,6 +337,8 @@ pub struct Style<'a> {
     pub extra: Option<&'a Extra>,
     /// Con el estadio, verlo entero y girado lo que diga.
     pub whole: Option<f32>,
+    /// Desde arriba, el borde de los discos justo donde lo pone HaxBall.
+    pub snug: bool,
 }
 
 /// Lo que se mueve por su cuenta entre una imagen y la siguiente.
@@ -435,7 +437,7 @@ impl Effects {
 
     /// La partida tal como se haya elegido verla.
     pub fn show(&mut self, painter: &Painter, room: &Room, me: i32, shot: &Shot, style: &Style) {
-        let Style { mode, look, wardrobe, extra, whole } = *style;
+        let Style { mode, look, wardrobe, extra, whole, snug } = *style;
         match (mode, extra) {
             (Mode::Experimental, Some(extra)) => {
                 self.draw_real(painter, room, me, shot, look, wardrobe, extra, whole);
@@ -444,7 +446,7 @@ impl Effects {
             _ => {
                 let now = Instant::now();
                 self.follow(room, look, now);
-                super::draw(painter, room, me, shot, mode, look, wardrobe, &self.wakes(look, now));
+                super::draw(painter, room, me, shot, mode, look, wardrobe, &self.wakes(look, now), snug);
             }
         }
     }
@@ -494,7 +496,7 @@ impl Effects {
     fn play(&self, scene: &Scene, room: &Room, discs: &[Disc], me: i32, shot: &Shot, now: Instant) {
         let look = scene.look;
         let owner = |disc: &Disc| disc.player.and_then(|id| room.player(id));
-        let view = View { painter: scene.painter, shot, gray: false };
+        let view = View { painter: scene.painter, shot, gray: false, snug: false };
         if look.arrows {
             let ball = discs.first().map(|d| (d.pos, rgb(d.color as i32)));
             let players = discs.iter().filter_map(|d| Some((d.pos, team_color(look, owner(d)?.team))));
@@ -1103,6 +1105,7 @@ mod tests {
             painter: &Painter::new(egui::Context::default(), egui::LayerId::background(), Rect::EVERYTHING),
             shot: &shot,
             gray: false,
+            snug: false,
         };
         for (x, y) in [(0.0, 0.0), (300.0, -170.0), (-700.0, 90.0)] {
             let point = vec2(x, y);

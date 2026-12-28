@@ -30,6 +30,8 @@
 - **Play in 3D:** figures with your shirt and number instead of discs, five cameras, even first person, and Light, Medium or Maximum quality.
 - **Watch goals again:** a replay when someone scores, and clips that save themselves.
 - **Control your music** from Spotify, your browser or a folder of your own, without leaving the game.
+- **Choose how it responds:** PdP gameplay, with smoothed movement and a little help with passes, or Classic, which responds instantly. Switch in **Settings → Connection**.
+- **Stay up to date:** it tells you when there's a new version and what's in it, and updates with one button, if you want.
 - **Use it in your language:** Spanish, English or Brazilian Portuguese.
 
 ![A match](docs/imagenes/partida-en.jpg)
@@ -87,6 +89,7 @@ All the code is here for anyone to read. This is what it does and doesn't do:
 - **It has no ads** and sends no usage statistics to anyone.
 - **Your replays, recordings and analysis never leave your PC.**
 - **It connects to** HaxBall's servers, the PC of whoever created the room, and a public Google server (`stun.l.google.com`) that helps the two PCs find each other. If a room asks for a captcha, HaxBall's official page opens and you solve it yourself.
+- **It asks GitHub if there's a new version** when it opens, without sending anything of yours. It installs nothing until you press the button, and first checks that the download is the published one. Turn it off in Settings → Match.
 - **Just like on the HaxBall website**, players connect directly: the PC of whoever created the room can see your IP address.
 
 | What it stores | Where |

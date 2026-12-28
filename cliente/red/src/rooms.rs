@@ -81,10 +81,13 @@ pub fn location() -> Result<Location, Problem> {
     read_location(&get("geo")?).ok_or(Problem::Invalid)
 }
 
+/// Los certificados los comprueba Windows, como en el resto de la conexión.
+pub(crate) fn tls() -> TlsConfig {
+    TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build()
+}
+
 pub(crate) fn agent() -> Agent {
-    // Los certificados los comprueba Windows, como en el resto de la conexión.
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    Agent::config_builder().tls_config(tls).timeout_global(Some(TIMEOUT)).build().into()
+    Agent::config_builder().tls_config(tls()).timeout_global(Some(TIMEOUT)).build().into()
 }
 
 fn get(what: &str) -> Result<Vec<u8>, Problem> {

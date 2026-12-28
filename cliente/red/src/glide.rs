@@ -34,8 +34,12 @@ struct Disc {
 pub struct Glide(Option<Shown>);
 
 impl Glide {
-    /// La partida que toca dibujar a la hora `now`, en milisegundos.
-    pub fn show(&mut self, snapshot: Snapshot, me: i32, now: f64) -> Room {
+    /// La partida que toca dibujar a la hora `now`, en milisegundos. Sin suavizar es la calculada, tal cual.
+    pub fn show(&mut self, snapshot: Snapshot, me: i32, now: f64, smooth: bool) -> Room {
+        if !smooth {
+            self.0 = None;
+            return snapshot.simulate();
+        }
         let at = snapshot.at();
         let last = self.0.take();
         let (mut room, before) = snapshot.simulate_with(last.as_ref().map(|last| last.at));

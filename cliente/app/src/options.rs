@@ -31,9 +31,13 @@ use crate::{
     look::{Depth, Look, MODES, Mode, NAME_SIZE, STRIPE, STYLES},
     originals::State,
     recordings,
-    settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, MENUS, Profile, RESOLUTION, Settings},
+    settings::{
+        self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, GAMEPLAYS, Gameplay, MAX_NICK, MENUS, Profile, RESOLUTION,
+        Settings,
+    },
     sound::{Audio, KITS, Kit},
     system::{self, Link},
+    update,
 };
 
 /// Para qué se espera una tecla.
@@ -159,7 +163,7 @@ impl Options {
                 }
                 Tab::Sound => self.sound(ui, settings, shared),
                 Tab::Keys => self.keys(ui, settings, shared),
-                Tab::Game => game(ui, settings),
+                Tab::Game => game(ui, settings, shared),
                 Tab::Profile => self.profile(ui, settings, shared),
             }
         });
@@ -594,13 +598,18 @@ fn fact(ui: &mut Ui, name: &str, help: &str, value: &str, color: Color32) {
 }
 
 fn link(ui: &mut Ui, settings: &mut Settings) {
+    let help = t("Clásica responde en el acto, como HaxBall. PdP suaviza los saltos y alarga un poco los pases");
+    let gameplays = GAMEPLAYS.map(|(gameplay, _, name)| (gameplay, t(name)));
+    choice(ui, &mut settings.gameplay, &gameplays, t("Jugabilidad"), help);
     // Los negativos se quedan para el comando: en la barra solo estorban.
     let range = settings.extrapolation.min(0)..=*EXTRAPOLATION.end();
+    let automatic = settings.is_automatic();
     let bar = Slider::new(&mut settings.extrapolation, range).step_by(5.0).suffix(" ms");
     let help = t("Adelanta lo que ves. Cuanto más alta, más se adivina. En el chat: /extrapolation");
-    ui.add_enabled_ui(!settings.automatic, |ui| slider(ui, bar, t("Extrapolación"), help));
+    ui.add_enabled_ui(!automatic, |ui| slider(ui, bar, t("Extrapolación"), help));
     let help = t("Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba");
-    toggle(ui, &mut settings.automatic, t("Extrapolación automática"), help);
+    let own = settings.gameplay == Gameplay::Own;
+    ui.add_enabled_ui(own, |ui| toggle(ui, &mut settings.automatic, t("Extrapolación automática"), help));
     let help = t("Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping");
     toggle(ui, &mut settings.monitor, t("Monitor de conexión"), help);
     if action(ui, t("Registros"), t("Si algo falla, queda apuntado en tu PC"), t("Ver registros"))
@@ -627,7 +636,7 @@ fn screen(ui: &mut Ui, settings: &mut Settings) {
     choice(ui, &mut settings.menu, &menus, t("Menú"), t("El clásico enseña la tabla de salas de HaxBall"));
 }
 
-fn game(ui: &mut Ui, settings: &mut Settings) {
+fn game(ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
     let help = t("Sin pulsar F9. Las de menos de 30 segundos no se guardan");
     toggle(ui, &mut settings.record_matches, t("Grabar todas las partidas"), help);
     encore(ui, settings);
@@ -637,6 +646,11 @@ fn game(ui: &mut Ui, settings: &mut Settings) {
     toggle(ui, &mut settings.discord, t("Mostrar en Discord"), help);
     if action(ui, t("Grabaciones"), &recordings::folder().display().to_string(), t("Abrir carpeta")) {
         recordings::open_folder();
+    }
+    let help = t("Al abrir el programa pregunta a GitHub si hay otra. No se instala nada sin que lo elijas");
+    toggle(ui, &mut settings.updates, t("Avisar de versiones nuevas"), help);
+    if action(ui, &tr!("Versión {}", update::current()), &shared.updates.status(), t("Buscar ahora")) {
+        shared.updates.ask(ui.ctx());
     }
 }
 
@@ -927,7 +941,14 @@ impl Preview {
             &self.0,
             10,
             &shot,
-            &Style { mode: settings.mode, look, wardrobe, extra: None, whole: None },
+            &Style {
+                mode: settings.mode,
+                look,
+                wardrobe,
+                extra: None,
+                whole: None,
+                snug: settings.gameplay == Gameplay::Classic,
+            },
         );
         mask.round(&painter.with_clip_rect(rect.expand(1.0).intersect(ui.clip_rect())), rect, radius);
     }

@@ -64,6 +64,8 @@ struct View<'a> {
     shot: &'a Shot,
     /// En pausa casi no hay color.
     gray: bool,
+    /// El borde de los discos, mitad dentro y mitad fuera, como en HaxBall.
+    snug: bool,
 }
 
 impl View<'_> {
@@ -88,6 +90,13 @@ impl View<'_> {
         Stroke::new((width * self.shot.scale).max(1.0), self.tone(color))
     }
 
+    /// El borde de un disco. `circle_stroke` lo pinta entero por fuera.
+    fn rim(&self, center: Pos2, radius: f32, color: Color32) {
+        let stroke = self.stroke(2.0, color);
+        let inside = if self.snug { stroke.width / 2.0 } else { 0.0 };
+        self.painter.circle_stroke(center, (radius - inside).max(0.0), stroke);
+    }
+
     fn disc(&self, center: Pos2, radius: f32, color: Color32) {
         self.painter.circle_filled(center, radius, self.tone(color));
     }
@@ -104,9 +113,10 @@ pub fn draw(
     look: &Look,
     wardrobe: &Wardrobe,
     wakes: &[Vec<Rib>],
+    snug: bool,
 ) {
     let rect = painter.clip_rect();
-    let view = View { painter, shot, gray: room.game.as_ref().is_some_and(|g| g.pause > 0) };
+    let view = View { painter, shot, snug, gray: room.game.as_ref().is_some_and(|g| g.pause > 0) };
     ground(&view, rect, &room.stadium.background, mode, look);
     for segment in room.stadium.segments.iter().filter(|s| s.visible) {
         let stroke = view.stroke(3.0, rgb(segment.color));
@@ -152,7 +162,7 @@ pub fn draw(
         }
         // Sin relleno también se ve el borde: así señalan las salas un córner o un saque.
         if radius > 0.0 {
-            painter.circle_stroke(center, radius, view.stroke(2.0, Color32::BLACK));
+            view.rim(center, radius, Color32::BLACK);
         }
     }
 }
@@ -431,7 +441,7 @@ fn draw_player(
         skin::face(painter, worn.wear, view.gray, |at| center + at * radius * skin::INNER);
     }
     let edge = if player.kicking && !view.gray { Color32::WHITE } else { Color32::BLACK };
-    painter.circle_stroke(center, radius, view.stroke(2.0, edge));
+    view.rim(center, radius, edge);
 
     outfit.write(painter, center, radius, look, view.gray);
     if player.typing && look.typing {
@@ -539,6 +549,24 @@ mod tests {
     }
 
     #[test]
+    fn el_borde_ajustado_ocupa_mitad_dentro_y_mitad_fuera() {
+        let clear = Rect::from_min_size(pos2(0.0, 0.0), size(1000.0, 1000.0));
+        let shot = Shot { camera: Vec2::default(), scale: 1.0, clear };
+        for (snug, inner) in [(false, 420.0), (true, 419.0)] {
+            let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
+            let mut output = egui::Context::default().run_ui(input, |ui| {
+                let look = Look::new(Mode::Classic);
+                draw(ui.painter(), &signal(), 0, &shot, Mode::Classic, &look, &Wardrobe::default(), &[], snug);
+            });
+            output.textures_delta.clear();
+            let found = output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, Shape::Circle(c) if c.radius == inner && c.stroke == Stroke::new(2.0, Color32::BLACK))
+            });
+            assert!(found, "{snug}");
+        }
+    }
+
+    #[test]
     fn un_disco_sin_color_enseña_su_borde() {
         let room = signal();
         let clear = Rect::from_min_size(pos2(0.0, 0.0), size(1000.0, 1000.0));
@@ -546,7 +574,7 @@ mod tests {
         for mode in [Mode::Classic, Mode::Light] {
             let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
             let mut output = egui::Context::default().run_ui(input, |ui| {
-                draw(ui.painter(), &room, 0, &shot, mode, &Look::new(mode), &Wardrobe::default(), &[]);
+                draw(ui.painter(), &room, 0, &shot, mode, &Look::new(mode), &Wardrobe::default(), &[], false);
             });
             output.textures_delta.clear();
             let signal = output.shapes.iter().find_map(|shape| match &shape.shape {

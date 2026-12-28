@@ -7,6 +7,7 @@ pub mod identity;
 pub mod link;
 pub mod originals;
 pub mod reel;
+pub mod releases;
 mod repair;
 pub mod rooms;
 pub mod scorer;

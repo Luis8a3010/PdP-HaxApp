@@ -92,6 +92,8 @@ SectionEnd
 Section Uninstall
   !insertmacro Cerrado
   Delete "$INSTDIR\${NOMBRE}.exe"
+  Delete "$INSTDIR\${NOMBRE}.exe.viejo"
+  Delete "$INSTDIR\${NOMBRE}.exe.nuevo"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\LICENSES.txt"
   Delete "$INSTDIR\uninstall.exe"

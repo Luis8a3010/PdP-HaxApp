@@ -1,25 +1,16 @@
-**Español.** Descarga `setup.exe` para instalarlo o `portable.zip` para usarlo sin instalar. No está firmado con un certificado de pago, así que Windows puede avisar la primera vez: el [README](../../blob/main/README.md) explica por qué y cómo comprobar la descarga.
+**Español.** Descarga `setup.exe` para instalarlo o `portable.zip` para usarlo sin instalar. Si ya lo tenías, instálalo encima: tus ajustes se quedan. No está firmado con un certificado de pago, así que Windows puede avisar la primera vez: el [README](../../blob/main/README.md) explica por qué y cómo comprobar la descarga.
 
-- **Estadio 3D con muñecos:** cuerpo, camiseta y dorsal en vez de fichas, si tú quieres. **B** cambia entre los dos y **V** pasa por cinco cámaras, hasta primera persona. Tres calidades: Ligera, Media y Máxima. Se enciende en Ajustes → Gráficos → Experimental.
-- **Repetición de los goles** y clips que se guardan solos, en Ajustes → Partida.
-- **Fakes** como en HaxBall, con una estela de luz en el modo Experimental.
-- **Letras a tu gusto:** fuente, tamaño, color y contorno.
-- Además: análisis de partidas, estadios, marcadores, skins, música, salas guardadas y tu partida en Discord.
+- **Jugabilidad Clásica:** tu ficha responde en el acto, sin suavizado, y la patada dura exactamente lo que pulsas. Se elige en Ajustes → Conexión. La de siempre sigue ahí, como PdP.
+- **Se actualiza desde dentro:** avisa cuando sale una versión, cuenta qué trae y la instala con un botón. Nunca durante una partida ni sin que lo elijas. Se apaga en Ajustes → Partida.
 
-**English.** Download `setup.exe` to install it, or `portable.zip` to use it without installing. It isn't signed with a paid certificate, so Windows may warn you the first time: the [README](../../blob/main/README.en.md) explains why and how to check the download.
+**English.** Download `setup.exe` to install it, or `portable.zip` to use it without installing. If you already have it, install it on top: your settings stay. It isn't signed with a paid certificate, so Windows may warn you the first time: the [README](../../blob/main/README.en.md) explains why and how to check the download.
 
-- **3D stadium with figures:** a body, shirt and number instead of discs, if you like. **B** switches between them and **V** goes through five cameras, even first person. Three qualities: Light, Medium and Maximum. Turn it on in Settings → Graphics → Experimental.
-- **Goal replays** and clips that save themselves, in Settings → Match.
-- **Fakes** as in HaxBall, with a trail of light in Experimental mode.
-- **Your own lettering:** font, size, color and outline.
-- Also: match analysis, stadiums, scoreboards, skins, music, saved rooms and your match on Discord.
+- **Classic gameplay:** your disc responds instantly, with no smoothing, and a kick lasts exactly as long as you hold the key. Choose it in Settings → Connection. The usual one is still there, as PdP.
+- **Updates from inside:** it tells you when a version comes out and what's in it, and installs it with one button. Never during a match or without you choosing to. Turn it off in Settings → Match.
 
-**Português (Brasil).** Baixe `setup.exe` para instalar ou `portable.zip` para usar sem instalar. Não tem um certificado pago, então o Windows pode avisar na primeira vez: o [README](../../blob/main/README.pt-BR.md) explica por quê e como conferir o download.
+**Português (Brasil).** Baixe `setup.exe` para instalar ou `portable.zip` para usar sem instalar. Se você já tem, instale por cima: seus ajustes ficam. Não tem um certificado pago, então o Windows pode avisar na primeira vez: o [README](../../blob/main/README.pt-BR.md) explica por quê e como conferir o download.
 
-- **Estádio 3D com bonecos:** corpo, camisa e número em vez de fichas, se você quiser. **B** troca entre os dois e **V** passa por cinco câmeras, até em primeira pessoa. Três qualidades: Leve, Média e Máxima. Ligue em Ajustes → Gráficos → Experimental.
-- **Replay dos gols** e clipes que se salvam sozinhos, em Ajustes → Partida.
-- **Fakes** como no HaxBall, com um rastro de luz no modo Experimental.
-- **Letras do seu jeito:** fonte, tamanho, cor e contorno.
-- E mais: análise de partidas, estádios, placares, skins, música, salas salvas e sua partida no Discord.
+- **Jogabilidade Clássica:** sua ficha responde na hora, sem suavização, e o chute dura exatamente o tempo que você aperta. Escolha em Ajustes → Conexão. A de sempre continua lá, como PdP.
+- **Atualiza por dentro:** avisa quando sai uma versão, conta o que ela traz e a instala com um botão. Nunca durante uma partida nem sem você escolher. Desligue em Ajustes → Partida.
 
 PdP HaxApp no es oficial · is unofficial · não é oficial.

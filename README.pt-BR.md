@@ -30,6 +30,8 @@
 - **Jogar em 3D:** bonecos com sua camisa e seu número em vez de fichas, cinco câmeras, até em primeira pessoa, e qualidade Leve, Média ou Máxima.
 - **Ver os gols de novo:** replay quando sai um gol e clipes que se salvam sozinhos.
 - **Controlar sua música** do Spotify, do navegador ou de uma pasta sua, sem sair do jogo.
+- **Escolher como responde:** jogabilidade PdP, com os movimentos suavizados e ajuda nos passes, ou Clássica, que responde na hora. Mude em **Ajustes → Conexão**.
+- **Ficar em dia:** avisa quando há uma versão nova, conta o que ela traz e atualiza com um botão, se você quiser.
 - **Usar no seu idioma:** espanhol, inglês ou português do Brasil.
 
 ![Uma partida](docs/imagenes/partida-pt.jpg)
@@ -87,6 +89,7 @@ Todo o código está aqui, para qualquer pessoa ler. Isto é o que ele faz e o q
 - **Não tem anúncios** nem envia estatísticas de uso a ninguém.
 - **Seus replays, gravações e análises não saem do seu PC.**
 - **Ele se conecta** aos servidores do HaxBall, ao PC de quem criou a sala e a um servidor público do Google (`stun.l.google.com`), que serve para os dois PCs se encontrarem. Se uma sala pedir captcha, a página oficial do HaxBall se abre e você resolve.
+- **Pergunta ao GitHub se há uma versão nova** ao abrir, sem enviar nada seu. Não instala nada até você apertar o botão, e antes confere se o download é o publicado. Desligue em Ajustes → Partida.
 - **Como no site do HaxBall**, a conexão é direta entre jogadores: o PC de quem criou a sala pode ver seu endereço IP.
 
 | O que ele guarda | Onde |

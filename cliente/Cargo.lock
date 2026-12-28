@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "analisis"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "idiomas",
  "miniz_oxide 0.8.9",
@@ -129,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "analisis",
  "cpal",
@@ -1526,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "idiomas"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "image"
@@ -1904,7 +1904,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "idiomas",
  "libm",
@@ -2790,7 +2790,7 @@ dependencies = [
 
 [[package]]
 name = "red"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "data-encoding",
  "getrandom 0.4.4",
@@ -2801,6 +2801,7 @@ dependencies = [
  "p256",
  "replays",
  "serde_json",
+ "sha2",
  "str0m",
  "tungstenite",
  "ureq",
@@ -2851,7 +2852,7 @@ checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
 
 [[package]]
 name = "replays"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "nucleo",

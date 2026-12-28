@@ -52,7 +52,7 @@ use crate::{
     options::Options,
     pilot::Pilot,
     recordings::{self, Saving},
-    settings::{self, CHAT_HEIGHT, Settings, ZOOM},
+    settings::{self, CHAT_HEIGHT, Gameplay, Settings, ZOOM},
     sound::{Audio, Sound},
     theme,
 };
@@ -94,7 +94,7 @@ pub struct Playing {
     /// Segundos de partida en la imagen anterior.
     time: f64,
     /// Lo que la sala sabe: si se escribe, si se graba sola, la extrapolación, a mano y automática.
-    told: (bool, bool, i32, bool),
+    told: (bool, bool, i32, bool, bool),
     /// Se cerró el aviso de que la partida no coincide.
     ignored: bool,
     /// Se quiere salir y volver a entrar.
@@ -140,7 +140,7 @@ impl Playing {
             encore: None,
             reel: false,
             time: 0.0,
-            told: (false, settings.record_matches, settings.extrapolation, false),
+            told: (false, settings.record_matches, settings.extrapolation, false, false),
             pilot: Pilot::default(),
             ignored: false,
             again: false,
@@ -156,7 +156,7 @@ impl Playing {
         self.announce();
         if let (Some(report), Some(folder)) = (self.session.take_report(), settings::folder()) {
             let health = self.session.health();
-            let ahead = if settings.automatic { health.automatic as i32 } else { settings.extrapolation };
+            let ahead = if settings.is_automatic() { health.automatic as i32 } else { settings.extrapolation };
             let text = format!("sala: {}, ping {:.0}, extrapolación {ahead}\n{report}", self.name, health.ping);
             // Si no se puede apuntar, no hay nada más que hacer.
             let _ = recordings::log(&folder, &text);
@@ -249,7 +249,8 @@ impl Playing {
         let was_typing = shared.typing.load(Ordering::Relaxed);
         shared.about_to_draw();
         let Some((me, snapshot)) = self.session.snapshot() else { return false };
-        let room = self.glide.show(snapshot, me, ui.input(|i| i.time) * 1000.0);
+        let smooth = settings.gameplay == Gameplay::Own;
+        let room = self.glide.show(snapshot, me, ui.input(|i| i.time) * 1000.0, smooth);
         if let Some(name) = &room.name {
             self.name = name.to_string();
         }
@@ -363,7 +364,8 @@ impl Playing {
 
     /// Cuenta a la sala lo que ha cambiado aquí.
     fn tell(&mut self, typing: bool, settings: &Settings) {
-        let now = (typing, settings.record_matches, settings.extrapolation, settings.automatic);
+        let classic = settings.gameplay == Gameplay::Classic;
+        let now = (typing, settings.record_matches, settings.extrapolation, settings.is_automatic(), classic);
         if now.0 != self.told.0 {
             self.session.typing(now.0);
         }
@@ -375,6 +377,9 @@ impl Playing {
         }
         if now.3 != self.told.3 {
             self.session.set_automatic(now.3);
+        }
+        if now.4 != self.told.4 {
+            self.session.set_plain(now.4);
         }
         self.told = now;
     }
@@ -490,7 +495,8 @@ impl Playing {
         let arena = mode == Mode::Experimental && settings.extra.stadium && !arena::broken();
         let whole = (arena && room.game.is_none()).then(|| arena::stroll(ui.input(|i| i.time)));
         let extra = arena.then_some(&settings.extra);
-        let style = View { mode, look, wardrobe: &settings.wardrobe, extra, whole };
+        let snug = settings.gameplay == Gameplay::Classic;
+        let style = View { mode, look, wardrobe: &settings.wardrobe, extra, whole, snug };
         self.encore.take_if(|encore| !encore.follow(room, seconds));
         match &mut self.encore {
             Some(encore) if encore.covers() => encore.draw_whole(&painter, clear, scale, me, seconds, &style),

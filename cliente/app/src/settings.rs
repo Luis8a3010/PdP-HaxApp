@@ -81,6 +81,18 @@ pub enum Menu {
 
 pub const MENUS: [(Menu, &str, &str); 2] = [(Menu::Clean, "limpio", "Moderno"), (Menu::Classic, "clasico", "Clásico")];
 
+/// Cómo responde la partida a las teclas y a lo que llega de los demás.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gameplay {
+    /// Suaviza los saltos y alarga un poco los pases.
+    Own,
+    /// Lo que enseña HaxBall, sin nada de eso.
+    Classic,
+}
+
+pub const GAMEPLAYS: [(Gameplay, &str, &str); 2] =
+    [(Gameplay::Own, "pdp", "PdP"), (Gameplay::Classic, "clasica", "Clásica")];
+
 /// La última sala ajena donde se jugó, para volver a ella.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LastRoom {
@@ -118,6 +130,8 @@ pub struct Settings {
     pub goal_effect: bool,
     /// Los amigos ven en Discord a qué se juega.
     pub discord: bool,
+    /// Avisar de las versiones nuevas.
+    pub updates: bool,
     /// La opción en pruebas del modo experimental.
     pub extra: Extra,
     pub chat_height: f32,
@@ -136,6 +150,7 @@ pub struct Settings {
     pub board: Board,
     pub wardrobe: Wardrobe,
     pub music: Taste,
+    pub gameplay: Gameplay,
     pub extrapolation: i32,
     /// Se adelanta sola, sin contar lo de arriba.
     pub automatic: bool,
@@ -178,6 +193,7 @@ impl Default for Settings {
             kit: Kit::Modern,
             goal_effect: true,
             discord: true,
+            updates: true,
             extra: Extra::default(),
             chat_height: 160.0,
             chat_focus_height: 160.0,
@@ -191,6 +207,7 @@ impl Default for Settings {
             board: Board::default(),
             wardrobe: Wardrobe::default(),
             music: Taste::default(),
+            gameplay: Gameplay::Own,
             extrapolation: 0,
             automatic: false,
             pilot: true,
@@ -309,6 +326,11 @@ impl Settings {
         }
     }
 
+    /// Si la imagen se adelanta sola. La clásica solo se adelanta lo elegido.
+    pub fn is_automatic(&self) -> bool {
+        self.automatic && self.gameplay == Gameplay::Own
+    }
+
     pub fn look(&self) -> &Look {
         &self.looks[self.mode as usize]
     }
@@ -421,6 +443,7 @@ impl Settings {
         flag(&value["publico"], &mut s.crowd_sound);
         flag(&value["efecto_gol"], &mut s.goal_effect);
         flag(&value["discord"], &mut s.discord);
+        flag(&value["avisar_versiones"], &mut s.updates);
         s.extra = Extra::read(&value["pruebas"]);
         if let Some((kit, ..)) = KITS.iter().find(|(_, name, _)| value["sonidos"] == *name) {
             s.kit = *kit;
@@ -431,6 +454,9 @@ impl Settings {
         }
         if let Some((keep, ..)) = KEEPS.iter().find(|(_, name, _)| value["clips"] == *name) {
             s.clips = *keep;
+        }
+        if let Some((gameplay, ..)) = GAMEPLAYS.iter().find(|(_, name, _)| value["jugabilidad"] == *name) {
+            s.gameplay = *gameplay;
         }
         flag(&value["extrapolacion_automatica"], &mut s.automatic);
         flag(&value["piloto_automatico"], &mut s.pilot);
@@ -536,6 +562,7 @@ impl Settings {
         put("publico", self.crowd_sound.into());
         put("efecto_gol", self.goal_effect.into());
         put("discord", self.discord.into());
+        put("avisar_versiones", self.updates.into());
         put("pruebas", self.extra.write());
         put("sonidos", KITS[self.kit as usize].1.into());
         put("grabar_partidas", self.record_matches.into());
@@ -552,6 +579,7 @@ impl Settings {
         put("sala_nombre", self.room_name.clone().into());
         put("sala_plazas", self.room_players.into());
         put("sala_visible", self.room_listed.into());
+        put("jugabilidad", GAMEPLAYS[self.gameplay as usize].1.into());
         put("extrapolacion", self.extrapolation.into());
         put("extrapolacion_automatica", self.automatic.into());
         put("piloto_automatico", self.pilot.into());
@@ -668,9 +696,11 @@ mod tests {
             kit: Kit::Original,
             goal_effect: false,
             discord: false,
+            updates: false,
             extra: Extra { stadium: true, venue: crate::arena::Venue::SanSiro, style: 2, ..Extra::default() },
             board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
             wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
+            gameplay: Gameplay::Classic,
             extrapolation: 40,
             automatic: true,
             pilot: false,

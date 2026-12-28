@@ -1536,6 +1536,15 @@ Adianta o que você vê. Quanto mais alta, mais se adivinha. No chat: /extrapola
 Extrapolación
 Extrapolation
 Extrapolação
+Jugabilidad
+Gameplay
+Jogabilidade
+Clásica responde en el acto, como HaxBall. PdP suaviza los saltos y alarga un poco los pases
+Classic reacts instantly, like HaxBall. PdP smooths out jumps and holds passes a little longer
+A clássica responde na hora, como o HaxBall. A PdP suaviza os saltos e alonga um pouco os passes
+PdP
+PdP
+PdP
 Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba
 Kicks in when ping jumps, up to 200 ms. It replaces the one above
 Age quando o ping sobe de repente, até 200 ms. Substitui a de cima
@@ -3147,3 +3156,68 @@ Para cima é para a frente, olhe para onde olhar
 Máxima
 Maximum
 Máxima
+
+# Versiones nuevas
+No se pudo hablar con GitHub. Revisa tu conexión
+Couldn't reach GitHub. Check your connection
+Não foi possível falar com o GitHub. Verifique sua conexão
+GitHub contestó algo que esta versión no entiende
+GitHub replied with something this version doesn't understand
+O GitHub respondeu algo que esta versão não entende
+La descarga llegó mal y se ha tirado. Inténtalo otra vez
+The download arrived damaged and was discarded. Try again
+O download chegou com defeito e foi descartado. Tente de novo
+No se pudo cambiar el programa en su carpeta: {}
+Couldn't replace the program in its folder: {}
+Não foi possível trocar o programa na pasta dele: {}
+La descarga no trae el programa
+The download doesn't contain the program
+O download não traz o programa
+Las versiones nuevas se publican en GitHub
+New versions are published on GitHub
+As versões novas são publicadas no GitHub
+Mirando si hay otra…
+Checking for another one…
+Verificando se há outra…
+Es la última
+It's the latest
+É a mais recente
+Ya está la {}. Pulsa el botón para ver qué trae
+{} is out. Press the button to see what's new
+Já saiu a {}. Aperte o botão para ver o que ela traz
+Lista. Se usará al volver a abrir el programa
+Ready. It will be used the next time you open the program
+Pronta. Será usada quando você abrir o programa de novo
+Versión {} disponible
+Version {} available
+Versão {} disponível
+Tienes la {}. Esto es lo que trae la nueva:
+You have {}. Here's what's new:
+Você tem a {}. Isto é o que a nova traz:
+Mejoras y correcciones
+Improvements and fixes
+Melhorias e correções
+Descargando… Al acabar, el programa se cierra y se vuelve a abrir solo
+Downloading… When it's done, the program closes and opens again by itself
+Baixando… Ao terminar, o programa fecha e abre de novo sozinho
+Actualizar y reiniciar
+Update and restart
+Atualizar e reiniciar
+Descargarla a mano
+Download it yourself
+Baixar manualmente
+Más tarde
+Later
+Mais tarde
+Al abrir el programa pregunta a GitHub si hay otra. No se instala nada sin que lo elijas
+Asks GitHub for a newer one when the program opens. Nothing is installed unless you choose to
+Ao abrir, pergunta ao GitHub se há outra. Nada é instalado sem você escolher
+Avisar de versiones nuevas
+Tell me about new versions
+Avisar de versões novas
+Versión {}
+Version {}
+Versão {}
+Buscar ahora
+Check now
+Buscar agora

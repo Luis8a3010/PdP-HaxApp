@@ -337,6 +337,10 @@ impl Session {
         self.timeline(|t| t.set_extrapolation(ms));
     }
 
+    pub fn set_plain(&self, wanted: bool) {
+        self.timeline(|t| t.set_plain(wanted));
+    }
+
     pub fn set_automatic(&self, wanted: bool) {
         self.timeline(|t| t.set_automatic(wanted));
     }
