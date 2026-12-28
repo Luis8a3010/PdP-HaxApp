@@ -21,7 +21,7 @@ use crate::lobby::address;
 
 /// El número de la aplicación en https://discord.com/developers/applications. No es un secreto.
 /// De ahí salen el nombre que se lee y los dibujos de `app/discord`.
-const APP: &str = "";
+const APP: &str = "1586959790045798502";
 
 const HELLO: u32 = 0;
 const FRAME: u32 = 1;
@@ -323,12 +323,14 @@ mod tests {
     fn el_discord_de_verdad_responde() {
         let mut pipe = OpenOptions::new().read(true).write(true).open(r"\\.\pipe\discord-ipc-0").unwrap();
         // Con un número que no existe, lo dice y cuelga.
-        println!("{:?}", hello(&mut pipe, "1"));
-        if !APP.is_empty() {
-            let mut pipe = connect().unwrap();
-            let answer = set(&mut pipe, Some(&activity(&room(|_| {})))).unwrap();
+        assert!(hello(&mut pipe, "1").is_err());
+        let mut pipe = connect().unwrap();
+        // Se ve de verdad en el perfil: sin nombre de sala ni enlace.
+        for doing in [Doing::Menu, room(|v| v.public = None)] {
+            let answer = set(&mut pipe, Some(&activity(&doing))).unwrap();
             println!("{answer}");
             assert_ne!(answer["evt"], "ERROR");
         }
+        assert_ne!(set(&mut pipe, None).unwrap()["evt"], "ERROR");
     }
 }
