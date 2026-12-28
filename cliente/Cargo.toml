@@ -13,6 +13,8 @@ unsafe_code = "forbid"
 # Las pruebas simulan partidas enteras: sin optimizar tardarían demasiado.
 [profile.dev]
 opt-level = 2
+# Con todos los datos de depuración, la carpeta target pasaba de 20 GB.
+debug = "line-tables-only"
 
 [profile.release]
 lto = true
