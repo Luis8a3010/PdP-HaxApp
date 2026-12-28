@@ -92,7 +92,7 @@ pub fn country(flag: &str) -> String {
 }
 
 /// El país con su bandera delante, si la hay.
-fn flagged(flag: &str) -> String {
+pub fn flagged(flag: &str) -> String {
     let name = country(flag);
     flags::text(flag).map_or_else(|| name.clone(), |picture| format!("{picture} {name}"))
 }
@@ -355,8 +355,13 @@ impl Lobby {
         let mut go = link_box(ui, typed, problem, grab);
         ui.add_space(8.0);
         go |= clean::primary(ui, t("Entrar")).clicked();
+        ui.add_space(6.0);
+        let keep = word(ui, t("Guardar en mis salas"), false, text(16.5)).clicked().then(|| typed.clone());
         let room = go.then(|| RoomId::parse(typed)).flatten();
         *problem |= go && room.is_none();
+        if let Some(link) = keep {
+            self.keep_link(link);
+        }
         room.map(Choice::Link)
     }
 

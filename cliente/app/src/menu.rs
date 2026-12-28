@@ -28,7 +28,7 @@ use crate::{
 };
 
 const HOME: [&str; 7] = ["Jugar", "Análisis", "Skins", "Marcador", "Música", "Ajustes", "Salir"];
-const PLAY: [&str; 4] = ["Salas", "Favoritas", "Crear sala", "Con enlace"];
+const PLAY: [&str; 5] = ["Salas", "Favoritas", "Guardadas", "Crear sala", "Con enlace"];
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
 enum Page {
@@ -295,7 +295,7 @@ impl Menu {
             self.play = wanted;
             self.password.clear();
             around.lobby.forget_link();
-            if wanted == 2 {
+            if wanted == 3 {
                 around.settings.name_room();
             }
         }
@@ -307,7 +307,8 @@ impl Menu {
                 let favorites = self.play == 1;
                 choice = around.lobby.show_rooms(ui, &plan, around.settings, favorites, keys).or(choice);
             }
-            2 => {
+            2 => choice = ui.scope_builder(form, |ui| around.lobby.show_saved(ui, around.settings)).inner.or(choice),
+            3 => {
                 let create = ui.scope_builder(form, |ui| self.create(ui, around.settings));
                 choice = create.inner.or(choice);
             }
@@ -321,6 +322,9 @@ impl Menu {
             440.0
         };
         clean::foot(ui, plan.foot.with_max_x(plan.foot.right() - status), &foot);
+        if around.lobby.ask_saved(ui, around.settings) {
+            choice = choice.or(Some(Choice::Keep));
+        }
         if back || keys && tapped(ui, Key::Escape) {
             self.page = Page::Home;
             self.password.clear();

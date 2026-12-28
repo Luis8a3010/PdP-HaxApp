@@ -1,6 +1,7 @@
 //! La lista de salas públicas.
 
 mod clean;
+mod saved;
 
 use idiomas::{t, tr};
 use std::{
@@ -19,6 +20,8 @@ use red::{
     session::RoomId,
 };
 
+pub use saved::address;
+
 use crate::{
     chat::{plain, readable},
     flags,
@@ -29,6 +32,7 @@ use crate::{
 const ROW: f32 = 26.0;
 /// El ancho de la columna de botones.
 const SIDE: f32 = 150.0;
+const BUTTONS: f32 = 11.0;
 /// HaxBall no renueva la lista más a menudo.
 const REFRESH: Duration = Duration::from_secs(10);
 
@@ -85,6 +89,7 @@ pub struct Lobby {
     only_favorites: bool,
     /// El enlace que se está escribiendo, y si no valía.
     link: Option<(String, bool)>,
+    saved: saved::Saved,
     /// Se estaba escribiendo en algún sitio: ese Enter no es para entrar en la sala elegida.
     writing: bool,
     /// Cuánto se ha bajado en la lista del menú limpio.
@@ -204,7 +209,7 @@ impl Lobby {
     }
 
     fn enter_pressed(&self, ui: &Ui) -> bool {
-        ui.input(|i| i.key_pressed(Key::Enter)) && !self.writing && self.link.is_none()
+        ui.input(|i| i.key_pressed(Key::Enter)) && !self.writing && self.link.is_none() && !self.saved.open
     }
 
     /// Hace cuánto se pidió la lista.
@@ -225,11 +230,14 @@ impl Lobby {
         let left = area.with_max_x(split);
         let mut opened = ui.scope_builder(UiBuilder::new().max_rect(left), |ui| self.table(ui, settings)).inner;
         let right = area.with_min_x(split + 10.0);
+        // En ventanas bajas se encogen, para que quepan todos.
+        let height = (right.height() / (BUTTONS * 1.2)).min(30.0);
         ui.scope_builder(UiBuilder::new().max_rect(right), |ui| {
             let button = |ui: &mut Ui, enabled: bool, text: &str| {
-                ui.add_enabled_ui(enabled, |ui| ui.add_sized([SIDE, 30.0], Button::new(text))).inner.clicked()
+                ui.add_enabled_ui(enabled, |ui| ui.add_sized([SIDE, height], Button::new(text))).inner.clicked()
             };
-            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.spacing_mut().item_spacing.y = height / 5.0;
+            (ui.spacing_mut().button_padding.y, ui.spacing_mut().interact_size.y) = (0.0, height);
             let old = self.updated.is_none_or(|at| at.elapsed() >= REFRESH);
             if button(ui, self.loading.is_none() && old, t("Actualizar")) {
                 self.refresh(ui.ctx());
@@ -245,6 +253,9 @@ impl Lobby {
             }
             if button(ui, true, t("Entrar por enlace")) {
                 self.link = Some((String::new(), false));
+            }
+            if button(ui, true, t("Salas guardadas")) {
+                self.saved.open = true;
             }
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                 if button(ui, true, t("Cambiar nick")) {
@@ -269,7 +280,9 @@ impl Lobby {
         });
         self.writing = ui.memory(|m| m.focused().is_some());
         choice = opened.and_then(|id| self.enter(&id)).or(choice);
-        self.ask_link(ui).or(choice)
+        choice = self.ask_link(ui).or(choice);
+        choice = self.show_saved_box(ui, settings).or(choice);
+        if self.ask_saved(ui, settings) { choice.or(Some(Choice::Keep)) } else { choice }
     }
 
     fn heading(&self, ui: &mut Ui, settings: &Settings, shown: usize) {
@@ -354,17 +367,22 @@ impl Lobby {
 
     fn ask_link(&mut self, ui: &mut Ui) -> Option<Choice> {
         let (text, problem) = self.link.as_mut()?;
-        let (mut go, mut cancel) = (false, ui.input(|i| i.key_pressed(Key::Escape)));
+        let (mut go, mut keep, mut cancel) = (false, false, ui.input(|i| i.key_pressed(Key::Escape)));
         theme::dialog(ui, t("Entrar por enlace"), 360.0, |ui| {
             go = link_box(ui, text, problem, true);
             ui.horizontal(|ui| {
                 go |= ui.button(t("Entrar")).clicked();
+                keep = ui.button(t("Guardar")).on_hover_text(t("En tus salas guardadas")).clicked();
                 cancel |= ui.button(t("Cancelar")).clicked();
             });
         });
         let room = go.then(|| RoomId::parse(text)).flatten();
         *problem |= go && room.is_none();
-        if cancel || room.is_some() {
+        if keep {
+            let link = std::mem::take(text);
+            self.keep_link(link);
+        }
+        if keep || cancel || room.is_some() {
             self.link = None;
         }
         room.map(Choice::Link)
@@ -494,6 +512,7 @@ fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Cl
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::SavedRoom;
 
     fn lobby() -> Lobby {
         let room = |id: &str, name: &str, lon, players, password| Listed {
@@ -581,6 +600,20 @@ mod tests {
         assert_eq!(lobby.visible(&settings).len(), 4);
         lobby.only_favorites = true;
         assert_eq!(names(&lobby, &settings), ["Entreno"]);
+    }
+
+    #[test]
+    fn una_sala_guardada_dice_si_esta_en_la_lista() {
+        let mut lobby = lobby();
+        let saved = |id: &str| SavedRoom { id: RoomId::parse(id).unwrap(), name: "mía".into() };
+        assert_eq!(lobby.state(&saved("sala-clave")), "🇪🇨 Ecuador, 4 de 10 jugadores");
+        assert_eq!(lobby.state(&saved("sala-oculta")), "No sale en la lista pública");
+        // Se entra igual, y si pide contraseña se pregunta antes.
+        let asks = |id| matches!(lobby.visit(&saved(id)), Choice::Room { password: true, .. });
+        assert!(asks("sala-clave") && !asks("sala-cerca") && !asks("sala-oculta"));
+        // Sin lista no se dice nada.
+        lobby = Lobby::default();
+        assert_eq!(lobby.state(&saved("sala-oculta")), "");
     }
 
     #[test]

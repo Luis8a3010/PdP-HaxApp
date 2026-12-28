@@ -33,6 +33,7 @@ pub const MAX_ROOM_NAME: usize = 40;
 pub const ROOM_PLAYERS: std::ops::RangeInclusive<u8> = 2..=20;
 const MAX_PROFILES: usize = 30;
 const MAX_FAVORITES: usize = 500;
+const MAX_SAVED: usize = 200;
 const MAX_NICKS: usize = 30;
 /// Hay salas que cambian los nicks por otros más largos.
 const MAX_OTHER_NICK: usize = 64;
@@ -86,6 +87,13 @@ pub struct LastRoom {
     pub ping: Option<u32>,
 }
 
+/// Una sala guardada por su enlace, con el nombre que le pone el jugador.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedRoom {
+    pub id: RoomId,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// Siempre hay al menos uno.
@@ -132,6 +140,7 @@ pub struct Settings {
     pub replays: Sources,
     /// Nombres de sala: el identificador cambia cada vez que se abre.
     pub favorites: Vec<String>,
+    pub saved: Vec<SavedRoom>,
     pub last_room: Option<LastRoom>,
     pub order: Order,
     pub only_free: bool,
@@ -177,6 +186,7 @@ impl Default for Settings {
             nicks: Vec::new(),
             replays: Sources::default(),
             favorites: Vec::new(),
+            saved: Vec::new(),
             last_room: None,
             order: Order::Distance,
             only_free: false,
@@ -231,6 +241,31 @@ impl Settings {
             Some(Ok(text)) => Self::parse(&text),
             // La primera vez, el idioma de Windows.
             _ => Self { language: system::language(), ..Self::default() },
+        }
+    }
+
+    pub fn is_saved(&self, id: &RoomId) -> bool {
+        self.saved.iter().any(|room| room.id == *id)
+    }
+
+    /// Guarda una sala, o cambia la que tenía el enlace `old`. Cada enlace está una sola vez.
+    pub fn keep_room(&mut self, old: Option<&RoomId>, id: RoomId, name: &str) {
+        let name = limited(name.trim(), MAX_ROOM_NAME);
+        let name = if name.is_empty() { id.as_str().to_owned() } else { name };
+        let room = SavedRoom { id, name };
+        let place = |id: &RoomId, all: &[SavedRoom]| all.iter().position(|saved| saved.id == *id);
+        match old.and_then(|old| place(old, &self.saved)).or_else(|| place(&room.id, &self.saved)) {
+            Some(at) => {
+                let id = room.id.clone();
+                self.saved[at] = room;
+                let mut index = 0;
+                self.saved.retain(|saved| {
+                    index += 1;
+                    index - 1 == at || saved.id != id
+                });
+            }
+            None if self.saved.len() < MAX_SAVED => self.saved.push(room),
+            None => {}
         }
     }
 
@@ -368,6 +403,11 @@ impl Settings {
         s.replays = Sources { folders: paths("carpetas_replays"), files: paths("replays") };
         let favorites = value["favoritas"].as_array().into_iter().flatten().filter_map(Value::as_str);
         s.favorites = favorites.take(MAX_FAVORITES).map(|name| limited(name, 40)).collect();
+        for saved in value["guardadas"].as_array().into_iter().flatten() {
+            if let Some(id) = saved["id"].as_str().and_then(RoomId::parse) {
+                s.keep_room(None, id, saved["nombre"].as_str().unwrap_or_default());
+            }
+        }
         if let Some(saved) = value["teclas"].as_array() {
             s.controls.game.clear();
             for pair in saved.iter().take(100) {
@@ -455,6 +495,8 @@ impl Settings {
         );
         put("orden", order.into());
         put("favoritas", self.favorites.clone().into());
+        let saved: Vec<_> = self.saved.iter().map(|r| json!({ "id": r.id.as_str(), "nombre": r.name })).collect();
+        put("guardadas", saved.into());
         put("teclas", json!(self.controls.game));
         put("mensajes", json!(self.controls.messages));
         let name = |press: Press| PRESSES.iter().find(|(p, _)| *p == press).map(|(_, name)| *name);
@@ -562,6 +604,7 @@ mod tests {
             nicks: vec!["Otro nick".into()],
             replays: Sources { folders: vec!["C:\\ñ".into()], files: vec![r"D:\a.hbr2".into()] },
             favorites: vec!["Real Soccer".into()],
+            saved: vec![SavedRoom { id: RoomId::parse("sala-de-amigos").unwrap(), name: "Los ñus ⚽".into() }],
             order: Order::Players,
             only_free: true,
             room_name: "Sala de ñandú".into(),
@@ -592,6 +635,26 @@ mod tests {
         assert_eq!(Settings::parse(&settings.text()), settings);
         settings.frame_rate = FrameRate::Unlimited;
         assert_eq!(Settings::parse(&settings.text()), settings);
+    }
+
+    #[test]
+    fn cada_sala_guardada_esta_una_sola_vez() {
+        let id = |text: &str| RoomId::parse(text).unwrap();
+        let mut settings = Settings::default();
+        settings.keep_room(None, id("primera"), " Una ");
+        settings.keep_room(None, id("segunda"), "");
+        settings.keep_room(None, id("primera"), "Otra");
+        let all = |s: &Settings| s.saved.iter().map(|r| format!("{}={}", r.id.as_str(), r.name)).collect::<Vec<_>>();
+        assert_eq!(all(&settings), ["primera=Otra", "segunda=segunda"]);
+        // El dueño la ha vuelto a abrir con otro enlace.
+        settings.keep_room(Some(&id("primera")), id("tercera"), "Otra");
+        assert_eq!(all(&settings), ["tercera=Otra", "segunda=segunda"]);
+        settings.keep_room(Some(&id("segunda")), id("tercera"), "Junta");
+        assert_eq!(all(&settings), ["tercera=Junta"]);
+        assert!(settings.is_saved(&id("tercera")) && !settings.is_saved(&id("segunda")));
+        // Lo que venga mal en el archivo no se carga.
+        let odd = r#"{"guardadas":[{"id":"no vale/"},{"nombre":"sin enlace"},7,{"id":"buena1","nombre":"x"}]}"#;
+        assert_eq!(all(&Settings::parse(odd)), ["buena1=x"]);
     }
 
     #[test]

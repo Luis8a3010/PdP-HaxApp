@@ -459,7 +459,7 @@ impl Screen {
     fn show_home(&mut self, ui: &mut Ui) {
         let choice = if self.is_clean() {
             clean::dress(ui);
-            let covered = self.naming || self.asking.is_some() || self.create.is_some();
+            let covered = self.naming || self.asking.is_some() || self.create.is_some() || self.lobby.is_editing();
             let around = Around {
                 lobby: &mut self.lobby,
                 options: &mut self.options,

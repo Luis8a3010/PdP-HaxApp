@@ -2715,3 +2715,59 @@ falta um número em length
 strength no es un número válido
 strength isn't a valid number
 strength não é um número válido
+
+# Salas guardadas
+Salas guardadas
+Saved rooms
+Salas salvas
+Guardadas
+Saved
+Salvas
+Guardar una sala
+Save a room
+Salvar uma sala
+Guardar en mis salas
+Save to my rooms
+Salvar nas minhas salas
+En tus salas guardadas
+To your saved rooms
+Nas suas salas salvas
+Editar sala
+Edit room
+Editar sala
+Editar
+Edit
+Editar
+Borrar sala
+Delete room
+Excluir sala
+¿Quitar «{}» de tus salas guardadas?
+Remove "{}" from your saved rooms?
+Remover "{}" das suas salas salvas?
+Como tú la llames
+Whatever you call it
+Como você quiser chamar
+No sale en la lista pública
+Not in the public list
+Não aparece na lista pública
+{} de {} jugadores
+{} of {} players
+{} de {} jogadores
+Entra con un clic en salas que no salen en la lista. Si el dueño vuelve a abrir la sala, su enlace puede cambiar: aquí lo pones al día.
+Join rooms that aren't in the list with one click. If the owner reopens a room, its link may change: update it here.
+Entre com um clique em salas que não aparecem na lista. Se o dono reabrir a sala, o link pode mudar: atualize aqui.
+Guarda el enlace de una sala para volver a ella aunque no salga en la lista.
+Save a room's link to come back to it even if it isn't in the list.
+Salve o link de uma sala para voltar a ela mesmo que não apareça na lista.
+★ Guardada
+★ Saved
+★ Salva
+☆ Guardar sala
+☆ Save room
+☆ Salvar sala
+En tus salas guardadas, para volver aunque no salga en la lista
+To your saved rooms, so you can come back even if it isn't in the list
+Nas suas salas salvas, para voltar mesmo que não apareça na lista
+Sala guardada. Está con tus salas guardadas
+Room saved. It's with your saved rooms
+Sala salva. Está com as suas salas salvas

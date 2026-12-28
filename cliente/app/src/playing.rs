@@ -34,6 +34,7 @@ use crate::{
     flags,
     hud::{self, Banner, Cheer, Quake},
     keys,
+    lobby::address,
     look::Mode,
     monitor,
     music::{
@@ -290,7 +291,7 @@ impl Playing {
             _ => self.toast.show(ui, &now, settings.music.show, full, chat),
         }
         let song = now.song.as_ref().filter(|_| corner.is_none());
-        let leave = open && self.show_menu(ui, &room, me, clear, shared, song);
+        let leave = open && self.show_menu(ui, &room, me, clear, shared, settings, song);
         if let Some(news) = self.admin.windows(ui, &room, &self.session) {
             self.chat.say(news);
         }
@@ -537,6 +538,7 @@ impl Playing {
         me: i32,
         clear: Rect,
         shared: &Shared,
+        settings: &mut Settings,
         song: Option<&Song>,
     ) -> bool {
         let mut leave = false;
@@ -563,7 +565,7 @@ impl Playing {
                 (spacing.button_padding.y, spacing.interact_size.y, spacing.item_spacing.y) = (3.0, 24.0, 5.0);
                 let height = area.height() - 16.0;
                 ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
-                    leave = self.header(ui, own.is_some(), shared);
+                    leave = self.header(ui, own.is_some(), shared, settings);
                     theme::line(ui);
                     if let Some(song) = song {
                         view::strip(ui, song, &self.music);
@@ -598,7 +600,7 @@ impl Playing {
     }
 
     /// El nombre de la sala y sus botones. Devuelve si se quiere salir.
-    fn header(&mut self, ui: &mut Ui, own: bool, shared: &Shared) -> bool {
+    fn header(&mut self, ui: &mut Ui, own: bool, shared: &Shared, settings: &mut Settings) -> bool {
         let mut leave = false;
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -622,6 +624,16 @@ impl Playing {
                 {
                     ui.ctx().copy_text(address(&link));
                     self.chat.say(t("Enlace de la sala copiado"));
+                }
+                // El enlace de una sala propia cambia cada vez: no sirve guardarlo.
+                if let Some(room) = &self.room {
+                    let saved = settings.is_saved(room);
+                    let text = if saved { t("★ Guardada") } else { t("☆ Guardar sala") };
+                    let tip = t("En tus salas guardadas, para volver aunque no salga en la lista");
+                    if ui.add_enabled(!saved, Button::new(text)).on_hover_text(tip).clicked() {
+                        settings.keep_room(None, room.clone(), &readable(&self.name));
+                        self.chat.say(t("Sala guardada. Está con tus salas guardadas"));
+                    }
                 }
                 let recording = self.session.health().recording;
                 let dot = if recording { Color32::from_rgb(235, 70, 60) } else { theme::QUIET };
@@ -763,10 +775,6 @@ impl Playing {
             self.audio.play(sound);
         }
     }
-}
-
-fn address(room: &RoomId) -> String {
-    format!("https://www.haxball.com/play?c={}", room.as_str())
 }
 
 /// Milisegundos sin datos a partir de los que se avisa. Un corte corto no se nota.
