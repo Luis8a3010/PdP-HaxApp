@@ -291,11 +291,11 @@ impl Playing {
             _ => self.toast.show(ui, &now, settings.music.show, full, chat),
         }
         let song = now.song.as_ref().filter(|_| corner.is_none());
-        let leave = open && self.show_menu(ui, &room, me, clear, shared, settings, song);
+        let leave = open && self.show_menu(ui, &room, me, clear, settings, song);
         if let Some(news) = self.admin.windows(ui, &room, &self.session) {
             self.chat.say(news);
         }
-        // Mientras se escribe un motivo o se busca un mapa, las teclas no mueven.
+        // Mientras se escribe un motivo, se busca un mapa o se cambian los ajustes, las teclas no mueven.
         shared.changing.store(self.admin.busy() || self.options.is_some(), Ordering::Relaxed);
         leave
     }
@@ -537,7 +537,6 @@ impl Playing {
         room: &Room,
         me: i32,
         clear: Rect,
-        shared: &Shared,
         settings: &mut Settings,
         song: Option<&Song>,
     ) -> bool {
@@ -565,7 +564,7 @@ impl Playing {
                 (spacing.button_padding.y, spacing.interact_size.y, spacing.item_spacing.y) = (3.0, 24.0, 5.0);
                 let height = area.height() - 16.0;
                 ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
-                    leave = self.header(ui, own.is_some(), shared, settings);
+                    leave = self.header(ui, own.is_some(), settings);
                     theme::line(ui);
                     if let Some(song) = song {
                         view::strip(ui, song, &self.music);
@@ -600,7 +599,7 @@ impl Playing {
     }
 
     /// El nombre de la sala y sus botones. Devuelve si se quiere salir.
-    fn header(&mut self, ui: &mut Ui, own: bool, shared: &Shared, settings: &mut Settings) -> bool {
+    fn header(&mut self, ui: &mut Ui, own: bool, settings: &mut Settings) -> bool {
         let mut leave = false;
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -615,8 +614,6 @@ impl Playing {
                 self.confirm_exit = ui.button(if own { t("Cerrar sala") } else { t("Salir") }).clicked();
                 if ui.button(t("Ajustes")).clicked() {
                     self.options = Some(Options::default());
-                    // Las teclas dejan de mover mientras se cambian.
-                    shared.changing.store(true, Ordering::Relaxed);
                 }
                 let link = self.room.clone().or(self.session.hosted().and_then(|h| h.room));
                 if let Some(link) = link

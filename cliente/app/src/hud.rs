@@ -92,7 +92,7 @@ impl Quake {
     pub fn light(&self, painter: &Painter) {
         let time = (self.since.elapsed().as_secs_f32() / QUAKE).min(1.0);
         // Suma luz en vez de tapar.
-        let color = self.color.gamma_multiply(0.5 * (1.0 - time).powi(2)).additive();
+        let color = self.color.gamma_multiply(0.36 * (1.0 - time).powi(2)).additive();
         let whole = painter.clip_rect();
         let inside = whole.shrink(whole.size().min_elem() * 0.22);
         let mut mesh = egui::Mesh::default();

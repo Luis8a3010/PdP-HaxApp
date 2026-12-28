@@ -1641,9 +1641,9 @@ Também com F11
 Menú
 Menu
 Menu
-Limpio
-Clean
-Limpo
+Moderno
+Modern
+Moderno
 El clásico enseña la tabla de salas de HaxBall
 Classic shows HaxBall's room table
 O clássico mostra a tabela de salas do HaxBall

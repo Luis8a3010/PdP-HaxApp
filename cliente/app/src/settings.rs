@@ -76,7 +76,7 @@ pub enum Menu {
     Classic,
 }
 
-pub const MENUS: [(Menu, &str, &str); 2] = [(Menu::Clean, "limpio", "Limpio"), (Menu::Classic, "clasico", "Clásico")];
+pub const MENUS: [(Menu, &str, &str); 2] = [(Menu::Clean, "limpio", "Moderno"), (Menu::Classic, "clasico", "Clásico")];
 
 /// La última sala ajena donde se jugó, para volver a ella.
 #[derive(Debug, Clone, PartialEq)]
