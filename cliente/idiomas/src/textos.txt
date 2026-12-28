@@ -1623,18 +1623,39 @@ Ouvir
 Efecto al marcar
 Goal effect
 Efeito ao marcar
-Suavizar los saltos
-Smooth out jumps
-Suavizar os saltos
-Los demás y la pelota se deslizan a su sitio en vez de saltar. Solo cambia lo que ves
-Other players and the ball glide into place instead of jumping. It only changes what you see
-Os outros e a bola deslizam até o lugar em vez de saltar. Só muda o que você vê
-Alargar el toque de patear
-Lengthen kick taps
-Alongar o toque de chute
-Un toque corto siempre cuenta. Con extrapolación, la tecla se suelta más tarde: lo que se adelanta la imagen
-A short tap always counts. With extrapolation, the key is released later, by as much as the picture is ahead
-Um toque curto sempre conta. Com extrapolação, a tecla é solta mais tarde, o mesmo que a imagem se adianta
+Mostrar en Discord
+Show in Discord
+Mostrar no Discord
+Tus amigos ven la sala, el mapa y el marcador. De una sala privada no se dice cuál es
+Your friends see the room, the map and the score. For a private room, it does not say which one
+Seus amigos veem a sala, o mapa e o placar. De uma sala privada não se diz qual é
+Repasando sus partidas
+Reviewing their matches
+Revendo suas partidas
+En una sala privada
+In a private room
+Em uma sala privada
+Esperando a que empiece
+Waiting for kickoff
+Esperando começar
+Rojo {} - {} Azul
+Red {} - {} Blue
+Vermelho {} - {} Azul
+En pausa, {} - {}
+Paused, {} - {}
+Em pausa, {} - {}
+En el equipo rojo
+On the red team
+No time vermelho
+En el equipo azul
+On the blue team
+No time azul
+De espectador
+Spectating
+Como espectador
+En el menú
+In the menu
+No menu
 La cámara tiembla un poco y los bordes se iluminan con el color del equipo
 The camera shakes a little and the edges light up in the team's color
 A câmera treme um pouco e as bordas se iluminam com a cor do time

@@ -415,10 +415,11 @@ fn plain(kit: &TeamColors, team: Team, look: &Look) -> bool {
     !look.room_colors || kit.stripes.is_empty() || matches!(kit.stripes[..], [one] if rgb(one) == usual)
 }
 
-/// Lo que lleva escrito el disco. Sin avatar, su número.
+/// Lo que lleva escrito el disco. Sin avatar, su número: en una sala que lleva días abierta tiene
+/// cuatro cifras, y en el disco solo caben dos.
 fn avatar(player: &Player, look: &Look) -> String {
     let avatar = player.room_avatar.as_ref().or(player.avatar.as_ref()).map(ToString::to_string);
-    avatar.filter(|a| look.avatars && !a.trim().is_empty()).unwrap_or_else(|| player.id.to_string())
+    avatar.filter(|a| look.avatars && !a.trim().is_empty()).unwrap_or_else(|| (player.id % 100).to_string())
 }
 
 /// El globo de quien está escribiendo.
@@ -475,6 +476,19 @@ fn signal() -> Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_numero_de_quien_no_tiene_avatar_cabe_en_el_disco() {
+        let mut look = Look::new(Mode::Classic);
+        look.avatars = true;
+        let mut player = Player::default();
+        player.id = 3756;
+        assert_eq!(avatar(&player, &look), "56");
+        player.id = 7;
+        assert_eq!(avatar(&player, &look), "7");
+        player.avatar = Some("GK".into());
+        assert_eq!(avatar(&player, &look), "GK");
+    }
 
     #[test]
     fn un_disco_sin_color_enseña_su_borde() {

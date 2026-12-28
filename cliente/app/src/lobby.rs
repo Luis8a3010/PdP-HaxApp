@@ -114,6 +114,10 @@ impl Lobby {
         self.loading = Some(receiver);
     }
 
+    pub fn listed(&self, id: &RoomId) -> Option<&Listed> {
+        self.rows.iter().map(|row| &row.room).find(|room| room.id == *id)
+    }
+
     pub fn place(&self) -> Place {
         self.location.as_ref().map_or(Place { lat: 0.0, lon: 0.0 }, |l| l.place)
     }

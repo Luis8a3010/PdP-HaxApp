@@ -386,7 +386,6 @@ impl Lateness {
 /// más tarde, justo lo que se adelanta la imagen. No mira la pelota ni decide cuándo patear.
 #[derive(Default)]
 struct Tap {
-    active: bool,
     /// Lo último que se ha mandado.
     sent: i32,
     pressed: f64,
@@ -414,8 +413,7 @@ impl Tap {
         } else if was {
             let at = match self.waiting {
                 Some((at, _)) => at,
-                None if self.active => (now + f64::from(ahead.max(0))).max(self.pressed + Self::SHORTEST),
-                None => now,
+                None => (now + f64::from(ahead.max(0))).max(self.pressed + Self::SHORTEST),
             };
             if at > now {
                 self.waiting = Some((at, keys));
@@ -719,11 +717,6 @@ impl Timeline {
     /// Se adelanta sola lo que suelen tardar de más las teclas. A la sala no se le manda nada distinto.
     pub fn set_automatic(&mut self, wanted: bool) {
         self.lateness.active = wanted;
-    }
-
-    /// Que un toque corto de la tecla de patear no se pierda.
-    pub fn set_long_taps(&mut self, wanted: bool) {
-        self.tap.active = wanted;
     }
 
     /// Lo que se está adelantando sola y lo que han fallado las últimas teclas, en milisegundos.
@@ -1589,7 +1582,7 @@ mod tests {
     #[test]
     fn un_toque_corto_de_patear_se_alarga_lo_justo() {
         let (kick, up) = (input::KICK, input::UP);
-        let mut tap = Tap { active: true, ..Tap::default() };
+        let mut tap = Tap::default();
         assert_eq!(tap.change(kick, 1000.0, 0), [kick]);
         assert!(tap.change(0, 1010.0, 0).is_empty());
         assert_eq!((tap.due(1049.0), tap.due(1050.0), tap.due(1100.0)), (None, Some(0), None));
@@ -1602,11 +1595,8 @@ mod tests {
         assert_eq!(tap.change(kick, 3000.0, 200), [kick]);
         assert!(tap.change(0, 3060.0, 200).is_empty());
         assert_eq!(tap.change(kick, 3100.0, 200), [0, kick]);
-        // Con la extrapolación negativa no se adelanta nada, y apagado se manda tal cual.
+        // Con la extrapolación negativa no se adelanta nada.
         assert_eq!(tap.change(0, 3200.0, -200), [0]);
-        tap.active = false;
-        assert_eq!(tap.change(kick, 4000.0, 200), [kick]);
-        assert_eq!(tap.change(0, 4001.0, 200), [0]);
     }
 
     #[test]

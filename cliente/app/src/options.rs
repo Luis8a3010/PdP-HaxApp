@@ -565,12 +565,6 @@ fn link(ui: &mut Ui, settings: &mut Settings) {
     ui.add_enabled_ui(!settings.automatic, |ui| slider(ui, bar, t("Extrapolación"), help));
     let help = t("Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba");
     toggle(ui, &mut settings.automatic, t("Extrapolación automática"), help);
-    let help = t("Los demás y la pelota se deslizan a su sitio en vez de saltar. Solo cambia lo que ves");
-    toggle(ui, &mut settings.smooth, t("Suavizar los saltos"), help);
-    let help = t(
-        "Un toque corto siempre cuenta. Con extrapolación, la tecla se suelta más tarde: lo que se adelanta la imagen",
-    );
-    toggle(ui, &mut settings.long_taps, t("Alargar el toque de patear"), help);
     let help = t("Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping");
     toggle(ui, &mut settings.monitor, t("Monitor de conexión"), help);
     if action(ui, t("Registros"), t("Si algo falla, queda apuntado en tu PC"), t("Ver registros"))
@@ -602,6 +596,8 @@ fn game(ui: &mut Ui, settings: &mut Settings) {
     toggle(ui, &mut settings.record_matches, t("Grabar todas las partidas"), help);
     let help = t("La cámara tiembla un poco y los bordes se iluminan con el color del equipo");
     toggle(ui, &mut settings.goal_effect, t("Efecto al marcar"), help);
+    let help = t("Tus amigos ven la sala, el mapa y el marcador. De una sala privada no se dice cuál es");
+    toggle(ui, &mut settings.discord, t("Mostrar en Discord"), help);
     if action(ui, t("Grabaciones"), &recordings::folder().display().to_string(), t("Abrir carpeta")) {
         recordings::open_folder();
     }

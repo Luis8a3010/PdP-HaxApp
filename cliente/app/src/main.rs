@@ -15,6 +15,7 @@ mod clean;
 mod create;
 mod crowd;
 mod dates;
+mod discord;
 mod dresser;
 mod emoji;
 mod field;

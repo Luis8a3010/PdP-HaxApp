@@ -113,10 +113,8 @@ pub struct Settings {
     pub kit: Kit,
     /// La cámara tiembla y la pantalla se ilumina con un gol.
     pub goal_effect: bool,
-    /// Las correcciones de la partida se recorren en vez de saltar.
-    pub smooth: bool,
-    /// Un toque corto de patear siempre cuenta, también con extrapolación.
-    pub long_taps: bool,
+    /// Los amigos ven en Discord a qué se juega.
+    pub discord: bool,
     pub chat_height: f32,
     /// Lo que mide como poco mientras se escribe.
     pub chat_focus_height: f32,
@@ -171,8 +169,7 @@ impl Default for Settings {
             crowd_sound: true,
             kit: Kit::Modern,
             goal_effect: true,
-            smooth: true,
-            long_taps: true,
+            discord: true,
             chat_height: 160.0,
             chat_focus_height: 160.0,
             chat_opacity: 0.8,
@@ -378,8 +375,7 @@ impl Settings {
         // Antes era "sonido_publico" y venía apagado para todos.
         flag(&value["publico"], &mut s.crowd_sound);
         flag(&value["efecto_gol"], &mut s.goal_effect);
-        flag(&value["suavizar_correcciones"], &mut s.smooth);
-        flag(&value["toques_largos"], &mut s.long_taps);
+        flag(&value["discord"], &mut s.discord);
         if let Some((kit, ..)) = KITS.iter().find(|(_, name, _)| value["sonidos"] == *name) {
             s.kit = *kit;
         }
@@ -477,8 +473,7 @@ impl Settings {
         put("sonido_mencion", self.mention_sound.into());
         put("publico", self.crowd_sound.into());
         put("efecto_gol", self.goal_effect.into());
-        put("suavizar_correcciones", self.smooth.into());
-        put("toques_largos", self.long_taps.into());
+        put("discord", self.discord.into());
         put("sonidos", KITS[self.kit as usize].1.into());
         put("grabar_partidas", self.record_matches.into());
         put("otros_nicks", self.nicks.clone().into());
@@ -605,8 +600,7 @@ mod tests {
             crowd_sound: false,
             kit: Kit::Original,
             goal_effect: false,
-            smooth: false,
-            long_taps: false,
+            discord: false,
             board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
             wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
             extrapolation: 40,

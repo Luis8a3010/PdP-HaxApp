@@ -93,6 +93,10 @@ impl Menu {
         !matches!(self.page, Page::Home | Page::Play)
     }
 
+    pub fn is_analyzing(&self) -> bool {
+        self.page == Page::Analysis
+    }
+
     pub fn is_playing(&self) -> bool {
         self.page == Page::Analysis && self.analysis.is_playing()
     }

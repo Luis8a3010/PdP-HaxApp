@@ -3,10 +3,11 @@
 use idiomas::{t, tr};
 use std::{
     sync::{Arc, atomic::Ordering},
-    time::Duration,
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use egui::{Align2, Button, Id, Key, Margin, Rect, Role, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, vec2 as size};
+use nucleo::stadium::Team;
 use red::{
     hosting::Notice,
     identity::Identity,
@@ -19,8 +20,10 @@ use crate::{
     analysis::Analysis,
     backdrop::Scene,
     captcha::{Captcha, Outcome},
+    chat::readable,
     clean,
     create::{self, Create},
+    discord::{self, Doing, Presence},
     lobby::{Choice, Lobby},
     lock,
     menu::{Around, Menu},
@@ -79,6 +82,9 @@ pub struct Screen {
     /// En la sala de ahora se llegó a entrar.
     entered: bool,
     saving: Saving,
+    presence: Presence,
+    /// Cuándo se miró por última vez cómo va la partida para contarlo.
+    looked: Option<Instant>,
     /// Se eligió salir del programa.
     pub closing: bool,
 }
@@ -111,6 +117,8 @@ impl Screen {
             game: None,
             entered: false,
             saving: Saving::new(folder),
+            presence: Presence::default(),
+            looked: None,
         };
         if let Some(trial) = screen.shared.trial.clone() {
             screen.settings.profile_mut().nick = "prueba".into();
@@ -331,8 +339,52 @@ impl Screen {
         }
     }
 
+    /// Cuenta en Discord lo que se está haciendo.
+    fn tell_discord(&mut self) {
+        if self.shared.trial.is_some() || !self.settings.discord {
+            return self.presence.tell(None);
+        }
+        let Some(game) = &self.game else {
+            self.looked = None;
+            return self.presence.tell(Some(if self.menu.is_analyzing() { Doing::Analysis } else { Doing::Menu }));
+        };
+        if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let Some((me, snapshot)) = game.session.snapshot() else { return };
+        let room = snapshot.simulate();
+        let (public, places) = match (game.session.hosted(), &self.last) {
+            (Some(own), _) => {
+                let open = self.settings.room_listed && own.password.is_none();
+                (own.room.filter(|_| open), Some(own.max_players))
+            }
+            (None, Some(Target::Visit(visit))) => {
+                let listed = self.lobby.listed(&visit.room);
+                let open = listed.is_some_and(|listed| !listed.password);
+                (open.then(|| visit.room.clone()), listed.map(|listed| listed.max_players))
+            }
+            _ => (None, None),
+        };
+        let now = UNIX_EPOCH.elapsed().map_or(0, |since| since.as_secs() as i64);
+        let score = |game: &nucleo::room::Game| discord::Score {
+            red: game.red,
+            blue: game.blue,
+            since: (!game.is_paused()).then(|| now - game.time as i64),
+        };
+        self.presence.tell(Some(Doing::Room(Box::new(discord::Visit {
+            public: public.map(|id| (readable(&game.name), id)),
+            map: room.stadium.name.as_ref().map(|name| readable(&name.to_string())).unwrap_or_default(),
+            team: room.player(me).map_or(Team::Spectators, |player| player.team),
+            people: room.players.len(),
+            places,
+            game: room.game.as_ref().map(score),
+        }))));
+    }
+
     /// Lo que pasa sin que nadie mire, también con la ventana minimizada.
     pub fn update(&mut self, context: &egui::Context) {
+        self.tell_discord();
         self.menu.analysis.library.hold(self.game.is_some());
         if self.game.is_none() && self.shared.trial.is_none() {
             // Lo último que se grabó puede acabar de guardarse ya fuera de la sala.
