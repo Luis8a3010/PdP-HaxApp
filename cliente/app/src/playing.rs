@@ -32,7 +32,11 @@ use crate::{
     chat::{Chat, Entry, Style, mentions, readable},
     clean,
     crowd::Crowd,
-    field::{self, Shot, depth::Effects, team_color},
+    field::{
+        self, Shot,
+        depth::{Effects, Style as View},
+        team_color,
+    },
     flags,
     hud::{self, Banner, Cheer, Quake},
     keys,
@@ -248,6 +252,8 @@ impl Playing {
         ui.painter().rect_filled(back, CornerRadius { nw: 5, ne: 5, ..CornerRadius::ZERO }, fill);
         handle(ui, chat, settings);
         let builder = UiBuilder::new().max_rect(chat.shrink2(size(10.0, 6.0)));
+        let letters = &settings.look().letters;
+        self.chat.font = Some((letters.chat, letters.chat_size));
         let entry = ui.scope_builder(builder, |ui| self.chat.show(ui, &mut typing, &names)).inner;
         if let Some(entry) = entry {
             self.run(entry, &room, me, settings);
@@ -432,16 +438,8 @@ impl Playing {
         // Mientras nadie juega, un paseo por el estadio.
         let arena = mode == Mode::Experimental && settings.extra.stadium && !arena::broken();
         let whole = (arena && room.game.is_none()).then(|| arena::stroll(ui.input(|i| i.time)));
-        if mode == Mode::Experimental {
-            let wardrobe = &settings.wardrobe;
-            if arena {
-                self.effects.draw_real(&painter, room, me, &shot, look, wardrobe, &settings.extra, whole);
-            } else {
-                self.effects.draw(&painter, room, me, &shot, look, wardrobe);
-            }
-        } else {
-            field::draw(&painter, room, me, &shot, mode, look, &settings.wardrobe);
-        }
+        let extra = arena.then_some(&settings.extra);
+        self.effects.show(&painter, room, me, &shot, &View { mode, look, wardrobe: &settings.wardrobe, extra, whole });
         if let Some(quake) = &self.quake {
             quake.light(&painter);
         }
@@ -567,7 +565,8 @@ impl Playing {
         }
         match notice {
             Notice::GameStarted => self.menu = false,
-            Notice::Kick => self.effects.kick(),
+            Notice::Kick(player) => self.effects.kick(*player),
+            Notice::Fake(player) => self.effects.fake(*player),
             Notice::Goal { team, author } => {
                 self.effects.goal(*team);
                 if settings.goal_effect {
@@ -630,7 +629,7 @@ fn sound(notice: &Notice, mention: bool, settings: &Settings) -> Option<Sound> {
     let chat = settings.chat_sound.then_some(Sound::Chat);
     let highlight = if settings.mention_sound { Some(Sound::Mention) } else { chat };
     match notice {
-        Notice::Kick => Some(Sound::Kick),
+        Notice::Kick(_) => Some(Sound::Kick),
         Notice::Goal { .. } => Some(Sound::Goal),
         Notice::Joined(_) => Some(Sound::Join),
         Notice::Left { .. } => Some(Sound::Leave),
@@ -697,7 +696,7 @@ fn line(notice: &Notice) -> Option<(String, Color32, Style)> {
         Notice::Desynced(true) => (t("Tu partida ya no coincide con la del anfitrión").into(), theme::BAD),
         Notice::Desynced(false) => (t("Tu partida vuelve a coincidir con la del anfitrión").into(), quiet),
         // El gol ya se ve en grande.
-        Notice::Goal { .. } | Notice::Kick => return None,
+        Notice::Goal { .. } | Notice::Kick(_) | Notice::Fake(_) => return None,
     };
     Some((text, color, Style::default()))
 }
@@ -721,6 +720,6 @@ mod tests {
         assert_eq!(sound(&chat, true, &settings), Some(Sound::Chat));
         settings.chat_sound = false;
         assert_eq!(sound(&chat, true, &settings), None);
-        assert_eq!(sound(&Notice::Kick, false, &settings), Some(Sound::Kick));
+        assert_eq!(sound(&Notice::Kick(1), false, &settings), Some(Sound::Kick));
     }
 }

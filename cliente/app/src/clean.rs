@@ -11,9 +11,9 @@ use std::{ops::RangeInclusive, sync::Arc};
 use crate::look::Rgb;
 
 pub const TEXT: &str = "limpia";
-const STRONG: &str = "limpia-negrita";
-const WIDE: &str = "ancha";
-const NARROW: &str = "estrecha";
+pub const STRONG: &str = "limpia-negrita";
+pub const WIDE: &str = "ancha";
+pub const NARROW: &str = "estrecha";
 
 type Coords = &'static [(&'static [u8; 4], f32)];
 

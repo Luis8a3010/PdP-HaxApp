@@ -12,6 +12,7 @@ use crate::{
     arena::Extra,
     board::Board,
     keys::{ACTIONS, Controls},
+    lettering::Lettering,
     library::Sources,
     look::{Look, MODES, Mode},
     music::{Press, Taste},
@@ -317,6 +318,11 @@ impl Settings {
         }
     }
 
+    /// Las letras son las mismas en todos los modos.
+    pub fn set_letters(&mut self, letters: Lettering) {
+        self.looks.iter_mut().for_each(|look| look.letters = letters);
+    }
+
     pub fn look_mut(&mut self) -> &mut Look {
         &mut self.looks[self.mode as usize]
     }
@@ -381,6 +387,7 @@ impl Settings {
             s.mode = *mode;
         }
         s.looks = MODES.map(|(mode, name, _)| Look::read(mode, &value["aspecto"][name]));
+        s.set_letters(Lettering::read(&value["letras"]));
         s.board = Board::read(&value["marcador"]);
         s.wardrobe = Wardrobe::read(&value["skins"]);
         s.music = Taste::read(&value["musica"]);
@@ -481,6 +488,7 @@ impl Settings {
         put("modo", MODES[self.mode as usize].1.into());
         let looks = MODES.iter().zip(&self.looks).map(|((_, name, _), look)| ((*name).to_owned(), look.write()));
         put("aspecto", Value::Object(looks.collect()));
+        put("letras", self.look().letters.write());
         put("marcador", self.board.write());
         put("skins", self.wardrobe.write());
         put("musica", self.music.write());

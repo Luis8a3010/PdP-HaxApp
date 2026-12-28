@@ -2,19 +2,18 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use egui::{
-    Align2, Color32, FontId, Painter, Pos2, Rect, Rgba, Shape, Stroke, StrokeKind, Vec2 as Size, pos2, vec2 as size,
-};
+use egui::{Color32, Painter, Pos2, Rect, Rgba, Shape, Stroke, StrokeKind, Vec2 as Size, pos2, vec2 as size};
 use nucleo::{
     room::{Player, Room, TeamColors},
-    stadium::{Background, Disc, Shape as Curve, Team, Vec2},
+    stadium::{Background, Disc, Shape as Curve, Team, Vec2, vec2},
 };
 
 use crate::{
     chat::readable,
+    lettering::{write_name, write_number},
     look::{BLUE, Look, Mode, RED, Rgb},
+    motion::{Rib, ribbons},
     skin::{self, Wardrobe, Worn},
-    theme,
 };
 
 pub mod depth;
@@ -85,8 +84,18 @@ impl View<'_> {
     }
 }
 
-/// `me` es tu jugador: lleva un aro.
-pub fn draw(painter: &Painter, room: &Room, me: i32, shot: &Shot, mode: Mode, look: &Look, wardrobe: &Wardrobe) {
+/// `me` es tu jugador: lleva un aro. `wakes` son las estelas de las fakes.
+#[allow(clippy::too_many_arguments)]
+pub fn draw(
+    painter: &Painter,
+    room: &Room,
+    me: i32,
+    shot: &Shot,
+    mode: Mode,
+    look: &Look,
+    wardrobe: &Wardrobe,
+    wakes: &[Vec<Rib>],
+) {
     let rect = painter.clip_rect();
     let view = View { painter, shot, gray: room.game.as_ref().is_some_and(|g| g.pause > 0) };
     ground(&view, rect, &room.stadium.background, mode, look);
@@ -119,6 +128,10 @@ pub fn draw(painter: &Painter, room: &Room, me: i32, shot: &Shot, mode: Mode, lo
     }
     for (disc, player) in players().filter(|(d, _)| visible(&view, rect, d)) {
         draw_name(&view, disc, player, player.id == me, look);
+    }
+    if !wakes.is_empty() {
+        let flat = |at: Size| vec2(f64::from(at.x), f64::from(at.y));
+        painter.add(Shape::mesh(ribbons(wakes, |at| view.at(flat(at)))));
     }
     for (disc, player) in players().filter(|(d, _)| visible(&view, rect, d)) {
         draw_player(&view, disc, player, &room.colors, player.id == me, look, wardrobe);
@@ -316,9 +329,22 @@ fn draw_name(view: &View, disc: &Disc, player: &Player, own: bool, look: &Look) 
         && look.names
         && (look.own_name || !own)
     {
-        let font = FontId::proportional((look.name_size * view.shot.scale).clamp(9.0, 40.0));
+        let points = (look.name_size * view.shot.scale).clamp(9.0, 40.0);
         let below = center + size(0.0, view.len(disc.radius) + view.len(4.0));
-        view.painter.text(below, Align2::CENTER_TOP, readable(&name.to_string()), font, Color32::WHITE);
+        let color = look.letters.name_color(team_color(look, player.team));
+        write_name(view.painter, below, points, &readable(&name.to_string()), &look.letters.name, color, false);
+    }
+}
+
+impl Outfit<'_> {
+    /// El número o el avatar, encima de la ficha.
+    fn write(&self, painter: &Painter, at: Pos2, radius: f32, look: &Look, gray: bool) {
+        let number = &look.letters.number;
+        if let Some(worn) = &self.worn {
+            write_number(painter, at, radius, &worn.letters, &worn.wear.ink(number), Color32::WHITE, gray);
+        } else {
+            write_number(painter, at, radius, &self.avatar, number, self.text, gray);
+        }
     }
 }
 
@@ -362,14 +388,14 @@ pub fn badge(
 ) {
     let outfit = outfit(player, colors, own, look, wardrobe);
     if let Some(worn) = &outfit.worn {
-        return skin::disc(painter, center, radius, outfit.base, worn);
+        return skin::disc(painter, center, radius, outfit.base, worn, &look.letters.number);
     }
     painter.circle_filled(center, radius, outfit.base);
     for (points, color) in outfit.kit.into_iter().flat_map(|kit| slices(kit, |angle| around(center, radius, angle))) {
         painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
     }
     painter.circle_stroke(center, radius, Stroke::new((radius * 0.1).max(1.5), Color32::BLACK));
-    painter.text(center, Align2::CENTER_CENTER, outfit.avatar, theme::heavy(radius), outfit.text);
+    write_number(painter, center, radius * 0.94, &outfit.avatar, &look.letters.number, outfit.text, false);
 }
 
 fn draw_player(
@@ -398,12 +424,7 @@ fn draw_player(
     let edge = if player.kicking && !view.gray { Color32::WHITE } else { Color32::BLACK };
     painter.circle_stroke(center, radius, view.stroke(2.0, edge));
 
-    let font = theme::heavy((radius * 1.0625).clamp(6.0, 60.0));
-    if let Some(worn) = &outfit.worn {
-        skin::letters(painter, center, &worn.letters, font, view.gray);
-    } else {
-        painter.text(center, Align2::CENTER_CENTER, outfit.avatar, font, view.tone(outfit.text));
-    }
+    outfit.write(painter, center, radius, look, view.gray);
     if player.typing && look.typing {
         bubble(view, center - size(0.0, radius + view.len(16.0)));
     }
@@ -498,7 +519,7 @@ mod tests {
         for mode in [Mode::Classic, Mode::Light] {
             let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
             let mut output = egui::Context::default().run_ui(input, |ui| {
-                draw(ui.painter(), &room, 0, &shot, mode, &Look::new(mode), &Wardrobe::default());
+                draw(ui.painter(), &room, 0, &shot, mode, &Look::new(mode), &Wardrobe::default(), &[]);
             });
             output.textures_delta.clear();
             let signal = output.shapes.iter().find_map(|shape| match &shape.shape {

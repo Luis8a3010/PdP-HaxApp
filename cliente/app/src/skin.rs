@@ -10,15 +10,16 @@ use std::{
 };
 
 use egui::{
-    Align2, Color32, ColorImage, FontId, Id, Mesh, Painter, Pos2, Shape, TextureFilter, TextureHandle, TextureId,
-    TextureOptions, Vec2 as Size, pos2,
+    Color32, ColorImage, Id, Mesh, Painter, Pos2, Shape, TextureFilter, TextureHandle, TextureId, TextureOptions,
+    Vec2 as Size, pos2,
 };
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage, imageops::FilterType};
 use nucleo::{room::Player, stadium::Team};
 use serde_json::{Value, json};
 
 use crate::{
-    emoji, lock,
+    lettering::{Ink, write_number},
+    lock,
     look::Rgb,
     settings::{self, flag, limited},
 };
@@ -130,12 +131,14 @@ pub struct Wear {
     pub colors: [Rgb; 2],
     /// Lleva el número encima.
     pub numbered: bool,
+    /// Cómo se escribe en ella. Sin nada propio, como los demás y con borde.
+    pub ink: Option<Ink>,
 }
 
 impl Wear {
     pub fn new(design: Design) -> Self {
         let numbered = matches!(design.family(), Family::Shirts | Family::Materials);
-        Self { design, colors: design.colors(), numbered }
+        Self { design, colors: design.colors(), numbered, ink: None }
     }
 
     fn read(value: &Value) -> Option<Self> {
@@ -145,11 +148,18 @@ impl Wear {
             wear.colors = colors;
         }
         flag(&value["numero"], &mut wear.numbered);
+        wear.ink = value["letras"].is_object().then(|| Ink::read(&value["letras"]));
         Some(wear)
     }
 
+    /// Cómo se escribe su número, si el de las fichas normales es `number`. Sin borde no se leería
+    /// sobre cualquier dibujo.
+    pub fn ink(&self, number: &Ink) -> Ink {
+        self.ink.unwrap_or(Ink { edge: number.edge.max(Ink::SKIN.edge), ..*number })
+    }
+
     fn write(&self) -> Value {
-        json!({ "diseno": self.design.row().1, "colores": self.colors, "numero": self.numbered })
+        json!({ "diseno": self.design.row().1, "colores": self.colors, "numero": self.numbered, "letras": self.ink.map(|ink| ink.write()) })
     }
 }
 
@@ -314,36 +324,13 @@ pub fn face(painter: &Painter, wear: &Wear, gray: bool, place: impl Fn(Size) -> 
     true
 }
 
-/// El número, con borde oscuro para que se lea sobre cualquier dibujo.
-pub fn letters(painter: &Painter, at: Pos2, text: &str, font: FontId, gray: bool) {
-    if text.is_empty() {
-        return;
-    }
-    let edge = (font.size * 0.085).max(1.0);
-    let white = if gray { Color32::from_gray(170) } else { Color32::WHITE };
-    let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
-    let corner = Align2::CENTER_CENTER.anchor_size(at, galley.size()).min;
-    // En grande, con pocas copias el borde saldría a escalones. Un emoticono no cambia de color: sus
-    // copias se verían como manchas.
-    let copies = match edge {
-        _ if emoji::has_color(text) => 0,
-        3.0.. => 24,
-        _ => 8,
-    };
-    for i in 0..copies {
-        let away = Size::angled(i as f32 * std::f32::consts::TAU / copies as f32) * edge;
-        painter.galley(corner + away, galley.clone(), Color32::from_rgb(0x0c, 0x0f, 0x0e));
-    }
-    painter.galley(corner, galley, white);
-}
-
 /// Una ficha entera, para los menús y el aviso de gol.
-pub fn disc(painter: &Painter, center: Pos2, radius: f32, team: Color32, worn: &Worn) {
+pub fn disc(painter: &Painter, center: Pos2, radius: f32, team: Color32, worn: &Worn, number: &Ink) {
     let edge = egui::Stroke::new((radius * 0.08).max(1.5), Color32::from_rgb(0x0c, 0x0f, 0x0e));
     painter.circle_filled(center, radius, team);
     face(painter, worn.wear, false, |at| center + at * radius * INNER);
     painter.circle_stroke(center, radius, edge);
-    letters(painter, center, &worn.letters, crate::clean::strong(radius * 0.95), false);
+    write_number(painter, center, radius * 0.9, &worn.letters, &worn.wear.ink(number), Color32::WHITE, false);
 }
 
 // --- Los dibujos ------------------------------------------------------------------------------

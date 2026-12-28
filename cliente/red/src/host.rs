@@ -717,10 +717,11 @@ mod tests {
     }
 
     #[test]
-    fn el_pase_que_se_ve_salir_sale() {
-        // Adelantada la imagen, un toque normal acaba antes de que llegue la pelota.
-        for extrapolation in [0, 100, 200] {
-            assert!(first_touch(extrapolation, 60.0), "{extrapolation} ms");
+    fn como_en_haxball_un_toque_corto_finge_y_un_pase_sale() {
+        // (extrapolación, lo que dura el toque, si sale)
+        let touches = [(0, 60.0, true), (100, 60.0, false), (100, 120.0, true), (150, 90.0, false), (150, 130.0, true)];
+        for (extrapolation, held, leaves) in touches {
+            assert_eq!(first_touch(extrapolation, held), leaves, "{extrapolation} ms, {held} ms");
         }
     }
 

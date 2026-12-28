@@ -11,8 +11,8 @@ use std::{
 };
 
 use egui::{
-    Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, TextureOptions, Vec2 as Size,
-    epaint::Vertex, pos2, vec2 as size,
+    Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, TextureOptions, Vec2 as Size, epaint::Vertex,
+    pos2, vec2 as size,
 };
 use nucleo::{
     room::{Player, Room, TeamColors},
@@ -24,11 +24,13 @@ use super::{
     team_color,
 };
 use crate::{
+    arena::Extra,
     brush::{blades, glow, white},
     chat::readable,
+    lettering::write_name,
     look::{Depth, Look, Mode},
+    motion::{Motion, Rib, ribbons},
     skin::{self, Wardrobe},
-    theme,
 };
 
 /// Lo más que se inclina la cámara.
@@ -325,12 +327,25 @@ struct Burst {
     side: f32,
 }
 
+/// Cómo se ha elegido ver la partida.
+#[derive(Clone, Copy)]
+pub struct Style<'a> {
+    pub mode: Mode,
+    pub look: &'a Look,
+    pub wardrobe: &'a Wardrobe,
+    /// El estadio 3D, si está puesto.
+    pub extra: Option<&'a Extra>,
+    /// Con el estadio, verlo entero y girado lo que diga.
+    pub whole: Option<f32>,
+}
+
 /// Lo que se mueve por su cuenta entre una imagen y la siguiente.
 pub struct Effects {
     grass: Option<TextureHandle>,
     trail: VecDeque<(Instant, Size)>,
     turn: Turn,
-    kicked: bool,
+    motion: Motion,
+    kicked: Vec<i32>,
     kicks: Vec<(Instant, i32)>,
     scored: Option<Team>,
     goal: Option<Burst>,
@@ -343,7 +358,8 @@ impl Default for Effects {
             grass: None,
             trail: VecDeque::new(),
             turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            kicked: false,
+            motion: Motion::default(),
+            kicked: Vec::new(),
             kicks: Vec::new(),
             scored: None,
             goal: None,
@@ -353,9 +369,15 @@ impl Default for Effects {
 }
 
 impl Effects {
-    /// Alguien ha dado a la pelota. Quién, se mira al dibujar.
-    pub fn kick(&mut self) {
-        self.kicked = true;
+    /// Este jugador ha dado a la pelota.
+    pub fn kick(&mut self, player: i32) {
+        self.kicked.push(player);
+        self.motion.kicked(player);
+    }
+
+    /// Este jugador ha hecho una fake.
+    pub fn fake(&mut self, player: i32) {
+        self.motion.faked(player);
     }
 
     pub fn goal(&mut self, scorer: Team) {
@@ -363,11 +385,13 @@ impl Effects {
     }
 
     fn follow(&mut self, room: &Room, look: &Look, now: Instant) {
+        self.motion.follow(room, now);
         let since = |at: Instant| (now - at).as_secs_f32();
         self.trail.retain(|(at, _)| since(*at) < TRAIL);
         self.kicks.retain(|(at, _)| since(*at) < KICK);
         self.goal.take_if(|goal| since(goal.at) > GOAL);
-        let (kicked, scored) = (std::mem::take(&mut self.kicked), self.scored.take());
+        self.kicks.extend(self.kicked.drain(..).map(|player| (now, player)));
+        let scored = self.scored.take();
         let Some(game) = &room.game else {
             self.trail.clear();
             return;
@@ -387,14 +411,6 @@ impl Effects {
             }
         }
         self.trail.push_back((now, place));
-        if kicked {
-            let reach = |disc: &&Disc| {
-                let away = disc.pos - ball.pos;
-                away.dot(away).sqrt() - disc.radius
-            };
-            let nearest = game.discs.iter().filter(|d| d.player.is_some()).min_by(|a, b| reach(a).total_cmp(&reach(b)));
-            self.kicks.extend(nearest.and_then(|disc| disc.player).map(|id| (now, id)));
-        }
         if let Some(team) = scored {
             self.goal = Some(Burst {
                 at: now,
@@ -405,8 +421,28 @@ impl Effects {
         }
     }
 
+    fn wakes(&self, look: &Look, now: Instant) -> Vec<Vec<Rib>> {
+        if look.wake { self.motion.wakes(now) } else { Vec::new() }
+    }
+
+    /// La partida tal como se haya elegido verla.
+    pub fn show(&mut self, painter: &Painter, room: &Room, me: i32, shot: &Shot, style: &Style) {
+        let Style { mode, look, wardrobe, extra, whole } = *style;
+        match (mode, extra) {
+            (Mode::Experimental, Some(extra)) => {
+                self.draw_real(painter, room, me, shot, look, wardrobe, extra, whole);
+            }
+            (Mode::Experimental, None) => self.draw(painter, room, me, shot, look, wardrobe),
+            _ => {
+                let now = Instant::now();
+                self.follow(room, look, now);
+                super::draw(painter, room, me, shot, mode, look, wardrobe, &self.wakes(look, now));
+            }
+        }
+    }
+
     /// Lo mismo que `field::draw`, con volumen.
-    pub fn draw(&mut self, painter: &Painter, room: &Room, me: i32, shot: &Shot, look: &Look, wardrobe: &Wardrobe) {
+    fn draw(&mut self, painter: &Painter, room: &Room, me: i32, shot: &Shot, look: &Look, wardrobe: &Wardrobe) {
         let now = Instant::now();
         self.follow(room, look, now);
         let depth = look.depth.unwrap_or(crate::look::NIGHT);
@@ -475,6 +511,10 @@ impl Effects {
         if let Some(ball) = ball {
             scene.shadow(flat(ball.pos), ball.radius as f32 * 0.9, scene.tall(ball));
             scene.trail(&self.trail, ball, now);
+        }
+        let wakes = self.wakes(look, now);
+        if !wakes.is_empty() {
+            scene.painter.add(Shape::mesh(ribbons(&wakes, |at| scene.stage.at(at, 1.0))));
         }
         for disc in &seen {
             if let Some(player) = owner(disc) {
@@ -828,10 +868,12 @@ impl Scene<'_> {
         if own && self.look.ring > 0.0 {
             self.ring(place, radius + 8.0, 0.0, 2.4, white(self.look.ring));
         }
-        let Outfit { base, text, kit, worn, avatar } = outfit(player, colors, own, self.look, self.wardrobe);
+        let outfit = outfit(player, colors, own, self.look, self.wardrobe);
+        let Outfit { base, kit, worn, .. } = &outfit;
+        let base = *base;
         self.puck(disc, height, base, |face| {
             self.fill(face, base);
-            if let Some(worn) = &worn {
+            if let Some(worn) = worn {
                 skin::face(self.painter, worn.wear, false, |at| {
                     self.stage.at(place + at * radius * skin::INNER, height)
                 });
@@ -848,13 +890,8 @@ impl Scene<'_> {
         if let Some(share) = kick.filter(|_| self.depth.trail > 0.0) {
             self.ring(place, radius + share * 16.0, height, 2.4, white((1.0 - share) * 0.85));
         }
-        let font = theme::heavy(letters(self.stage.len(radius, place.y) * 1.0625, 6.0, 60.0));
         let at = self.stage.at(place, height);
-        if let Some(worn) = &worn {
-            skin::letters(self.painter, at, &worn.letters, font, false);
-        } else {
-            self.painter.text(at, Align2::CENTER_CENTER, avatar, font, text);
-        }
+        outfit.write(self.painter, at, self.stage.len(radius, place.y), self.look, false);
     }
 
     fn name(&self, disc: &Disc, player: &Player, own: bool) {
@@ -862,11 +899,10 @@ impl Scene<'_> {
             return;
         };
         let place = flat(disc.pos) + size(0.0, disc.radius as f32 + 4.0);
-        let font = FontId::proportional(letters(self.stage.len(self.look.name_size, place.y), 9.0, 40.0));
+        let points = letters(self.stage.len(self.look.name_size, place.y), 9.0, 40.0);
         let (at, name) = (self.stage.at(place, 0.0), readable(&name.to_string()));
-        for (shift, color) in [(1.0, Color32::from_black_alpha(190)), (0.0, Color32::WHITE)] {
-            self.painter.text(at + size(shift, shift), Align2::CENTER_TOP, &name, font.clone(), color);
-        }
+        let color = self.look.letters.name_color(team_color(self.look, player.team));
+        write_name(self.painter, at, points, &name, &self.look.letters.name, color, true);
     }
 
     fn trail(&self, trail: &VecDeque<(Instant, Size)>, ball: &Disc, now: Instant) {

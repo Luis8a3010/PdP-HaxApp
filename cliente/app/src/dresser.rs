@@ -19,7 +19,7 @@ use nucleo::{
 use crate::{
     board::{self, Board, Facts, MAX_NAME, NAMES, PLACES, SIZE, STYLES, Style, Tick},
     clean::{self, BAD, DIM, Plan, QUIET, choice, row, slider, strong, tapped, text, toggle, word},
-    field, hud,
+    field, hud, lettering,
     look::Rgb,
     settings::{self, Settings},
     skin::{self, DESIGNS, Design, Family, MAX_NUMBER, Wear, Worn},
@@ -58,7 +58,7 @@ fn shown<'a>(wear: &'a Wear, settings: &Settings) -> Worn<'a> {
 pub fn draw_skin(painter: &Painter, center: egui::Pos2, radius: f32, settings: &Settings) {
     let red = field::team_color(settings.look(), Team::Red);
     match &settings.wardrobe.own {
-        Some(wear) => skin::disc(painter, center, radius, red, &shown(wear, settings)),
+        Some(wear) => skin::disc(painter, center, radius, red, &shown(wear, settings), &settings.look().letters.number),
         None => clean::disc(painter, center, radius, red, number(settings)),
     }
 }
@@ -155,7 +155,7 @@ impl Dresser {
         if large {
             let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 154.0), Sense::hover());
             let red = field::team_color(settings.look(), Team::Red);
-            skin::disc(ui.painter(), rect.center(), 71.0, red, &shown(wear, settings));
+            skin::disc(ui.painter(), rect.center(), 71.0, red, &shown(wear, settings), &settings.look().letters.number);
         }
         let name = wear.design.name();
         clean::headline(ui, name, 23.0);
@@ -183,6 +183,15 @@ impl Dresser {
                 ui.add(edit.desired_width(84.0))
                     .widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Número")));
             });
+            let mut own = wear.ink.is_some();
+            let help = t("Si no, se escribe como en Ajustes, Letras");
+            toggle(ui, &mut own, t("Letra propia en esta skin"), help);
+            if own != wear.ink.is_some() {
+                wear.ink = own.then(|| wear.ink(&settings.look().letters.number));
+            }
+            if let Some(ink) = &mut wear.ink {
+                ui.push_id("letra-skin", |ui| lettering::edit(ui, ink, true, true));
+            }
         }
         ui.add_space(4.0);
         let used = settings.wardrobe.own.as_ref() == Some(wear);
@@ -208,7 +217,7 @@ impl Dresser {
         let red = field::team_color(settings.look(), Team::Red);
         let wear = Wear { numbered: false, ..Wear::new(Design::Picture) };
         if ready {
-            skin::disc(ui.painter(), center, 112.0, red, &shown(&wear, settings));
+            skin::disc(ui.painter(), center, 112.0, red, &shown(&wear, settings), &settings.look().letters.number);
         } else {
             ui.painter().circle(center, 112.0, Color32::from_black_alpha(110), (3.0, DIM));
             ui.painter().text(center, Align2::CENTER_CENTER, t("Sin imagen"), text(17.0), QUIET);
@@ -429,7 +438,7 @@ fn grid(ui: &mut Ui, all: &[Design], at: usize, settings: &Settings) -> Option<u
         let own = settings.wardrobe.own.clone().filter(|wear| wear.design == *design);
         let wear = own.unwrap_or_else(|| Wear::new(*design));
         let center = pos2(rect.center().x, rect.top() + radius + 8.0);
-        skin::disc(ui.painter(), center, radius, red, &shown(&wear, settings));
+        skin::disc(ui.painter(), center, radius, red, &shown(&wear, settings), &settings.look().letters.number);
         name(ui.painter(), pos2(rect.center().x, rect.bottom() - 15.0), design.name(), on);
         if response.clicked() {
             clicked = Some(i);
@@ -488,7 +497,14 @@ fn show_teams(painter: &Painter, side: Rect, settings: &Settings) {
         let color = field::team_color(settings.look(), team);
         if wardrobe.dress_teams {
             let letters = if wardrobe.teams[i].numbered { "7" } else { "" };
-            skin::disc(painter, center, 78.0, color, &Worn { wear: &wardrobe.teams[i], letters: letters.into() });
+            skin::disc(
+                painter,
+                center,
+                78.0,
+                color,
+                &Worn { wear: &wardrobe.teams[i], letters: letters.into() },
+                &settings.look().letters.number,
+            );
         } else {
             clean::disc(painter, center, 78.0, color, "7");
         }
@@ -514,6 +530,7 @@ fn adjust(ui: &mut Ui, style: Style, settings: &mut Settings) {
         let percent = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:.0} %", v * 100.0);
         slider(ui, Slider::new(&mut board.size, SIZE).custom_formatter(percent), t("Tamaño"), "");
         choice(ui, &mut board.place, &PLACES.map(|(place, _, name)| (place, t(name))), t("Sitio"), "");
+        lettering::pick_face(ui, &mut board.face, t("Letra"));
     }
     toggle(ui, &mut board.announce, t("Anunciar los goles"), "");
     toggle(ui, &mut board.time_left, t("Tiempo que queda"), "");

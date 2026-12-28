@@ -3,7 +3,10 @@
 use idiomas::t;
 use serde_json::{Value, json};
 
-use crate::settings::{flag, number};
+use crate::{
+    lettering::Lettering,
+    settings::{flag, number},
+};
 
 pub type Rgb = [u8; 3];
 
@@ -87,6 +90,10 @@ pub struct Look {
     pub typing: bool,
     /// Flechas hacia la pelota y los jugadores que quedan fuera.
     pub arrows: bool,
+    /// Las cintas de luz que deja quien hace una fake.
+    pub wake: bool,
+    /// Las mismas en todos los modos: se cambian con `Settings::set_letters`.
+    pub letters: Lettering,
     /// Solo en el modo experimental.
     pub depth: Option<Depth>,
 }
@@ -108,6 +115,8 @@ impl Look {
             avatars: true,
             typing: true,
             arrows: true,
+            wake: true,
+            letters: Lettering::default(),
             depth: deep.then_some(NIGHT),
         }
     }
@@ -136,6 +145,7 @@ impl Look {
             ("avatares", &mut look.avatars),
             ("escribiendo", &mut look.typing),
             ("flechas", &mut look.arrows),
+            ("estela_fakes", &mut look.wake),
         ] {
             flag(&value[name], into);
         }
@@ -162,6 +172,7 @@ impl Look {
             "avatares": self.avatars,
             "escribiendo": self.typing,
             "flechas": self.arrows,
+            "estela_fakes": self.wake,
         });
         for (name, _, depth) in self.depth.clone().iter_mut().flat_map(Depth::values) {
             value[name] = json!(depth);

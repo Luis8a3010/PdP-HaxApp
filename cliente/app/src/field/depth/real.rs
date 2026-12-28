@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::arena::{self, Ball, Extra, Eye, Frame, Ground, Matter, POST, Puck, Solid, TALL, linear};
+use crate::motion::{LANES, THIN, WAKE};
 
 /// Lo que se levantan las paredes del mapa.
 const WALL: f32 = 7.0;
@@ -18,6 +19,19 @@ fn faded(color: Color32, share: f32) -> [f32; 4] {
 fn spark(into: &mut Solid, points: [[f32; 3]; 3], color: [f32; 4]) {
     let extra = [0.0, 0.0, Matter::Glow as u8 as f32, 0.0];
     into.0.extend(points.map(|at| arena::Point { at, normal: [0.0, 0.0, 1.0], color, extra }));
+}
+
+/// La estela de una fake: tres cintas de luz a ras de la ficha.
+fn streak(into: &mut Solid, wake: &[Rib]) {
+    for pair in wake.windows(2) {
+        let color = faded(WAKE, pair[1].glow * 0.95);
+        for lane in LANES {
+            let [a, b, c, d] = [(0, -THIN), (0, THIN), (1, -THIN), (1, THIN)]
+                .map(|(i, edge)| up(pair[i].at + pair[i].side * (lane + edge), 3.0));
+            spark(into, [a, b, c], color);
+            spark(into, [b, c, d], color);
+        }
+    }
 }
 
 fn up(at: Size, height: f32) -> [f32; 3] {
@@ -111,6 +125,9 @@ impl Effects {
         let mut bright = Solid::default();
         if depth.trail > 0.0 {
             self.shine(&mut bright, discs, now, depth.trail);
+        }
+        for wake in self.wakes(look, now) {
+            streak(&mut bright, &wake);
         }
 
         let mut pucks = Vec::new();
@@ -275,23 +292,19 @@ impl Effects {
         seen.sort_by(|(a, _), (b, _)| a.pos.y.total_cmp(&b.pos.y));
         for (disc, player) in seen {
             let (place, radius, height) = (flat(disc.pos), disc.radius as f32, tall(disc));
-            let Outfit { text, worn, avatar, .. } = outfit(player, &room.colors, player.id == me, look, wardrobe);
+            let outfit = outfit(player, &room.colors, player.id == me, look, wardrobe);
             let top = eye.at(place, height);
-            let font = theme::heavy(letters(eye.len(radius, place, height) * 1.0625, 6.0, 60.0));
-            if let Some(worn) = &worn {
+            if let Some(worn) = &outfit.worn {
                 skin::face(painter, worn.wear, false, |at| eye.at(place + at * radius * skin::INNER, height));
-                skin::letters(painter, top, &worn.letters, font, false);
-            } else {
-                painter.text(top, Align2::CENTER_CENTER, avatar, font, text);
             }
+            outfit.write(painter, top, eye.len(radius, place, height), look, false);
             let own = player.id == me;
             if let Some(name) = player.name.as_ref().filter(|_| look.names && (look.own_name || !own)) {
                 let under = place + size(0.0, radius + 4.0);
-                let font = FontId::proportional(letters(eye.len(look.name_size, under, 0.0), 9.0, 40.0));
-                let (at, name) = (eye.at(under, 0.0), readable(&name.to_string()));
-                for (shift, color) in [(1.0, Color32::from_black_alpha(190)), (0.0, Color32::WHITE)] {
-                    painter.text(at + size(shift, shift), Align2::CENTER_TOP, &name, font.clone(), color);
-                }
+                let points = letters(eye.len(look.name_size, under, 0.0), 9.0, 40.0);
+                let color = look.letters.name_color(team_color(look, player.team));
+                let name = readable(&name.to_string());
+                write_name(painter, eye.at(under, 0.0), points, &name, &look.letters.name, color, true);
             }
             if player.typing && look.typing {
                 bubble(&view, top - size(0.0, eye.len(radius + 16.0, place, height)));

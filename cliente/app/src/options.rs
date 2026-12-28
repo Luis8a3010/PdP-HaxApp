@@ -20,8 +20,12 @@ use crate::{
     backdrop::Mask,
     checkup::{self, Checkup, Report},
     clean::{self, BAD, GOLD, GOOD, QUIET, choice, percent, row, slider, strong, text, toggle, word},
-    field::{self, Shot, depth::Effects},
+    field::{
+        Shot,
+        depth::{Effects, Style},
+    },
     keys::{ACTIONS, Controls, label},
+    lettering::{self, CHAT_SIZE, Lettering},
     lock,
     look::{Depth, Look, MODES, Mode, NAME_SIZE, STRIPE, STYLES},
     originals::State,
@@ -45,6 +49,7 @@ enum Tab {
     Speed,
     Link,
     Graphics,
+    Letters,
     Screen,
     Chat,
     Sound,
@@ -54,10 +59,11 @@ enum Tab {
 }
 
 /// El perfil va al final porque dentro de una sala no se puede cambiar.
-const TABS: [(Tab, &str); 9] = [
+const TABS: [(Tab, &str); 10] = [
     (Tab::Speed, "Rendimiento"),
     (Tab::Link, "Conexión"),
     (Tab::Graphics, "Gráficos"),
+    (Tab::Letters, "Letras"),
     (Tab::Screen, "Pantalla"),
     (Tab::Chat, "Chat"),
     (Tab::Sound, "Sonido"),
@@ -129,6 +135,13 @@ impl Options {
             match self.tab {
                 Tab::Speed => self.speed(ui, settings, shared),
                 Tab::Link => link(ui, settings),
+                Tab::Letters => {
+                    if side.is_none() {
+                        let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 140.0), Sense::hover());
+                        self.preview.get_or_insert_with(Preview::new).draw(ui, rect, 24.0, settings, mask);
+                    }
+                    letters(ui, settings);
+                }
                 Tab::Graphics => {
                     if side.is_none() {
                         let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 140.0), Sense::hover());
@@ -161,6 +174,13 @@ impl Options {
                 clean::headline(ui, t(MODES[settings.mode as usize].2), 23.0);
                 ui.weak(t("Así se verá tu próxima partida. Los cambios solo los ves tú."));
                 restore(ui, settings);
+            }
+            Tab::Letters => {
+                let (rect, _) = ui.allocate_exact_size(size(across, across), Sense::hover());
+                self.preview.get_or_insert_with(Preview::new).draw(ui, rect, across / 2.0, settings, mask);
+                ui.add_space(8.0);
+                clean::headline(ui, t("Letras"), 23.0);
+                ui.weak(t("Valen para los tres modos gráficos. Las de cada skin y las del marcador se cambian en su pantalla."));
             }
             Tab::Profile => {
                 let profile = settings.profile();
@@ -611,9 +631,35 @@ fn chat(ui: &mut Ui, settings: &mut Settings) {
 }
 
 fn restore(ui: &mut Ui, settings: &mut Settings) {
-    let original = Look::new(settings.mode);
+    let (letters, name_size) = (settings.look().letters, settings.look().name_size);
+    let original = Look { letters, name_size, ..Look::new(settings.mode) };
     if *settings.look() != original && ui.button(t("Dejarlo como venía")).clicked() {
         *settings.look_mut() = original;
+    }
+}
+
+/// Las letras de la partida. Las mismas para todos los modos.
+fn letters(ui: &mut Ui, settings: &mut Settings) {
+    let (mut all, mut names) = (settings.look().letters, settings.look().name_size);
+    clean::headline(ui, t("Números y avatares"), 19.0);
+    ui.push_id("numeros", |ui| lettering::edit(ui, &mut all.number, true, true));
+    heading(ui, t("Nombres"));
+    ui.push_id("nombres", |ui| {
+        slider(ui, Slider::new(&mut names, NAME_SIZE).fixed_decimals(0), t("Tamaño del nombre"), "");
+        toggle(ui, &mut all.team_names, t("Del color de su equipo"), "");
+        lettering::edit(ui, &mut all.name, false, !all.team_names);
+    });
+    heading(ui, t("Chat"));
+    lettering::pick_face(ui, &mut all.chat, t("Letra del chat"));
+    slider(ui, Slider::new(&mut all.chat_size, CHAT_SIZE).fixed_decimals(0), t("Tamaño del chat"), "");
+    if all != settings.look().letters || names != settings.look().name_size {
+        settings.set_letters(all);
+        settings.looks.iter_mut().for_each(|look| look.name_size = names);
+    }
+    let usual = Look::new(settings.mode).name_size;
+    if (all != Lettering::default() || names != usual) && ui.button(t("Dejarlo como venía")).clicked() {
+        settings.set_letters(Lettering::default());
+        settings.looks.iter_mut().for_each(|look| look.name_size = usual);
     }
 }
 
@@ -700,9 +746,14 @@ fn graphics(ui: &mut Ui, settings: &mut Settings, reset: bool) {
     toggle(ui, &mut look.names, t("Nombres"), "");
     if look.names {
         toggle(ui, &mut look.own_name, t("También el tuyo"), "");
-        slider(ui, Slider::new(&mut look.name_size, NAME_SIZE).fixed_decimals(0), t("Tamaño del nombre"), "");
     }
     toggle(ui, &mut look.avatars, t("Avatares"), "");
+    toggle(
+        ui,
+        &mut look.wake,
+        t("Estela en las fakes"),
+        t("Tres cintas de luz tras quien amaga con patear y no patea"),
+    );
     toggle(ui, &mut look.typing, t("Globo de quien escribe"), "");
     toggle(ui, &mut look.arrows, t("Flechas"), t("Hacia la pelota y los jugadores que no se ven"));
     if reset {
@@ -815,11 +866,14 @@ impl Preview {
     fn draw(&mut self, ui: &Ui, rect: Rect, radius: f32, settings: &Settings, mask: Mask) {
         let shot = Shot { camera: vec2(222.0, 0.0), scale: 1.1, clear: rect };
         let painter = ui.painter_at(rect);
-        if settings.mode == Mode::Experimental {
-            self.1.draw(&painter, &self.0, 10, &shot, settings.look(), &settings.wardrobe);
-        } else {
-            field::draw(&painter, &self.0, 10, &shot, settings.mode, settings.look(), &settings.wardrobe);
-        }
+        let (look, wardrobe) = (settings.look(), &settings.wardrobe);
+        self.1.show(
+            &painter,
+            &self.0,
+            10,
+            &shot,
+            &Style { mode: settings.mode, look, wardrobe, extra: None, whole: None },
+        );
         mask.round(&painter.with_clip_rect(rect.expand(1.0).intersect(ui.clip_rect())), rect, radius);
     }
 }

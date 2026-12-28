@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{
     clean::{self, INK},
+    lettering::Face,
     look::Rgb,
     settings::{flag, limited, number},
 };
@@ -127,6 +128,8 @@ pub struct Board {
     pub announce: bool,
     /// El reloj cuenta hacia atrás.
     pub time_left: bool,
+    /// La letra, menos en el de siempre.
+    pub face: Face,
 }
 
 impl Default for Board {
@@ -139,6 +142,7 @@ impl Default for Board {
             size: 1.0,
             announce: true,
             time_left: false,
+            face: Face::Usual,
         }
     }
 }
@@ -159,6 +163,7 @@ impl Board {
         number(&value["tamano"], &mut board.size, &SIZE);
         flag(&value["anunciar_goles"], &mut board.announce);
         flag(&value["tiempo_que_queda"], &mut board.time_left);
+        board.face = Face::read(&value["letra"]);
         board
     }
 
@@ -171,6 +176,7 @@ impl Board {
             "tamano": self.size,
             "anunciar_goles": self.announce,
             "tiempo_que_queda": self.time_left,
+            "letra": self.face.key(),
         })
     }
 
@@ -655,7 +661,8 @@ pub fn draw(
                     What::Title => facts.title.to_owned(),
                 };
                 let color = if what == What::Clock { ticking(color, facts.tick) } else { color };
-                let font: fn(f32) -> FontId = if own { clean::strong } else { clean::narrow };
+                let usual = |points| if own { clean::strong(points) } else { clean::narrow(points) };
+                let font = |points| board.face.font(painter.ctx(), points, usual(points));
                 let galley = fitted(painter, text, font, points * scale, color, rect.width() - 6.0 * scale);
                 painter.galley(rect.center() - galley.size() / 2.0, galley, color);
             }
@@ -900,6 +907,7 @@ mod tests {
             size: 0.75,
             announce: false,
             time_left: true,
+            face: Face::Tall,
         };
         assert_eq!(Board::read(&board.write()), board);
         let odd =

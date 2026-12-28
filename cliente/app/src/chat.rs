@@ -13,7 +13,7 @@ use idiomas::{t, tr};
 use nucleo::{event::Action, room::TeamColors, stadium::Team};
 use red::sync::EXTRAPOLATION;
 
-use crate::{system, theme};
+use crate::{lettering::Face, system, theme};
 
 const LINES: usize = 200;
 const REMEMBERED: usize = 50;
@@ -50,9 +50,10 @@ struct Line {
 }
 
 impl Line {
-    fn job(&self, ui: &Ui) -> LayoutJob {
-        let points = if self.style.small { 12.0 } else { 14.0 };
+    fn job(&self, ui: &Ui, (face, points): (Face, f32)) -> LayoutJob {
+        let points = if self.style.small { points * 12.0 / 14.0 } else { points };
         let font = if self.style.bold { theme::bold(points) } else { FontId::proportional(points) };
+        let font = face.font(ui.ctx(), points, font);
         let mut job = LayoutJob::default();
         let mut add = |piece: Range<usize>, link: bool| {
             let mut text = RichText::new(&self.text[piece]).font(font.clone()).color(self.color);
@@ -75,8 +76,8 @@ impl Line {
     }
 
     /// Se puede seleccionar con el ratón, y con el botón derecho se copia. Devuelve el enlace que se pulse.
-    fn show(&self, ui: &mut Ui) -> Option<String> {
-        let (corner, galley, response) = Label::new(self.job(ui)).wrap().layout_in_ui(ui);
+    fn show(&self, ui: &mut Ui, font: (Face, f32)) -> Option<String> {
+        let (corner, galley, response) = Label::new(self.job(ui, font)).wrap().layout_in_ui(ui);
         let over = |response: &Response| {
             let at = response.hover_pos()? - corner;
             let letter = galley.cursor_from_pos(at).index;
@@ -295,6 +296,8 @@ pub struct Chat {
     /// Qué mensaje anterior se está mirando.
     recalled: Option<usize>,
     chosen: usize,
+    /// La letra y su tamaño, si se han elegido.
+    pub font: Option<(Face, f32)>,
 }
 
 impl Chat {
@@ -392,13 +395,14 @@ impl Chat {
 
     /// Los mensajes. Devuelve el enlace que se pulse.
     fn log(&self, ui: &mut Ui) -> Option<String> {
+        let font = self.font.unwrap_or((Face::Usual, 14.0));
         let mut pressed = None;
         ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             for line in &self.lines {
                 ui.push_id(line.number, |ui| {
                     if !line.style.announcement {
-                        pressed = line.show(ui).or(pressed.take());
+                        pressed = line.show(ui, font).or(pressed.take());
                         return;
                     }
                     let (left, width) = (ui.cursor().left(), ui.available_width() - 8.0);
@@ -407,7 +411,7 @@ impl Chat {
                         ui.add_space(8.0);
                         ui.vertical(|ui| {
                             ui.set_width(width);
-                            pressed = line.show(ui).or(pressed.take());
+                            pressed = line.show(ui, font).or(pressed.take());
                         });
                     });
                     let bar = Rect::from_x_y_ranges(left..=left + 3.0, label.response.rect.y_range());

@@ -24,11 +24,14 @@ use crate::{
     camera::Camera,
     chat::readable,
     clean::{self, BAD, DIM, Plan, QUIET, clipped, strong, tapped, text, wide, word},
-    field::{self, Shot, depth::Effects, team_color},
+    field::{
+        Shot,
+        depth::{Effects, Style},
+        team_color,
+    },
     film::SPEEDS,
     hud::{self, clock},
     library::{Opened, Opening},
-    look::Mode,
     settings::{Settings, VIEW_HEIGHT},
 };
 
@@ -72,8 +75,11 @@ pub struct Viewer {
 /// Lo que pasa en la repetición y se dibuja con efectos.
 struct Watch<'a>(&'a mut Effects);
 impl Observer for Watch<'_> {
-    fn ball_kicked(&mut self, _: i32) {
-        self.0.kick();
+    fn ball_kicked(&mut self, player: i32) {
+        self.0.kick(player);
+    }
+    fn faked(&mut self, player: i32) {
+        self.0.fake(player);
     }
     fn goal(&mut self, scorer: Team) {
         self.0.goal(scorer);
@@ -270,11 +276,8 @@ impl Viewer {
         let mine = name.is_some_and(|name| settings.is_me(&name));
         let wardrobe =
             if mine { Cow::Borrowed(&settings.wardrobe) } else { Cow::Owned(settings.wardrobe.without_own()) };
-        if settings.mode == Mode::Experimental {
-            self.effects.draw(&painter, &room, me, &shot, look, &wardrobe);
-        } else {
-            field::draw(&painter, &room, me, &shot, settings.mode, look, &wardrobe);
-        }
+        let style = Style { mode: settings.mode, look, wardrobe: &wardrobe, extra: None, whole: None };
+        self.effects.show(&painter, &room, me, &shot, &style);
         if let Some(mask) = mask {
             mask.round(&painter.with_clip_rect(area.expand(1.0).intersect(ui.clip_rect())), area, 24.0);
         } else {

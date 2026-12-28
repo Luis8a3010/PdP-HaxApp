@@ -26,6 +26,8 @@ pub trait Observer {
     fn goal(&mut self, _scorer: Team) {}
     fn game_won(&mut self, _winner: Team) {}
     fn ball_kicked(&mut self, _player: i32) {}
+    /// Enseñó que pateaba y no llegó a darle. Lo avisa `feint`, no la partida.
+    fn faked(&mut self, _player: i32) {}
     fn collision(&mut self, _a: Touch, _b: Touch) {}
 }
 impl Observer for () {}

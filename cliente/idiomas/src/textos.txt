@@ -2967,3 +2967,81 @@ Jogue cercado de arquibancadas, torcida e refletores, em dez estádios famosos.
 Apagado
 Off
 Desligado
+Estela en las fakes
+Fake trail
+Rastro nas fakes
+Tres cintas de luz tras quien amaga con patear y no patea
+Three ribbons of light behind whoever pretends to kick
+Três fitas de luz atrás de quem ameaça chutar e não chuta
+Letra
+Font
+Fonte
+Tamaño de la letra
+Letter size
+Tamanho da letra
+Letra de otro color
+Different letter colour
+Letra de outra cor
+Color de la letra
+Letter colour
+Cor da letra
+Borde de la letra
+Letter outline
+Contorno da letra
+Letras
+Lettering
+Letras
+Valen para los tres modos gráficos. Las de cada skin y las del marcador se cambian en su pantalla.
+They apply to all three graphics modes. Each skin and scoreboard has its own on its page.
+Valem para os três modos gráficos. As de cada skin e as do placar mudam na tela delas.
+Números y avatares
+Numbers and avatars
+Números e avatares
+Del color de su equipo
+In their team's colour
+Da cor do time
+Letra del chat
+Chat font
+Fonte do chat
+Tamaño del chat
+Chat size
+Tamanho do chat
+Si no, se escribe como en Ajustes, Letras
+Otherwise it follows Settings, Lettering
+Se não, usa o de Ajustes, Letras
+Letra propia en esta skin
+Own lettering for this skin
+Letra própria nesta skin
+De siempre
+Usual
+De sempre
+Gruesa
+Heavy
+Grossa
+Ancha
+Wide
+Larga
+Estrecha
+Narrow
+Estreita
+Alta
+Tall
+Alta
+Técnica
+Technical
+Técnica
+Redonda
+Round
+Redonda
+Con remates
+Serif
+Com serifa
+De máquina
+Typewriter
+De máquina de escrever
+De cómic
+Comic
+De quadrinhos
+A mano
+Handwritten
+À mão

@@ -2,7 +2,10 @@
 //! guardar la sala cada pocos segundos.
 
 use analisis::{FPS, extract::Match};
-use nucleo::room::{Observer, Room};
+use nucleo::{
+    feint::Feints,
+    room::{Observer, Room},
+};
 use replays::{Error, Mark, Replay};
 
 /// Fotogramas entre dos puntos guardados. Volver a cualquier sitio cuesta como mucho simular estos.
@@ -17,6 +20,7 @@ pub struct Film {
     /// Va un fotograma por delante de lo que se ve.
     replay: Replay,
     before: Room,
+    feints: Feints,
     marks: Vec<Mark>,
     pub start: u32,
     pub end: u32,
@@ -49,7 +53,8 @@ impl Film {
             }
         }
         let before = replay.room().clone();
-        let mut film = Self { replay, before, marks, start, end, position: 0.0, playing: true, speed: 1 };
+        let feints = Feints::default();
+        let mut film = Self { replay, before, feints, marks, start, end, position: 0.0, playing: true, speed: 1 };
         film.seek(start);
         Ok(film)
     }
@@ -66,6 +71,7 @@ impl Film {
     pub fn seek(&mut self, frame: u32) {
         let frame = frame.clamp(self.start, self.end);
         self.position = f64::from(frame);
+        self.feints = Feints::default();
         let near = self.marks.iter().rev().find(|mark| mark.frame() <= frame).unwrap_or(&self.marks[0]);
         // Si ya está entre medias, es más corto seguir desde ahí.
         if !(near.frame()..=frame).contains(&self.replay.frame()) {
@@ -110,6 +116,7 @@ impl Film {
         while self.replay.frame() <= self.frame() && self.replay.frame() < self.end {
             self.before = self.replay.room().clone();
             self.replay.step(observer);
+            self.feints.look(self.replay.room(), observer);
         }
         if self.position >= end {
             self.before = self.replay.room().clone();

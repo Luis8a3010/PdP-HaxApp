@@ -5,6 +5,7 @@
 
 pub mod bytes;
 pub mod event;
+pub mod feint;
 pub mod hbs;
 mod json5;
 pub mod physics;

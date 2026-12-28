@@ -17,6 +17,7 @@ use std::{
 use nucleo::{
     bytes::{Malformed, Reader, Text, Writer},
     event::{Action, Event},
+    feint::Feints,
     physics::Touch,
     room::{Observer, Room, input, phase},
     stadium::Team,
@@ -120,8 +121,10 @@ pub enum Notice {
         author: Option<Author>,
     },
     Won(Team),
-    /// Alguien ha dado a la pelota.
-    Kick,
+    /// Este jugador ha dado a la pelota.
+    Kick(i32),
+    /// Este jugador ha enseñado que pateaba con la pelota cerca, y no ha pateado.
+    Fake(i32),
     Paused(bool),
     /// La partida propia ya no es la del anfitrión, o ha vuelto a serlo.
     Desynced(bool),
@@ -379,11 +382,11 @@ impl Lateness {
     }
 }
 
-/// La tecla de patear, soltada cuando toca.
+/// La tecla de patear, casi tal como se pulsa.
 ///
-/// Con extrapolación se ve la pelota en el pie antes de que llegue. Quien toca la tecla en ese momento
-/// ya la ha soltado cuando llega de verdad, y el pase que vio salir se deshace. Por eso se suelta
-/// más tarde, justo lo que se adelanta la imagen. No mira la pelota ni decide cuándo patear.
+/// Con extrapolación se ve la pelota en el pie antes de que llegue, y un pase corto se queda por el camino.
+/// Los toques de pase se sueltan un poco más tarde, con un tope. Los más cortos no se tocan, porque son
+/// las fakes: enseñar que se patea y no llegar a hacerlo. No mira la pelota ni decide cuándo patear.
 #[derive(Default)]
 struct Tap {
     /// Lo último que se ha mandado.
@@ -394,8 +397,21 @@ struct Tap {
 }
 
 impl Tap {
-    /// Un toque más corto puede llegar a la sala pulsado y soltado a la vez, y no cuenta.
-    const SHORTEST: f64 = 50.0;
+    /// Dos fotogramas. Uno más corto puede llegar a la sala pulsado y soltado a la vez, y no cuenta.
+    const SHORTEST: f64 = 33.0;
+    /// Lo que dura una fake como mucho, en milisegundos.
+    const FAKE: f64 = 100.0;
+    /// La parte del adelanto que se añade a un pase, y su tope.
+    const HELP: f64 = 0.25;
+    const MOST: f64 = 50.0;
+
+    /// Cuándo soltar una tecla que el jugador ha soltado en `now`.
+    fn release(&self, now: f64, ahead: i32) -> f64 {
+        if now - self.pressed < Self::FAKE {
+            return now.max(self.pressed + Self::SHORTEST);
+        }
+        now + (f64::from(ahead) * Self::HELP).clamp(0.0, Self::MOST)
+    }
 
     /// Lo que hay que mandar cuando el jugador cambia las teclas.
     fn change(&mut self, keys: i32, now: f64, ahead: i32) -> Vec<i32> {
@@ -413,7 +429,7 @@ impl Tap {
         } else if was {
             let at = match self.waiting {
                 Some((at, _)) => at,
-                None => (now + f64::from(ahead.max(0))).max(self.pressed + Self::SHORTEST),
+                None => self.release(now, ahead),
             };
             if at > now {
                 self.waiting = Some((at, keys));
@@ -472,6 +488,7 @@ pub struct Timeline {
     recordings: Vec<Recording>,
     notices: Vec<Notice>,
     touches: Touches,
+    feints: Feints,
     outgoing: Vec<(Channel, Vec<u8>)>,
 }
 
@@ -512,6 +529,7 @@ impl Timeline {
             recordings: Vec::new(),
             notices: Vec::new(),
             touches: Touches::default(),
+            feints: Feints::default(),
             outgoing: Vec::new(),
         };
         while !r.is_empty() {
@@ -618,7 +636,9 @@ impl Timeline {
             let (seen, playing) = (notices.len(), self.room.game.is_some());
             let celebrating = |room: &Room| room.game.as_ref().is_some_and(|g| g.phase == phase::AFTER_GOAL);
             let celebrated = celebrating(&self.room);
-            self.room.step(&mut Noted { notices: &mut notices, touches: &mut self.touches, frame: self.frame });
+            let mut noted = Noted { notices: &mut notices, touches: &mut self.touches, frame: self.frame };
+            self.room.step(&mut noted);
+            self.feints.look(&self.room, &mut noted);
             for notice in &mut notices[seen..] {
                 if let Notice::Goal { team, author } = notice {
                     *author = self.touches.author(&self.room, *team, self.frame);
@@ -1104,7 +1124,10 @@ impl Observer for Noted<'_> {
     }
     fn ball_kicked(&mut self, player: i32) {
         self.touches.touch(player, self.frame, true);
-        self.notices.push(Notice::Kick);
+        self.notices.push(Notice::Kick(player));
+    }
+    fn faked(&mut self, player: i32) {
+        self.notices.push(Notice::Fake(player));
     }
     fn collision(&mut self, a: Touch, b: Touch) {
         // La pelota es el disco 0, y siempre llega primero el de menor número.
@@ -1580,23 +1603,31 @@ mod tests {
     }
 
     #[test]
-    fn un_toque_corto_de_patear_se_alarga_lo_justo() {
+    fn una_fake_no_se_toca_y_un_pase_se_alarga_un_poco() {
         let (kick, up) = (input::KICK, input::UP);
         let mut tap = Tap::default();
-        assert_eq!(tap.change(kick, 1000.0, 0), [kick]);
-        assert!(tap.change(0, 1010.0, 0).is_empty());
-        assert_eq!((tap.due(1049.0), tap.due(1050.0), tap.due(1100.0)), (None, Some(0), None));
-        // Con la imagen adelantada, lo mismo de más. Moverse mientras tanto no se retrasa.
-        assert_eq!(tap.change(kick, 2000.0, 200), [kick]);
-        assert!(tap.change(0, 2060.0, 200).is_empty());
-        assert_eq!(tap.change(up, 2100.0, 200), [up | kick]);
-        assert_eq!((tap.due(2259.0), tap.due(2260.0)), (None, Some(up)));
-        // Dos toques seguidos siguen siendo dos.
-        assert_eq!(tap.change(kick, 3000.0, 200), [kick]);
-        assert!(tap.change(0, 3060.0, 200).is_empty());
-        assert_eq!(tap.change(kick, 3100.0, 200), [0, kick]);
-        // Con la extrapolación negativa no se adelanta nada.
-        assert_eq!(tap.change(0, 3200.0, -200), [0]);
+        // Lo justo para que la sala lo vea, se adelante lo que se adelante la imagen.
+        assert_eq!(tap.change(kick, 1000.0, 300), [kick]);
+        assert!(tap.change(0, 1010.0, 300).is_empty());
+        assert_eq!((tap.due(1032.0), tap.due(1033.0), tap.due(1100.0)), (None, Some(0), None));
+        assert_eq!(tap.change(kick, 1500.0, 300), [kick]);
+        assert_eq!(tap.change(0, 1590.0, 300), [0]);
+        // Un pase, la cuarta parte del adelanto. Moverse mientras tanto no se retrasa.
+        assert_eq!(tap.change(kick, 2000.0, 120), [kick]);
+        assert!(tap.change(0, 2110.0, 120).is_empty());
+        assert_eq!(tap.change(up, 2120.0, 120), [up | kick]);
+        assert_eq!((tap.due(2139.0), tap.due(2140.0)), (None, Some(up)));
+        // Nunca más de 50 ms, y dos toques seguidos siguen siendo dos.
+        assert_eq!(tap.change(kick, 3000.0, 1000), [kick]);
+        assert!(tap.change(0, 3120.0, 1000).is_empty());
+        assert_eq!(tap.change(kick, 3150.0, 1000), [0, kick]);
+        assert!(tap.change(0, 3300.0, 1000).is_empty());
+        assert_eq!((tap.due(3349.0), tap.due(3350.0)), (None, Some(0)));
+        // Sin adelanto, o al revés, tal cual.
+        for ahead in [0, -200] {
+            assert_eq!(tap.change(kick, 4000.0, ahead), [kick]);
+            assert_eq!(tap.change(0, 4200.0, ahead), [0]);
+        }
     }
 
     #[test]
