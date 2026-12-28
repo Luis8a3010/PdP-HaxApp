@@ -23,17 +23,32 @@ use windows_sys::{
         },
         UI::{
             Input::KeyboardAndMouse::VK_PACKET,
+            Shell::ShellExecuteW,
             WindowsAndMessaging::{
-                MB_ICONERROR, MB_OK, MSG, MessageBoxW, TranslateMessage, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+                MB_ICONERROR, MB_OK, MSG, MessageBoxW, SW_SHOWNORMAL, TranslateMessage, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
             },
         },
     },
     core::GUID,
 };
 
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain([0]).collect()
+}
+
+/// Abre una página en el navegador. Lo que no sea una página no se abre.
+pub fn open_web(address: &str) {
+    let start = address.get(..8).unwrap_or_default().to_ascii_lowercase();
+    if !(start.starts_with("https://") || start.starts_with("http://")) || address.contains('\0') {
+        return;
+    }
+    let (verb, address) = (wide("open"), wide(address));
+    // SAFETY: los dos textos acaban en cero y viven hasta que vuelve la llamada; lo demás puede faltar.
+    unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), address.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+}
+
 /// Un aviso, para los fallos que impiden abrir la ventana.
 pub fn error(text: &str) {
-    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (text, title) = (wide(text), wide(crate::NAME));
     // SAFETY: los dos textos acaban en cero y viven hasta que se cierra el aviso.
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR) };

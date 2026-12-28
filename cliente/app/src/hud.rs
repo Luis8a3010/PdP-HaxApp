@@ -66,6 +66,54 @@ fn two_lines(painter: &Painter, clear: Rect, lines: [&str; 2], style: impl Fn(us
     }
 }
 
+/// Lo que se nota un gol: un temblor corto de la cámara y una luz del color del equipo en los bordes.
+pub struct Quake {
+    color: Color32,
+    since: Instant,
+}
+
+/// Segundos que dura.
+const QUAKE: f32 = 1.2;
+
+impl Quake {
+    pub fn new(color: Color32) -> Self {
+        Self { color, since: Instant::now() }
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.since.elapsed().as_secs_f32() > QUAKE
+    }
+
+    /// Cuánto se aparta la cámara, en puntos de la pantalla.
+    pub fn shift(&self) -> egui::Vec2 {
+        shake(self.since.elapsed().as_secs_f32())
+    }
+
+    pub fn light(&self, painter: &Painter) {
+        let time = (self.since.elapsed().as_secs_f32() / QUAKE).min(1.0);
+        // Suma luz en vez de tapar.
+        let color = self.color.gamma_multiply(0.5 * (1.0 - time).powi(2)).additive();
+        let whole = painter.clip_rect();
+        let inside = whole.shrink(whole.size().min_elem() * 0.22);
+        let mut mesh = egui::Mesh::default();
+        let corners = |rect: Rect| [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom()];
+        for (outer, inner) in corners(whole).into_iter().zip(corners(inside)) {
+            mesh.colored_vertex(outer, color);
+            mesh.colored_vertex(inner, Color32::TRANSPARENT);
+        }
+        for i in 0..4 {
+            let (here, next) = (2 * i, 2 * ((i + 1) % 4));
+            mesh.add_triangle(here, here + 1, next);
+            mesh.add_triangle(next, here + 1, next + 1);
+        }
+        painter.add(mesh);
+    }
+}
+
+fn shake(since: f32) -> egui::Vec2 {
+    size((since * 61.0).sin(), (since * 47.0).cos()) * 6.0 * (-since * 7.0).exp()
+}
+
 /// `pause` es 120 parada, y baja hasta 0 al reanudar.
 pub fn paused(painter: &Painter, clear: Rect, pause: i32) {
     two_lines(painter, clear, [t("Partida"), t("en pausa")], |_| (0.0, Color32::WHITE, 1.0));
@@ -271,6 +319,12 @@ fn small_score(painter: &Painter, game: &Game, clock: String, top: Pos2, look: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_temblor_del_gol_es_corto_y_pequeño() {
+        assert!((0..100).all(|i| shake(i as f32 / 100.0).length() < 9.0));
+        assert!((70..200).all(|i| shake(i as f32 / 100.0).length() < 0.1));
+    }
 
     #[test]
     fn el_reloj_aguanta_valores_raros() {

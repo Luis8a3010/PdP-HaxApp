@@ -1,7 +1,7 @@
 //! La música: lo que suena en otros programas y las canciones de una carpeta propia. Todo va en un
 //! hilo aparte, porque Windows y los archivos pueden tardar.
 
-mod deck;
+pub mod deck;
 mod duck;
 mod programs;
 pub mod view;

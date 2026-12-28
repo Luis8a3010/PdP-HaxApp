@@ -4,6 +4,7 @@ mod host;
 pub mod hosting;
 pub mod identity;
 pub mod link;
+pub mod originals;
 mod repair;
 pub mod rooms;
 pub mod scorer;

@@ -224,6 +224,25 @@ impl Resampler {
     }
 }
 
+/// Un sonido corto, entero y en un solo canal. Nada si no se puede leer.
+pub fn load(path: &Path, rate: u32) -> Option<Vec<f32>> {
+    const MAX_SECONDS: usize = 60;
+    let mut source = Source::open(path, 0.0)?;
+    let read = catch_unwind(AssertUnwindSafe(|| {
+        let (mut resampler, mut raw, mut all) = (Resampler::default(), Vec::new(), Vec::new());
+        while let Some(from) = source.next(&mut raw) {
+            resampler.push(&raw, from, rate, &mut all);
+            raw.clear();
+            if all.len() > MAX_SECONDS * rate as usize {
+                break;
+            }
+        }
+        all
+    }));
+    let sound: Vec<_> = read.ok()?.iter().map(|[left, right]| (left + right) / 2.0).collect();
+    (!sound.is_empty()).then_some(sound)
+}
+
 /// Lee el archivo y lo va entregando en bloques, hasta el final o hasta que nadie los quiera.
 fn feed(mut source: Source, rate: u32, blocks: &SyncSender<Vec<Frame>>) {
     let (mut resampler, mut raw, mut block) = (Resampler::default(), Vec::new(), Vec::new());

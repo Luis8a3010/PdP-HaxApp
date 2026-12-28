@@ -1569,9 +1569,69 @@ Quando mencionam você com @
 Público
 Crowd
 Torcida
-Según lo cerca que esté la pelota de una portería
-Depending on how close the ball is to a goal
-Conforme a bola chega perto de um gol
+Murmura, sube cuando hay peligro y estalla con los goles
+It murmurs, rises when there is danger and erupts with goals
+Murmura, sobe quando há perigo e explode com os gols
+Sonidos del juego
+Game sounds
+Sons do jogo
+Los originales son los de HaxBall, y se descargan de su web la primera vez
+The original ones are HaxBall's own, downloaded from its website the first time
+Os originais são os do HaxBall, baixados do site dele na primeira vez
+Modernos
+Modern
+Modernos
+Originales
+Original
+Originais
+No se pudieron guardar en tu PC
+They could not be saved on your PC
+Não foi possível salvá-los no seu PC
+No se han podido descargar
+The download failed
+Não foi possível baixar
+Reintentar
+Try again
+Tentar de novo
+Abrir enlace
+Open link
+Abrir link
+Se abrirá en tu navegador la web {}
+The website {} will open in your browser
+O site {} será aberto no seu navegador
+Copiar enlace
+Copy link
+Copiar link
+Copiar mensaje
+Copy message
+Copiar mensagem
+Copiar {}
+Copy {}
+Copiar {}
+Descargando los sonidos…
+Downloading the sounds…
+Baixando os sons…
+Prueba de sonido
+Sound test
+Teste de som
+Dos toques y un gol
+Two kicks and a goal
+Dois toques e um gol
+Escuchar
+Listen
+Ouvir
+Efecto al marcar
+Goal effect
+Efeito ao marcar
+La cámara tiembla un poco y los bordes se iluminan con el color del equipo
+The camera shakes a little and the edges light up in the team's color
+A câmera treme um pouco e as bordas se iluminam com a cor do time
+No se pudieron descargar de haxball.com. Revisa tu conexión
+They could not be downloaded from haxball.com. Check your connection
+Não foi possível baixá-los de haxball.com. Verifique sua conexão
+HaxBall ha cambiado de sitio sus sonidos y no se encuentran
+HaxBall has moved its sounds and they cannot be found
+O HaxBall mudou os sons de lugar e eles não foram encontrados
 Pantalla completa
 Full screen
 Tela cheia

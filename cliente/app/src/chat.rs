@@ -1,14 +1,19 @@
 //! El chat: lo que se lee, lo que se escribe y los comandos que no salen de este PC.
 
+use std::ops::Range;
+
 use egui::{
-    Align, Align2, Color32, FontId, Id, Key, Label, LayerId, Layout, Margin, Modifiers, Order, Pos2, Rect, RichText,
-    ScrollArea, TextEdit, Ui, text::CCursor, vec2 as size,
+    Align, Align2, Color32, CursorIcon, FontId, FontSelection, Id, Key, Label, LayerId, Layout, Margin, Modifiers,
+    Order, Pos2, Rect, Response, RichText, ScrollArea, Stroke, TextEdit, Ui,
+    text::{CCursor, LayoutJob},
+    text_selection::LabelSelectionState,
+    vec2 as size,
 };
 use idiomas::{t, tr};
 use nucleo::{event::Action, room::TeamColors, stadium::Team};
 use red::sync::EXTRAPOLATION;
 
-use crate::theme;
+use crate::{system, theme};
 
 const LINES: usize = 200;
 const REMEMBERED: usize = 50;
@@ -36,9 +41,114 @@ impl Style {
 }
 
 struct Line {
+    /// Cuántos hubo antes: lo que se ha seleccionado no salta a otro cuando se borran los primeros.
+    number: u64,
     text: String,
+    links: Vec<Link>,
     color: Color32,
     style: Style,
+}
+
+impl Line {
+    fn job(&self, ui: &Ui) -> LayoutJob {
+        let points = if self.style.small { 12.0 } else { 14.0 };
+        let font = if self.style.bold { theme::bold(points) } else { FontId::proportional(points) };
+        let mut job = LayoutJob::default();
+        let mut add = |piece: Range<usize>, link: bool| {
+            let mut text = RichText::new(&self.text[piece]).font(font.clone()).color(self.color);
+            if self.style.italic {
+                text = text.italics();
+            }
+            if link {
+                text = text.color(ui.visuals().hyperlink_color).underline();
+            }
+            text.append_to(&mut job, ui.style(), FontSelection::Default, Align::Center);
+        };
+        let mut from = 0;
+        for link in &self.links {
+            add(from..link.place.start, false);
+            add(link.place.clone(), true);
+            from = link.place.end;
+        }
+        add(from..self.text.len(), false);
+        job
+    }
+
+    /// Se puede seleccionar con el ratón, y con el botón derecho se copia. Devuelve el enlace que se pulse.
+    fn show(&self, ui: &mut Ui) -> Option<String> {
+        let (corner, galley, response) = Label::new(self.job(ui)).wrap().layout_in_ui(ui);
+        let over = |response: &Response| {
+            let at = response.hover_pos()? - corner;
+            let letter = galley.cursor_from_pos(at).index;
+            let byte = self.text.char_indices().nth(letter.0).map_or(self.text.len(), |(byte, _)| byte);
+            self.links.iter().find(|link| link.place.contains(&byte))
+        };
+        let link = if self.links.is_empty() { None } else { over(&response) };
+        if ui.is_rect_visible(response.rect) {
+            LabelSelectionState::label_text_selection(ui, &response, corner, galley.clone(), self.color, Stroke::NONE);
+        }
+        response.context_menu(|ui| {
+            if ui.button(t("Copiar mensaje")).clicked() {
+                ui.ctx().copy_text(self.text.clone());
+            }
+            for link in &self.links {
+                if ui.button(tr!("Copiar {}", short(&link.address))).clicked() {
+                    ui.ctx().copy_text(link.address.clone());
+                }
+            }
+        });
+        if link.is_some() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        link.filter(|_| response.clicked()).map(|link| link.address.clone())
+    }
+}
+
+/// Una dirección larga, recortada para un botón.
+fn short(address: &str) -> String {
+    const MAX: usize = 40;
+    if address.chars().count() <= MAX { address.into() } else { address.chars().take(MAX).chain(['…']).collect() }
+}
+
+/// Una dirección dentro de un mensaje, que escribe cualquiera: se enseña entera antes de abrirla.
+#[derive(Debug, Clone, PartialEq)]
+struct Link {
+    /// Qué bytes del texto ocupa.
+    place: Range<usize>,
+    address: String,
+}
+
+/// Solo páginas web, y con letras corrientes: ni programas ni archivos.
+fn links(text: &str) -> Vec<Link> {
+    const MAX: usize = 1000;
+    let plain = |c: char| c.is_ascii_graphic() && !matches!(c, '"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}');
+    let starts = |rest: &str, prefix: &str| rest.get(..prefix.len()).is_some_and(|s| s.eq_ignore_ascii_case(prefix));
+    let (mut found, mut at) = (Vec::new(), 0);
+    while let Some(next) = text[at..].chars().next() {
+        let rest = &text[at..];
+        let begins = !text[..at].ends_with(|c: char| c.is_alphanumeric());
+        let whole = ["https://", "http://"].iter().any(|prefix| starts(rest, prefix));
+        if !begins || !whole && !["www.", "discord.gg/", "discord.com/"].iter().any(|prefix| starts(rest, prefix)) {
+            at += next.len_utf8();
+            continue;
+        }
+        let end = rest.find(|c| !plain(c)).unwrap_or(rest.len());
+        // El punto o el paréntesis del final son de la frase.
+        let link = rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '\'', '*', '_', '~']);
+        let address = if whole { link.to_owned() } else { format!("https://{link}") };
+        if host(&address).contains('.') && address.len() <= MAX {
+            found.push(Link { place: at..at + link.len(), address });
+        }
+        at += end;
+    }
+    found
+}
+
+/// La web a la que lleva de verdad. En `https://conocida.com@otra.com` es la segunda.
+fn host(address: &str) -> &str {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let all = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    all.rsplit('@').next().unwrap_or(all)
 }
 
 /// Lo que quiere hacer quien pulsa Enter.
@@ -176,6 +286,10 @@ fn suggestions(text: &str, names: &[String]) -> Option<(usize, Vec<String>)> {
 #[derive(Default)]
 pub struct Chat {
     lines: Vec<Line>,
+    /// Los que ha habido.
+    count: u64,
+    /// El enlace que se ha pulsado, hasta que se decide si abrirlo.
+    link: Option<String>,
     message: String,
     sent: Vec<String>,
     /// Qué mensaje anterior se está mirando.
@@ -185,7 +299,9 @@ pub struct Chat {
 
 impl Chat {
     pub fn add(&mut self, text: String, color: Color32, style: Style) {
-        self.lines.push(Line { text: readable(&text), color, style });
+        let text = readable(&text);
+        self.lines.push(Line { number: self.count, links: links(&text), text, color, style });
+        self.count += 1;
         let extra = self.lines.len().saturating_sub(LINES);
         self.lines.drain(..extra);
     }
@@ -250,7 +366,8 @@ impl Chat {
                 response.request_focus();
             }
             ui.add_space(2.0);
-            ui.with_layout(Layout::top_down(Align::Min), |ui| self.log(ui));
+            let pressed = ui.with_layout(Layout::top_down(Align::Min), |ui| self.log(ui)).inner;
+            self.link = pressed.or(self.link.take());
             if *typing && let Some((_, found)) = suggestions(&self.message, names) {
                 self.show_names(ui, response.rect.left_top(), &found);
             }
@@ -273,33 +390,65 @@ impl Chat {
         }
     }
 
-    fn log(&self, ui: &mut Ui) {
+    /// Los mensajes. Devuelve el enlace que se pulse.
+    fn log(&self, ui: &mut Ui) -> Option<String> {
+        let mut pressed = None;
         ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             for line in &self.lines {
-                let points = if line.style.small { 12.0 } else { 14.0 };
-                let font = if line.style.bold { theme::bold(points) } else { FontId::proportional(points) };
-                let mut text = RichText::new(&line.text).font(font).color(line.color);
-                if line.style.italic {
-                    text = text.italics();
-                }
-                if !line.style.announcement {
-                    ui.add(Label::new(text).wrap());
-                    continue;
-                }
-                let (left, width) = (ui.cursor().left(), ui.available_width() - 8.0);
-                let label = ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.add_space(8.0);
-                    ui.vertical(|ui| {
-                        ui.set_width(width);
-                        ui.add(Label::new(text).wrap());
+                ui.push_id(line.number, |ui| {
+                    if !line.style.announcement {
+                        pressed = line.show(ui).or(pressed.take());
+                        return;
+                    }
+                    let (left, width) = (ui.cursor().left(), ui.available_width() - 8.0);
+                    let label = ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.add_space(8.0);
+                        ui.vertical(|ui| {
+                            ui.set_width(width);
+                            pressed = line.show(ui).or(pressed.take());
+                        });
                     });
+                    let bar = Rect::from_x_y_ranges(left..=left + 3.0, label.response.rect.y_range());
+                    ui.painter().rect_filled(bar, 0.0, theme::LINE);
                 });
-                let bar = Rect::from_x_y_ranges(left..=left + 3.0, label.response.rect.y_range());
-                ui.painter().rect_filled(bar, 0.0, theme::LINE);
             }
         });
+        pressed
+    }
+
+    /// Hay una pregunta sobre un enlace.
+    pub fn is_asking(&self) -> bool {
+        self.link.is_some()
+    }
+
+    pub fn cancel(&mut self) {
+        self.link = None;
+    }
+
+    /// Antes de abrir un enlace se ve a qué web lleva.
+    pub fn ask(&mut self, ui: &Ui) {
+        let Some(address) = &self.link else { return };
+        let mut done = false;
+        theme::dialog(ui, t("Abrir enlace"), 420.0, |ui| {
+            ui.label(tr!("Se abrirá en tu navegador la web {}", host(address)));
+            ui.add(Label::new(RichText::new(address).weak()).wrap_mode(egui::TextWrapMode::Wrap));
+            ui.horizontal(|ui| {
+                if ui.button(t("Abrir enlace")).clicked() {
+                    system::open_web(address);
+                    done = true;
+                }
+                if ui.button(t("Copiar enlace")).clicked() {
+                    ui.ctx().copy_text(address.clone());
+                    done = true;
+                }
+                done |= ui.button(t("Cancelar")).clicked();
+            });
+        });
+        if done {
+            self.link = None;
+        }
     }
 
     /// Flechas y tabulador, antes de que los vea la caja de texto.
@@ -414,6 +563,54 @@ mod tests {
             seen.push(chat.message.clone());
         }
         assert_eq!(seen, ["tres", "dos", "uno", "uno", "dos", "tres", ""]);
+    }
+
+    #[test]
+    fn encuentra_los_enlaces_y_no_se_deja_enganar() {
+        let of = |text: &str| links(text).into_iter().map(|link| link.address).collect::<Vec<_>>();
+        assert_eq!(of("ñ entra a https://a.com/x?y=1, o (www.b.net)."), ["https://a.com/x?y=1", "https://www.b.net"]);
+        assert_eq!(of("DISCORD.GG/abc y HTTP://c.org"), ["https://DISCORD.GG/abc", "HTTP://c.org"]);
+        for nothing in ["", "hola", "https://", "http://x", "file://a.b/c", "ms-settings:x.y", "xwww.a.com", "www."] {
+            assert_eq!(of(nothing), Vec::<String>::new(), "{nothing}");
+        }
+        // Se corta donde deja de ser una dirección corriente.
+        assert_eq!(of("https://a.com/\"x"), ["https://a.com/"]);
+        let text = "ñ https://a.com ñ";
+        assert_eq!(&text[links(text)[0].place.clone()], "https://a.com");
+        assert_eq!(host("https://banco.com@otra.net/banco.com"), "otra.net");
+    }
+
+    #[test]
+    fn un_mensaje_se_selecciona_y_se_copia() {
+        let context = egui::Context::default();
+        theme::apply(&context);
+        let mut chat = Chat::default();
+        chat.say("Tu codigo: AB12-CD34");
+        let mut step = |events| {
+            let input = egui::RawInput { events, ..Default::default() };
+            let mut output = context.run_ui(input, |ui| _ = chat.show(ui, &mut false, &[]));
+            output.textures_delta.clear();
+            output.platform_output.commands
+        };
+        step(vec![]);
+        let row = egui::pos2(4.0, 9.0);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let end = row + size(600.0, 0.0);
+        step(vec![egui::Event::PointerMoved(row)]);
+        step(vec![button(row - size(4.0, 0.0), true)]);
+        step(vec![egui::Event::PointerMoved(end)]);
+        step(vec![button(end, false)]);
+        let copied = step(vec![egui::Event::Copy]);
+        let copied = copied.iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.as_str()),
+            _ => None,
+        });
+        assert_eq!(copied, Some("Tu codigo: AB12-CD34"));
     }
 
     /// Dibuja el chat una vez con esas pulsaciones, como lo haría la ventana.

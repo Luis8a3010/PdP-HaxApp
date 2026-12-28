@@ -15,6 +15,7 @@ use crate::{
     look::{Look, MODES, Mode},
     music::{Press, Taste},
     skin::Wardrobe,
+    sound::{KITS, Kit},
     system,
 };
 
@@ -101,6 +102,9 @@ pub struct Settings {
     pub chat_sound: bool,
     pub mention_sound: bool,
     pub crowd_sound: bool,
+    pub kit: Kit,
+    /// La cámara tiembla y la pantalla se ilumina con un gol.
+    pub goal_effect: bool,
     pub chat_height: f32,
     /// Lo que mide como poco mientras se escribe.
     pub chat_focus_height: f32,
@@ -151,7 +155,9 @@ impl Default for Settings {
             volume: 0.6,
             chat_sound: true,
             mention_sound: true,
-            crowd_sound: false,
+            crowd_sound: true,
+            kit: Kit::Modern,
+            goal_effect: true,
             chat_height: 160.0,
             chat_focus_height: 160.0,
             chat_opacity: 0.8,
@@ -328,7 +334,12 @@ impl Settings {
         flag(&value["pantalla_completa"], &mut s.fullscreen);
         flag(&value["sonido_chat"], &mut s.chat_sound);
         flag(&value["sonido_mencion"], &mut s.mention_sound);
-        flag(&value["sonido_publico"], &mut s.crowd_sound);
+        // Antes era "sonido_publico" y venía apagado para todos.
+        flag(&value["publico"], &mut s.crowd_sound);
+        flag(&value["efecto_gol"], &mut s.goal_effect);
+        if let Some((kit, ..)) = KITS.iter().find(|(_, name, _)| value["sonidos"] == *name) {
+            s.kit = *kit;
+        }
         flag(&value["grabar_partidas"], &mut s.record_matches);
         flag(&value["extrapolacion_automatica"], &mut s.automatic);
         flag(&value["piloto_automatico"], &mut s.pilot);
@@ -416,7 +427,9 @@ impl Settings {
         put("pantalla_completa", self.fullscreen.into());
         put("sonido_chat", self.chat_sound.into());
         put("sonido_mencion", self.mention_sound.into());
-        put("sonido_publico", self.crowd_sound.into());
+        put("publico", self.crowd_sound.into());
+        put("efecto_gol", self.goal_effect.into());
+        put("sonidos", KITS[self.kit as usize].1.into());
         put("grabar_partidas", self.record_matches.into());
         put("otros_nicks", self.nicks.clone().into());
         // Una ruta con letras imposibles no se puede escribir aquí.
@@ -537,7 +550,9 @@ mod tests {
             resolution: 0.75,
             volume: 0.25,
             chat_sound: false,
-            crowd_sound: true,
+            crowd_sound: false,
+            kit: Kit::Original,
+            goal_effect: false,
             board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
             wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
             extrapolation: 40,

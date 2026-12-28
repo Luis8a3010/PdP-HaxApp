@@ -24,8 +24,10 @@ use crate::{
     keys::{ACTIONS, Controls, label},
     lock,
     look::{Depth, Look, MODES, Mode, NAME_SIZE, STRIPE, STYLES},
+    originals::State,
     recordings,
     settings::{self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, MENUS, Profile, RESOLUTION, Settings},
+    sound::{Audio, KITS, Kit},
     system::{self, Link},
 };
 
@@ -88,6 +90,8 @@ pub struct Options {
     deleting: bool,
     /// Lo último que pasó con los perfiles, y si fue mal.
     news: Option<(String, bool)>,
+    /// Para escuchar los sonidos fuera de una sala.
+    audio: Option<Audio>,
 }
 
 impl Options {
@@ -138,7 +142,7 @@ impl Options {
                     heading(ui, t("Atajos"));
                     self.messages(ui, settings, shared);
                 }
-                Tab::Sound => sound(ui, settings),
+                Tab::Sound => self.sound(ui, settings, shared),
                 Tab::Keys => self.keys(ui, settings, shared),
                 Tab::Game => game(ui, settings),
                 Tab::Profile => self.profile(ui, settings, shared),
@@ -168,6 +172,41 @@ impl Options {
             }
             _ => {}
         }
+    }
+
+    fn sound(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
+        percent(ui, &mut settings.volume, 0.0..=1.0, t("Volumen"), "");
+        let kits = KITS.map(|(kit, _, name)| (kit, t(name)));
+        let help = t("Los originales son los de HaxBall, y se descargan de su web la primera vez");
+        choice(ui, &mut settings.kit, &kits, t("Sonidos del juego"), help);
+        let kit = shared.originals.kit(settings.kit);
+        match shared.originals.state() {
+            _ if settings.kit == Kit::Modern => {}
+            State::Failed(problem) => {
+                let why = problem.map_or(t("No se pudieron guardar en tu PC").into(), |problem| problem.to_string());
+                if action(ui, t("No se han podido descargar"), &why, t("Reintentar")) {
+                    shared.originals.fetch();
+                }
+            }
+            State::Unknown | State::Fetching => {
+                ui.weak(t("Descargando los sonidos…"));
+                ui.ctx().request_repaint_after_secs(0.2);
+            }
+            State::Ready => {}
+        }
+        if let Some(audio) = &self.audio {
+            audio.set(settings.volume, 0.0, kit);
+        }
+        if action(ui, t("Prueba de sonido"), t("Dos toques y un gol"), t("Escuchar")) {
+            let audio = self.audio.get_or_insert_with(Audio::open);
+            audio.set(settings.volume, 0.0, kit);
+            audio.sample();
+        }
+        toggle(ui, &mut settings.chat_sound, t("Mensajes del chat"), "");
+        toggle(ui, &mut settings.mention_sound, t("Cuando te nombran con @"), "");
+        let help = t("Murmura, sube cuando hay peligro y estalla con los goles");
+        toggle(ui, &mut settings.crowd_sound, t("Público"), help);
+        crate::music::view::choices(ui, &mut settings.music);
     }
 
     fn speed(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
@@ -535,14 +574,6 @@ fn link(ui: &mut Ui, settings: &mut Settings) {
     }
 }
 
-fn sound(ui: &mut Ui, settings: &mut Settings) {
-    percent(ui, &mut settings.volume, 0.0..=1.0, t("Volumen"), "");
-    toggle(ui, &mut settings.chat_sound, t("Mensajes del chat"), "");
-    toggle(ui, &mut settings.mention_sound, t("Cuando te nombran con @"), "");
-    toggle(ui, &mut settings.crowd_sound, t("Público"), t("Según lo cerca que esté la pelota de una portería"));
-    crate::music::view::choices(ui, &mut settings.music);
-}
-
 pub fn choose_language(ui: &mut Ui, settings: &mut Settings) {
     let languages = LANGUAGES.map(|(language, _, name)| (language, name));
     choice(ui, &mut settings.language, &languages, t("Idioma"), "");
@@ -563,6 +594,8 @@ fn screen(ui: &mut Ui, settings: &mut Settings) {
 fn game(ui: &mut Ui, settings: &mut Settings) {
     let help = t("Sin pulsar F9. Las de menos de 30 segundos no se guardan");
     toggle(ui, &mut settings.record_matches, t("Grabar todas las partidas"), help);
+    let help = t("La cámara tiembla un poco y los bordes se iluminan con el color del equipo");
+    toggle(ui, &mut settings.goal_effect, t("Efecto al marcar"), help);
     if action(ui, t("Grabaciones"), &recordings::folder().display().to_string(), t("Abrir carpeta")) {
         recordings::open_folder();
     }

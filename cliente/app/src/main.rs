@@ -13,6 +13,7 @@ mod chat;
 mod checkup;
 mod clean;
 mod create;
+mod crowd;
 mod dates;
 mod dresser;
 mod emoji;
@@ -29,6 +30,7 @@ mod menu;
 mod monitor;
 mod music;
 mod options;
+mod originals;
 mod pilot;
 mod playing;
 mod recordings;
@@ -125,6 +127,7 @@ pub struct Shared {
     pub drawing: Mutex<Drawing>,
     pub boost: Mutex<Boost>,
     pub music: Arc<Music>,
+    pub originals: originals::Originals,
     meter: Mutex<Meter>,
 }
 
@@ -161,6 +164,8 @@ impl Shared {
 struct App {
     shared: Arc<Shared>,
     keys: Keys,
+    /// Está pulsado Ctrl.
+    ctrl: bool,
     window: Option<Arc<Window>>,
     render: Option<(Sender<Message>, JoinHandle<()>)>,
     problem: Arc<Mutex<Option<String>>>,
@@ -261,7 +266,8 @@ impl App {
                 if !repeat && let (Some(text), Some(session)) = (controls.message(code), shared.session()) {
                     session.chat(text);
                 }
-                false
+                // Ctrl también patea, pero copiar lo elegido en el chat no estorba al juego.
+                self.ctrl && code == KeyCode::KeyC
             }
         }
     }
@@ -364,6 +370,10 @@ impl ApplicationHandler for App {
         let forward = match &event {
             WindowEvent::CloseRequested => return self.close(event_loop),
             WindowEvent::KeyboardInput { event, .. } => self.key(event.physical_key, event.state, event.repeat),
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.ctrl = modifiers.state().control_key();
+                true
+            }
             WindowEvent::Focused(false) => {
                 self.release_all();
                 true
@@ -420,6 +430,7 @@ fn main() {
         drawing: Mutex::default(),
         boost: Mutex::default(),
         music: Arc::default(),
+        originals: Default::default(),
         meter: Mutex::default(),
     });
     if let Some(folder) = settings::folder() {
@@ -441,6 +452,7 @@ fn main() {
         let mut app = App {
             shared,
             keys: Keys::default(),
+            ctrl: false,
             window: None,
             render: None,
             problem: Arc::clone(&problem),

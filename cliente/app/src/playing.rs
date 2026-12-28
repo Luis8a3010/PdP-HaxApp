@@ -29,8 +29,9 @@ use crate::{
     camera::Camera,
     chat::{Chat, Entry, Style, mentions, readable},
     clean,
+    crowd::Crowd,
     field::{self, Shot, depth::Effects, team_color},
-    hud::{self, Banner, Cheer},
+    hud::{self, Banner, Cheer, Quake},
     keys,
     look::Mode,
     monitor,
@@ -58,6 +59,8 @@ pub struct Playing {
     camera: Camera,
     pub chat: Chat,
     audio: Audio,
+    crowd: Crowd,
+    quake: Option<Quake>,
     menu: bool,
     options: Option<Options>,
     confirm_exit: bool,
@@ -102,6 +105,8 @@ impl Playing {
             camera: Camera::default(),
             chat,
             audio: Audio::open(),
+            crowd: Crowd::default(),
+            quake: None,
             menu: false,
             options: None,
             confirm_exit: false,
@@ -193,7 +198,9 @@ impl Playing {
         if let Some(name) = &room.name {
             self.name = name.to_string();
         }
-        self.audio.set(settings.volume, if settings.crowd_sound { excitement(&room) } else { 0.0 });
+        let crowd = self.crowd.follow(&room, f64::from(ui.input(|i| i.stable_dt.min(0.1))));
+        let crowd = if settings.crowd_sound { crowd } else { 0.0 };
+        self.audio.set(settings.volume, crowd, shared.originals.kit(settings.kit));
 
         let full = ui.max_rect();
         let mut typing = was_typing;
@@ -256,8 +263,11 @@ impl Playing {
             return false;
         }
         let admin = room.player(me).is_some_and(|p| p.admin);
+        self.chat.ask(ui);
         if !was_typing && ui.input(|i| i.key_pressed(Key::Escape)) {
-            if self.admin.busy() {
+            if self.chat.is_asking() {
+                self.chat.cancel();
+            } else if self.admin.busy() {
                 self.admin.cancel();
             } else {
                 self.menu = !self.menu;
@@ -390,7 +400,13 @@ impl Playing {
         let scale = clear.width() / width;
         let view = vec2(f64::from(width * near), f64::from(clear.height() / scale));
         let seconds = f64::from(ui.input(|i| i.stable_dt.min(0.1)));
-        let shot = Shot { camera: self.camera.follow(room, me, view, seconds), scale, clear };
+        let mut camera = self.camera.follow(room, me, view, seconds);
+        self.quake.take_if(|quake| quake.is_over());
+        if let Some(quake) = &self.quake {
+            let shift = quake.shift() / scale;
+            camera = camera + vec2(f64::from(shift.x), f64::from(shift.y));
+        }
+        let shot = Shot { camera, scale, clear };
 
         let painter = ui.painter_at(ui.max_rect());
         let (mode, look) = (settings.mode, &self.pilot.look(settings.look()));
@@ -398,6 +414,9 @@ impl Playing {
             self.effects.draw(&painter, room, me, &shot, look, &settings.wardrobe);
         } else {
             field::draw(&painter, room, me, &shot, mode, look, &settings.wardrobe);
+        }
+        if let Some(quake) = &self.quake {
+            quake.light(&painter);
         }
         let spot = hud::score(&painter, room, mode, look, &settings.board);
         self.covered = spot.map_or(0.0, |(rect, _)| rect.bottom());
@@ -713,6 +732,9 @@ impl Playing {
             Notice::Kick => self.effects.kick(),
             Notice::Goal { team, author } => {
                 self.effects.goal(*team);
+                if settings.goal_effect {
+                    self.quake = Some(Quake::new(team_color(settings.look(), *team)));
+                }
                 if settings.music.duck {
                     self.music.goal();
                 }
@@ -779,21 +801,6 @@ fn handle(ui: &mut Ui, chat: Rect, settings: &mut Settings) {
     let strong = response.hovered() || response.dragged();
     let grip = Rect::from_center_size(chat.center_top() + size(0.0, 3.0), size(20.0, 4.0));
     ui.painter().rect_filled(grip, 2.0, Color32::from_white_alpha(if strong { 130 } else { 50 }));
-}
-
-/// Cuánto ruge el público: más cuanto más cerca está la pelota de una portería.
-fn excitement(room: &Room) -> f32 {
-    let Some(ball) = room.game.as_ref().and_then(|g| g.discs.first()) else { return 0.0 };
-    let goals = room.stadium.goals.iter().map(|goal| (goal.p0 + goal.p1) * 0.5);
-    let nearest = goals
-        .map(|goal| {
-            let away = goal - ball.pos;
-            away.dot(away).sqrt()
-        })
-        .fold(f64::INFINITY, f64::min);
-    let reach = room.stadium.width.max(1.0) * 0.6;
-    let close = (1.0f64 - nearest / reach).clamp(0.0, 1.0) as f32;
-    if close.is_finite() { 0.25 + 1.6 * close * close } else { 0.0 }
 }
 
 fn sound(notice: &Notice, mention: bool, settings: &Settings) -> Option<Sound> {
