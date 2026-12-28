@@ -1,5 +1,6 @@
 //! Lo que se ve y se oye dentro de una sala.
 
+use idiomas::{t, tr};
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::Ordering},
@@ -139,9 +140,9 @@ impl Playing {
         }
         for saved in saving.finished() {
             match saved {
-                Ok(file) => self.chat.say(format!("Grabación guardada: {file}")),
+                Ok(file) => self.chat.say(tr!("Grabación guardada: {}", file)),
                 Err(error) => {
-                    self.chat.add(format!("No se pudo guardar la grabación: {error}"), theme::BAD, Style::default());
+                    self.chat.add(tr!("No se pudo guardar la grabación: {}", error), theme::BAD, Style::default());
                 }
             }
         }
@@ -152,7 +153,7 @@ impl Playing {
             self.session.stop_recording();
         } else {
             self.session.start_recording();
-            self.chat.say("Grabando. F9 para terminar");
+            self.chat.say(t("Grabando. F9 para terminar"));
         }
     }
 
@@ -160,8 +161,11 @@ impl Playing {
     fn announce(&mut self) {
         let Some(link) = self.session.hosted().and_then(|h| h.room) else { return };
         if self.announced.as_ref() != Some(&link) {
-            let text =
-                if self.announced.is_some() { "El enlace de tu sala ha cambiado" } else { "Tu sala está abierta" };
+            let text = if self.announced.is_some() {
+                t("El enlace de tu sala ha cambiado")
+            } else {
+                t("Tu sala está abierta")
+            };
             self.chat.say(format!("{text}: {}", address(&link)));
             self.announced = Some(link);
         }
@@ -304,9 +308,11 @@ impl Playing {
 
     fn run(&mut self, entry: Entry, room: &Room, me: i32, settings: &mut Settings) {
         let forbidden = match entry {
-            Entry::Admin(_) if !room.player(me).is_some_and(|p| p.admin) => "Eso solo lo puede hacer un administrador",
+            Entry::Admin(_) if !room.player(me).is_some_and(|p| p.admin) => {
+                t("Eso solo lo puede hacer un administrador")
+            }
             Entry::Password(_) | Entry::Captcha(_) | Entry::ClearBans if self.session.hosted().is_none() => {
-                "Eso solo lo puede hacer quien creó la sala"
+                t("Eso solo lo puede hacer quien creó la sala")
             }
             _ => "",
         };
@@ -316,34 +322,34 @@ impl Playing {
         match entry {
             Entry::Admin(action) => {
                 self.session.command(&action);
-                self.chat.say("Hecho");
+                self.chat.say(t("Hecho"));
             }
             Entry::Password(password) => {
                 self.session.set_password(password.as_deref());
                 self.chat.say(if password.is_some() {
-                    "Contraseña cambiada"
+                    t("Contraseña cambiada")
                 } else {
-                    "La sala ya no tiene contraseña"
+                    t("La sala ya no tiene contraseña")
                 });
             }
             Entry::Captcha(wanted) => {
                 self.session.set_captcha(wanted);
-                self.chat.say(if wanted { "Se pedirá un captcha para entrar" } else { "Ya no se pide captcha" });
+                self.chat.say(if wanted { t("Se pedirá un captcha para entrar") } else { t("Ya no se pide captcha") });
             }
             Entry::ClearBans => {
                 self.session.clear_bans();
-                self.chat.say("Los vetados pueden volver a entrar");
+                self.chat.say(t("Los vetados pueden volver a entrar"));
             }
             Entry::SaveMap => self.save_map(room),
             Entry::Say(text) => self.session.chat(&text),
             Entry::Avatar(avatar) => {
                 self.session.set_avatar(avatar.as_deref());
-                self.chat.say(if avatar.is_some() { "Avatar cambiado" } else { "Avatar quitado" });
+                self.chat.say(if avatar.is_some() { t("Avatar cambiado") } else { t("Avatar quitado") });
                 settings.profile_mut().avatar = avatar.unwrap_or_default();
             }
             Entry::Extrapolation(ms) => {
                 (settings.extrapolation, settings.automatic) = (ms, false);
-                self.chat.say(format!("Extrapolación: {ms} ms"));
+                self.chat.say(tr!("Extrapolación: {} ms", ms));
             }
             Entry::Explain(text) => self.chat.say(text),
         }
@@ -351,7 +357,7 @@ impl Playing {
 
     fn save_map(&mut self, room: &Room) {
         match self.admin.save_map(room) {
-            Ok(file) => self.chat.say(format!("Mapa guardado: {file}")),
+            Ok(file) => self.chat.say(tr!("Mapa guardado: {}", file)),
             Err(problem) => self.chat.add(problem, theme::BAD, Style::default()),
         }
     }
@@ -406,7 +412,7 @@ impl Playing {
         };
         let limit = f64::from(room.time_limit) * 60.0;
         if limit > 0.0 && self.time > 0.0 && self.time < limit && game.time >= limit && game.red == game.blue {
-            self.banner = Some(Banner::new(["Se acabó", "el tiempo"], Color32::WHITE));
+            self.banner = Some(Banner::new([t("Se acabó"), t("el tiempo")], Color32::WHITE));
         }
         self.time = game.time;
         // Con la sala abierta el rótulo quedaría detrás de ella.
@@ -424,18 +430,18 @@ impl Playing {
         // El de siempre y el peor del último minuto.
         let worst = link.worst().unwrap_or(health.ping).max(health.ping);
         let mut lines = vec![
-            (format!("Ping: {:.0} - {worst:.0}", health.ping), Color32::WHITE),
-            (format!("FPS: {fps:.0}"), Color32::WHITE),
+            (tr!("Ping: {} - {}", format_args!("{:.0}", health.ping), format_args!("{:.0}", worst)), Color32::WHITE),
+            (tr!("FPS: {}", format_args!("{:.0}", fps)), Color32::WHITE),
         ];
         if health.recording {
-            lines.insert(0, ("● Grabando".into(), Color32::from_rgb(255, 110, 100)));
+            lines.insert(0, (t("● Grabando").into(), Color32::from_rgb(255, 110, 100)));
         }
         if health.waited > LONG_WAIT {
-            let text = format!("Sin datos {:.0} s", health.waited / 1000.0);
+            let text = tr!("Sin datos {} s", format_args!("{:.0}", health.waited / 1000.0));
             lines.insert(0, (text, theme::BAD));
         }
         if health.desynced {
-            lines.insert(0, ("Sin sincronía".into(), theme::BAD));
+            lines.insert(0, (t("Sin sincronía").into(), theme::BAD));
         }
         let area = size(SIDE - 12.0, 12.0 + 19.0 * lines.len() as f32 + monitor::BARS.y);
         let rect = Rect::from_min_size(corner - size(0.0, area.y), area);
@@ -446,7 +452,7 @@ impl Playing {
         }
         let bars = Rect::from_min_max(rect.max - monitor::BARS - size(6.0, 4.0), rect.max - size(6.0, 4.0));
         monitor::bars(ui.painter(), bars, link);
-        ui.interact(rect, ui.scope_id().with("medidas"), Sense::CLICK).on_hover_text("Monitor de conexión")
+        ui.interact(rect, ui.scope_id().with("medidas"), Sense::CLICK).on_hover_text(t("Monitor de conexión"))
     }
 
     /// Una partida que ya no coincide solo se arregla entrando de nuevo.
@@ -463,9 +469,9 @@ impl Playing {
         ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
         ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(size(10.0, 4.0))), |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label("Tu partida ya no coincide con la del anfitrión");
-                self.again = ui.button("Volver a entrar").clicked();
-                self.ignored = ui.button("×").on_hover_text("Seguir así").clicked();
+                ui.label(t("Tu partida ya no coincide con la del anfitrión"));
+                self.again = ui.button(t("Volver a entrar")).clicked();
+                self.ignored = ui.button("×").on_hover_text(t("Seguir así")).clicked();
             });
         });
     }
@@ -473,14 +479,14 @@ impl Playing {
     fn menu_button(&self, ui: &mut Ui, full: Rect) -> bool {
         let rect = Rect::from_min_size(full.right_top() - size(78.0, 0.0), size(78.0, hud::BAR));
         ui.painter().rect_filled(rect, CornerRadius { sw: 5, ..CornerRadius::ZERO }, theme::BACKGROUND);
-        ui.put(rect.shrink2(size(6.0, 4.0)), Button::new("Menú")).on_hover_text("Esc").clicked()
+        ui.put(rect.shrink2(size(6.0, 4.0)), Button::new(t("Menú"))).on_hover_text("Esc").clicked()
     }
 
     fn show_options(&mut self, ui: &mut Ui, shared: &Shared, settings: &mut Settings) -> bool {
         let Some(options) = &mut self.options else { return false };
         let mut done = false;
         let screen = ui.max_rect();
-        egui::Window::new("Ajustes")
+        egui::Window::new(t("Ajustes"))
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
@@ -492,9 +498,9 @@ impl Playing {
                 ui.set_height((screen.height() - 90.0).min(640.0));
                 clean::dress(ui);
                 ui.horizontal(|ui| {
-                    clean::headline(ui, "Ajustes", 21.0);
+                    clean::headline(ui, t("Ajustes"), 21.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        done = ui.button("Listo").clicked();
+                        done = ui.button(t("Listo")).clicked();
                     });
                 });
                 let mask = Mask::Plain(ui.visuals().window_fill);
@@ -524,7 +530,7 @@ impl Playing {
             + if own.is_some() { 32.0 } else { 0.0 }
             + if song.is_some() { 40.0 } else { 0.0 };
         let list = (area.height() - below).clamp(70.0, 330.0);
-        egui::Window::new("Sala")
+        egui::Window::new(t("Sala"))
             .title_bar(false)
             .resizable(false)
             .collapsible(false)
@@ -555,9 +561,12 @@ impl Playing {
                             ui.horizontal(|ui| Admin::match_tools(ui, room, &self.session));
                         });
                     } else if room.teams_locked || room.game.is_some() {
-                        let why =
-                            if room.teams_locked { "Los equipos están cerrados" } else { "Hay partida en marcha" };
-                        ui.vertical_centered(|ui| ui.weak(format!("{why}: solo un administrador te cambia de equipo")));
+                        let why = if room.teams_locked {
+                            t("Los equipos están cerrados")
+                        } else {
+                            t("Hay partida en marcha")
+                        };
+                        ui.vertical_centered(|ui| ui.weak(tr!("{}: solo un administrador te cambia de equipo", why)));
                     }
                 });
             });
@@ -570,29 +579,29 @@ impl Playing {
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.confirm_exit {
-                    if ui.button("No").clicked() {
+                    if ui.button(t("No")).clicked() {
                         self.confirm_exit = false;
                     }
-                    leave = ui.button(if own { "Sí, cerrarla" } else { "Sí, salir" }).clicked();
-                    ui.label(if own { "¿Cerrar la sala? Saldrán todos" } else { "¿Salir de la sala?" });
+                    leave = ui.button(if own { t("Sí, cerrarla") } else { t("Sí, salir") }).clicked();
+                    ui.label(if own { t("¿Cerrar la sala? Saldrán todos") } else { t("¿Salir de la sala?") });
                     return;
                 }
-                self.confirm_exit = ui.button(if own { "Cerrar sala" } else { "Salir" }).clicked();
-                if ui.button("Ajustes").clicked() {
+                self.confirm_exit = ui.button(if own { t("Cerrar sala") } else { t("Salir") }).clicked();
+                if ui.button(t("Ajustes")).clicked() {
                     self.options = Some(Options::default());
                     // Las teclas dejan de mover mientras se cambian.
                     shared.changing.store(true, Ordering::Relaxed);
                 }
                 let link = self.room.clone().or(self.session.hosted().and_then(|h| h.room));
                 if let Some(link) = link
-                    && ui.button("Enlace").on_hover_text("Copia el enlace de la sala").clicked()
+                    && ui.button(t("Enlace")).on_hover_text(t("Copia el enlace de la sala")).clicked()
                 {
                     ui.ctx().copy_text(address(&link));
-                    self.chat.say("Enlace de la sala copiado");
+                    self.chat.say(t("Enlace de la sala copiado"));
                 }
                 let recording = self.session.health().recording;
                 let dot = if recording { Color32::from_rgb(235, 70, 60) } else { theme::QUIET };
-                if ui.button(RichText::new("● Grabar").color(dot)).on_hover_text("F9").clicked() {
+                if ui.button(RichText::new(t("● Grabar")).color(dot)).on_hover_text("F9").clicked() {
                     self.toggle_recording();
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -619,7 +628,8 @@ impl Playing {
                 });
                 ui.add_space(GAP);
             }
-            for (team, name) in [(Team::Red, "Rojo"), (Team::Spectators, "Espectadores"), (Team::Blue, "Azul")] {
+            for (team, name) in [(Team::Red, t("Rojo")), (Team::Spectators, t("Espectadores")), (Team::Blue, t("Azul"))]
+            {
                 ui.vertical(|ui| {
                     ui.set_width(width);
                     self.team(ui, room, me, team, name, height);
@@ -736,12 +746,13 @@ const SIDE: f32 = 116.0;
 /// Las teclas de cada cosa, para quien entra por primera vez.
 fn help(settings: &Settings) -> [String; 2] {
     let actions = keys::ACTIONS.iter().map(|(action, name)| {
+        let name = t(name);
         let used = settings.controls.game.iter().filter(|(_, a)| a == action);
         let used: Vec<_> = used.map(|(key, _)| keys::label(*key)).collect();
-        format!("{name}: {}", if used.is_empty() { "sin tecla".into() } else { used.join(", ") })
+        format!("{name}: {}", if used.is_empty() { t("sin tecla").into() } else { used.join(", ") })
     });
     let actions: Vec<_> = actions.collect();
-    [actions.join(" · "), "Enter o Tab: escribir · Esc: sala y ajustes · Rueda: acercar".into()]
+    [actions.join(" · "), t("Enter o Tab: escribir · Esc: sala y ajustes · Rueda: acercar").into()]
 }
 
 /// Reserva un hueco centrado de ese ancho.
@@ -808,9 +819,9 @@ fn sound(notice: &Notice, mention: bool, settings: &Settings) -> Option<Sound> {
 
 fn team_name(team: Team) -> &'static str {
     match team {
-        Team::Red => "rojo",
-        Team::Blue => "azul",
-        Team::Spectators => "espectadores",
+        Team::Red => t("rojo"),
+        Team::Blue => t("azul"),
+        Team::Spectators => t("espectadores"),
     }
 }
 
@@ -818,11 +829,14 @@ fn banner(notice: &Notice, settings: &Settings) -> Option<Banner> {
     let board = &settings.board;
     let (first, team) = match notice {
         // Los demás marcadores lo anuncian ellos.
-        Notice::Goal { team, .. } if board.announce && board.style == BoardStyle::Original => ("Gol del", team),
-        Notice::Won(team) => ("Gana el", team),
+        Notice::Goal { team, .. } if board.announce && board.style == BoardStyle::Original => (t("Gol del"), team),
+        Notice::Won(team) => (t("Gana el"), team),
         _ => return None,
     };
-    Some(Banner::new([first, if *team == Team::Red { "rojo" } else { "azul" }], team_color(settings.look(), *team)))
+    Some(Banner::new(
+        [first, if *team == Team::Red { t("rojo") } else { t("azul") }],
+        team_color(settings.look(), *team),
+    ))
 }
 
 /// Cómo se cuenta cada cosa en el chat.
@@ -833,24 +847,24 @@ fn line(notice: &Notice) -> Option<(String, Color32, Style)> {
         Notice::Announcement { text, color, style, .. } => {
             return Some((text.clone(), field::rgb(*color), Style::from_protocol(*style)));
         }
-        Notice::Joined(name) => (format!("{name} ha entrado"), quiet),
+        Notice::Joined(name) => (tr!("{} ha entrado", name), quiet),
         Notice::Left { name, reason, ban } => match reason {
-            None => (format!("{name} ha salido"), quiet),
+            None => (tr!("{} ha salido", name), quiet),
             Some(reason) => {
-                let what = if *ban { "ha sido vetado" } else { "ha sido expulsado" };
+                let what = if *ban { t("ha sido vetado") } else { t("ha sido expulsado") };
                 let reason = if reason.is_empty() { String::new() } else { format!(": {reason}") };
                 (format!("{name} {what}{reason}"), quiet)
             }
         },
-        Notice::Moved { name, team: Team::Spectators } => (format!("{name} pasa a espectadores"), quiet),
-        Notice::Moved { name, team } => (format!("{name} pasa al equipo {}", team_name(*team)), quiet),
-        Notice::GameStarted => ("Empieza la partida".into(), quiet),
-        Notice::GameStopped => ("Partida detenida".into(), quiet),
-        Notice::Paused(true) => ("Partida en pausa".into(), quiet),
-        Notice::Paused(false) => ("Sigue la partida".into(), quiet),
-        Notice::Won(team) => (format!("Gana el equipo {}", team_name(*team)), quiet),
-        Notice::Desynced(true) => ("Tu partida ya no coincide con la del anfitrión".into(), theme::BAD),
-        Notice::Desynced(false) => ("Tu partida vuelve a coincidir con la del anfitrión".into(), quiet),
+        Notice::Moved { name, team: Team::Spectators } => (tr!("{} pasa a espectadores", name), quiet),
+        Notice::Moved { name, team } => (tr!("{} pasa al equipo {}", name, team_name(*team)), quiet),
+        Notice::GameStarted => (t("Empieza la partida").into(), quiet),
+        Notice::GameStopped => (t("Partida detenida").into(), quiet),
+        Notice::Paused(true) => (t("Partida en pausa").into(), quiet),
+        Notice::Paused(false) => (t("Sigue la partida").into(), quiet),
+        Notice::Won(team) => (tr!("Gana el equipo {}", team_name(*team)), quiet),
+        Notice::Desynced(true) => (t("Tu partida ya no coincide con la del anfitrión").into(), theme::BAD),
+        Notice::Desynced(false) => (t("Tu partida vuelve a coincidir con la del anfitrión").into(), quiet),
         // El gol ya se ve en grande.
         Notice::Goal { .. } | Notice::Kick => return None,
     };

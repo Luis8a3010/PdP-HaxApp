@@ -4,6 +4,7 @@
 //! regla deja fuera a unos tres de cada cuatro jugadores, para no aconsejar a alguien por hacer
 //! lo mismo que todos.
 
+use idiomas::{t, tr};
 use std::f64::consts::FRAC_PI_2;
 
 use nucleo::stadium::Team;
@@ -59,11 +60,11 @@ impl Rule {
     /// De qué trata, para enseñar casos sumados de varias partidas.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Ahead => "Goles recibidos estando por delante del balón",
-            Self::DangerousLoss => "Pérdidas cerca de tu portería que acabaron en tiro o gol",
-            Self::BlockedShot => "Tiros con la portería tapada",
-            Self::Crowding => "Ataques rivales pegado a un compañero",
-            Self::FreeTeammate => "Pérdidas con un compañero libre",
+            Self::Ahead => t("Goles recibidos estando por delante del balón"),
+            Self::DangerousLoss => t("Pérdidas cerca de tu portería que acabaron en tiro o gol"),
+            Self::BlockedShot => t("Tiros con la portería tapada"),
+            Self::Crowding => t("Ataques rivales pegado a un compañero"),
+            Self::FreeTeammate => t("Pérdidas con un compañero libre"),
         }
     }
 
@@ -79,23 +80,23 @@ impl Rule {
     pub fn title(self, cases: usize, chances: usize) -> String {
         let (n, m) = (cases, chances);
         match self {
-            Self::Ahead => format!("Quedaste por delante del balón en {n} de {m} goles recibidos"),
+            Self::Ahead => tr!("Quedaste por delante del balón en {} de {} goles recibidos", n, m),
             Self::DangerousLoss => {
-                format!("{n} de tus {m} pérdidas cerca de tu portería acabaron en tiro o gol rival")
+                tr!("{} de tus {} pérdidas cerca de tu portería acabaron en tiro o gol rival", n, m)
             }
-            Self::BlockedShot => format!("Tiraste con la portería tapada en {n} de {m} tiros"),
-            Self::Crowding => format!("Te pegaste a un compañero en {n} de {m} ataques rivales"),
-            Self::FreeTeammate => format!("Tenías un compañero libre en {n} de {m} pérdidas"),
+            Self::BlockedShot => tr!("Tiraste con la portería tapada en {} de {} tiros", n, m),
+            Self::Crowding => tr!("Te pegaste a un compañero en {} de {} ataques rivales", n, m),
+            Self::FreeTeammate => tr!("Tenías un compañero libre en {} de {} pérdidas", n, m),
         }
     }
 
     pub fn advice(self) -> &'static str {
         match self {
-            Self::Ahead => "Cuando tu equipo pierda el balón, vuelve primero hacia tu portería y luego ve a por él.",
-            Self::DangerousLoss => "En esa zona, despeja o juega hacia la banda antes que arriesgar por el centro.",
-            Self::BlockedShot => "Antes de tirar, muévete para abrir ángulo o pásala a un compañero.",
-            Self::Crowding => "Si un compañero ya presiona, cubre un pase o el camino a tu portería.",
-            Self::FreeTeammate => "Mira dónde están tus compañeros antes de recibir y suéltala antes.",
+            Self::Ahead => t("Cuando tu equipo pierda el balón, vuelve primero hacia tu portería y luego ve a por él."),
+            Self::DangerousLoss => t("En esa zona, despeja o juega hacia la banda antes que arriesgar por el centro."),
+            Self::BlockedShot => t("Antes de tirar, muévete para abrir ángulo o pásala a un compañero."),
+            Self::Crowding => t("Si un compañero ya presiona, cubre un pase o el camino a tu portería."),
+            Self::FreeTeammate => t("Mira dónde están tus compañeros antes de recibir y suéltala antes."),
         }
     }
 }

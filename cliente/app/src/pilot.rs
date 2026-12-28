@@ -2,6 +2,7 @@
 //! los devuelve despacio. Actúa por encima de lo elegido en Ajustes, sin cambiarlo.
 
 use crate::look::{Depth, Look};
+use idiomas::t;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Step {
@@ -187,11 +188,11 @@ impl Step {
 
     fn name(self) -> &'static str {
         match self {
-            Self::Shadows => "sin sombras ni estela",
-            Self::Lights => "sin luces, sombras ni estela",
-            Self::Resolution(most) if most > 0.7 => "con menos efectos y resolución al 80 %",
-            Self::Resolution(most) if most > 0.6 => "con menos efectos y resolución al 65 %",
-            Self::Resolution(_) => "con menos efectos y resolución al 50 %",
+            Self::Shadows => t("sin sombras ni estela"),
+            Self::Lights => t("sin luces, sombras ni estela"),
+            Self::Resolution(most) if most > 0.7 => t("con menos efectos y resolución al 80 %"),
+            Self::Resolution(most) if most > 0.6 => t("con menos efectos y resolución al 65 %"),
+            Self::Resolution(_) => t("con menos efectos y resolución al 50 %"),
         }
     }
 }

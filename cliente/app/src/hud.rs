@@ -1,5 +1,6 @@
 //! Lo que se pone encima de la cancha: marcador, rótulos y pausa.
 
+use idiomas::t;
 use std::time::Instant;
 
 use egui::{Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, pos2, vec2 as size};
@@ -67,7 +68,7 @@ fn two_lines(painter: &Painter, clear: Rect, lines: [&str; 2], style: impl Fn(us
 
 /// `pause` es 120 parada, y baja hasta 0 al reanudar.
 pub fn paused(painter: &Painter, clear: Rect, pause: i32) {
-    two_lines(painter, clear, ["Partida", "en pausa"], |_| (0.0, Color32::WHITE, 1.0));
+    two_lines(painter, clear, [t("Partida"), t("en pausa")], |_| (0.0, Color32::WHITE, 1.0));
     if pause < 120 {
         let left = 200.0 * pause as f32 / 120.0;
         let bar = Rect::from_center_size(clear.center() + size(0.0, clear.height() * 0.3), size(left, 14.0));
@@ -219,7 +220,7 @@ fn original(painter: &Painter, room: &Room, game: &Game, mode: Mode, look: &Look
     text(right, Align2::RIGHT_CENTER, shown, clock_color);
     if extra {
         let at = pos2(bar.left() + right - 78.0, y);
-        painter.text(at, Align2::RIGHT_CENTER, "TIEMPO EXTRA", theme::heavy(13.0), theme::GOLD);
+        painter.text(at, Align2::RIGHT_CENTER, t("TIEMPO EXTRA"), theme::heavy(13.0), theme::GOLD);
     }
 }
 
@@ -248,7 +249,7 @@ fn wide_score(
     painter.text(at, Align2::CENTER_CENTER, clock, theme::bold(20.0 - up * 0.6), clock_color);
     if extra {
         let at = bar.center() + size(0.0, 10.0);
-        painter.text(at, Align2::CENTER_CENTER, "TIEMPO EXTRA", theme::heavy(10.0), theme::GOLD);
+        painter.text(at, Align2::CENTER_CENTER, t("TIEMPO EXTRA"), theme::heavy(10.0), theme::GOLD);
     }
 }
 

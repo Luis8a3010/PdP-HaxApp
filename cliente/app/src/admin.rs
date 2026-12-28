@@ -1,5 +1,6 @@
 //! Lo que puede hacer un administrador, en su sala o en la de otro.
 
+use idiomas::{t, tr};
 use std::path::PathBuf;
 
 use egui::{Button, ComboBox, Popup, Response, RichText, TextEdit, Ui};
@@ -78,21 +79,21 @@ impl Admin {
         let button = |ui: &mut Ui, text: &str, tip: &str| {
             ui.add_sized([TOOLS, 28.0], Button::new(text)).on_hover_text(tip).clicked()
         };
-        if button(ui, "Auto", "Manda al primer espectador a cada equipo") {
+        if button(ui, t("Auto"), t("Manda al primer espectador a cada equipo")) {
             session.command(&Action::AutoTeams);
         }
-        if button(ui, "Al azar", "Mezcla a quienes están en los equipos") {
+        if button(ui, t("Al azar"), t("Mezcla a quienes están en los equipos")) {
             shuffle(room).iter().for_each(|action| session.command(action));
         }
         let (text, tip) = if room.teams_locked {
-            ("Abrir", "Los equipos están cerrados: que cada uno elija el suyo")
+            (t("Abrir"), t("Los equipos están cerrados: que cada uno elija el suyo"))
         } else {
-            ("Cerrar", "Que nadie cambie de equipo por su cuenta")
+            (t("Cerrar"), t("Que nadie cambie de equipo por su cuenta"))
         };
         if button(ui, text, tip) {
             session.command(&Action::LockTeams(!room.teams_locked));
         }
-        if button(ui, "Vaciar", "Pasa a todos a espectadores") {
+        if button(ui, t("Vaciar"), t("Pasa a todos a espectadores")) {
             for player in room.players.iter().filter(|p| p.team != Team::Spectators) {
                 session.command(&Action::SetTeam { player: player.id, team: Team::Spectators });
             }
@@ -105,7 +106,8 @@ impl Admin {
         let name = player.name.as_ref().map(ToString::to_string).unwrap_or_default();
         let mut order = None;
         let content = |ui: &mut Ui| {
-            for (team, text) in [(Team::Red, "Al rojo"), (Team::Spectators, "A espectadores"), (Team::Blue, "Al azul")]
+            for (team, text) in
+                [(Team::Red, t("Al rojo")), (Team::Spectators, t("A espectadores")), (Team::Blue, t("Al azul"))]
             {
                 let text = RichText::new(text).color(theme::team(team));
                 if ui.add_enabled(player.team != team, Button::new(text)).clicked() {
@@ -117,11 +119,11 @@ impl Admin {
                 return;
             }
             ui.separator();
-            let text = if player.admin { "Quitar administrador" } else { "Hacer administrador" };
+            let text = if player.admin { t("Quitar administrador") } else { t("Hacer administrador") };
             if ui.button(text).clicked() {
                 order = Some(Action::SetAdmin { player: player.id, admin: !player.admin });
             }
-            if ui.button("Expulsar…").clicked() {
+            if ui.button(t("Expulsar…")).clicked() {
                 let removal = Removal { player: player.id, name: name.clone(), reason: String::new(), ban: false };
                 self.removal = Some(removal);
             }
@@ -159,10 +161,10 @@ impl Admin {
             });
         };
         for (name, unit, now, action) in [
-            ("Tiempo", " min", room.time_limit, Action::TimeLimit as fn(i32) -> Action),
-            ("Goles", "", room.score_limit, Action::ScoreLimit),
+            (t("Tiempo"), " min", room.time_limit, Action::TimeLimit as fn(i32) -> Action),
+            (t("Goles"), "", room.score_limit, Action::ScoreLimit),
         ] {
-            let text = |limit| if limit == 0 { "Sin límite".into() } else { format!("{limit}{unit}") };
+            let text = |limit| if limit == 0 { t("Sin límite").into() } else { format!("{limit}{unit}") };
             row(ui, name, &mut |ui| {
                 ui.add_enabled_ui(admin && stopped, |ui| {
                     ComboBox::from_id_salt(name).selected_text(text(now)).width(100.0).show_ui(ui, |ui| {
@@ -176,13 +178,13 @@ impl Admin {
             });
         }
         let mut save = false;
-        row(ui, "Estadio", &mut |ui| {
+        row(ui, t("Estadio"), &mut |ui| {
             let own = room.stadium.builtin.is_none();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if admin && ui.add_enabled(stopped, Button::new("Elegir")).clicked() {
+                if admin && ui.add_enabled(stopped, Button::new(t("Elegir"))).clicked() {
                     self.pick_map();
                 }
-                save = own && ui.button("Guardar").on_hover_text("En tu carpeta de mapas").clicked();
+                save = own && ui.button(t("Guardar")).on_hover_text(t("En tu carpeta de mapas")).clicked();
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let name = RichText::new(maps::name(&room.stadium));
                     let name = name.color(if own { theme::GOLD } else { theme::TEXT });
@@ -195,16 +197,16 @@ impl Admin {
 
     pub fn match_tools(ui: &mut Ui, room: &Room, session: &Session) {
         let Some(game) = &room.game else {
-            if ui.add(Button::new("▶  Empezar partida")).clicked() {
+            if ui.add(Button::new(t("▶  Empezar partida"))).clicked() {
                 session.command(&Action::StartGame);
             }
             return;
         };
-        if ui.add(Button::new("■  Parar partida")).clicked() {
+        if ui.add(Button::new(t("■  Parar partida"))).clicked() {
             session.command(&Action::StopGame);
         }
         let paused = game.is_paused();
-        if ui.button(if paused { "Seguir" } else { "Pausa" }).on_hover_text("P").clicked() {
+        if ui.button(if paused { t("Seguir") } else { t("Pausa") }).on_hover_text("P").clicked() {
             session.command(&Action::Pause(!paused));
         }
     }
@@ -214,29 +216,29 @@ impl Admin {
         let Some(hosted) = session.hosted() else { return };
         if let Some(problem) = hosted.problem {
             let text = if problem == Rejection::Captcha {
-                "HaxBall pide otro captcha para que entre gente nueva"
+                t("HaxBall pide otro captcha para que entre gente nueva")
             } else {
-                "Sin conexión con HaxBall: los de dentro siguen jugando. Reintentando…"
+                t("Sin conexión con HaxBall: los de dentro siguen jugando. Reintentando…")
             };
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(theme::GOLD, text);
-                if problem == Rejection::Captcha && ui.button("Resolverlo").clicked() {
+                if problem == Rejection::Captcha && ui.button(t("Resolverlo")).clicked() {
                     self.wants_token = true;
                 }
             });
         }
         ui.horizontal(|ui| {
-            let text = hosted.password.as_ref().map_or("Sin contraseña".into(), |p| format!("Contraseña: {p}"));
+            let text = hosted.password.as_ref().map_or(t("Sin contraseña").into(), |p| tr!("Contraseña: {}", p));
             ui.label(text);
-            if ui.button("Cambiar").clicked() {
+            if ui.button(t("Cambiar")).clicked() {
                 self.password = Some(hosted.password.clone().unwrap_or_default());
             }
             let mut captcha = hosted.captcha;
-            let tip = "Quien entre tendrá que resolver un captcha. Sirve contra los bots";
-            if ui.checkbox(&mut captcha, "Pedir captcha").on_hover_text(tip).clicked() {
+            let tip = t("Quien entre tendrá que resolver un captcha. Sirve contra los bots");
+            if ui.checkbox(&mut captcha, t("Pedir captcha")).on_hover_text(tip).clicked() {
                 session.set_captcha(captcha);
             }
-            if ui.button("Perdonar vetos").on_hover_text("Los vetados podrán volver a entrar").clicked() {
+            if ui.button(t("Perdonar vetos")).on_hover_text(t("Los vetados podrán volver a entrar")).clicked() {
                 session.clear_bans();
             }
         });
@@ -266,16 +268,16 @@ impl Admin {
             return;
         }
         let (mut go, mut cancel) = (false, false);
-        theme::dialog(ui, "Expulsar", 340.0, |ui| {
+        theme::dialog(ui, t("Expulsar"), 340.0, |ui| {
             ui.label(RichText::new(readable(&removal.name)).strong());
-            let label = ui.label("Motivo (lo verán todos)");
-            let edit = TextEdit::singleline(&mut removal.reason).char_limit(MAX_REASON).hint_text("Sin motivo");
+            let label = ui.label(t("Motivo (lo verán todos)"));
+            let edit = TextEdit::singleline(&mut removal.reason).char_limit(MAX_REASON).hint_text(t("Sin motivo"));
             let edit = ui.add(edit.desired_width(f32::INFINITY)).labelled_by(label.id);
             go = theme::focus(ui, &edit);
-            ui.checkbox(&mut removal.ban, "Vetar: no podrá volver a entrar");
+            ui.checkbox(&mut removal.ban, t("Vetar: no podrá volver a entrar"));
             ui.horizontal(|ui| {
-                go |= ui.button(if removal.ban { "Vetar" } else { "Expulsar" }).clicked();
-                cancel = ui.button("Cancelar").clicked();
+                go |= ui.button(if removal.ban { t("Vetar") } else { t("Expulsar") }).clicked();
+                cancel = ui.button(t("Cancelar")).clicked();
             });
         });
         if go {
@@ -291,19 +293,19 @@ impl Admin {
     fn show_password(&mut self, ui: &mut Ui, session: &Session) -> Option<String> {
         let password = self.password.as_mut()?;
         let (mut go, mut cancel) = (false, false);
-        theme::dialog(ui, "Cambiar contraseña", 340.0, |ui| {
+        theme::dialog(ui, t("Cambiar contraseña"), 340.0, |ui| {
             let edit = password_box(ui, password);
             go = theme::focus(ui, &edit);
-            ui.weak("Los que ya están dentro se quedan");
+            ui.weak(t("Los que ya están dentro se quedan"));
             ui.horizontal(|ui| {
-                go |= ui.button("Guardar").clicked();
-                cancel = ui.button("Cancelar").clicked();
+                go |= ui.button(t("Guardar")).clicked();
+                cancel = ui.button(t("Cancelar")).clicked();
             });
         });
         let news = go.then(|| {
             let password = (!password.is_empty()).then_some(password.as_str());
             session.set_password(password);
-            if password.is_some() { "Contraseña cambiada" } else { "La sala ya no tiene contraseña" }.to_owned()
+            if password.is_some() { t("Contraseña cambiada") } else { t("La sala ya no tiene contraseña") }.to_owned()
         });
         if go || cancel {
             self.password = None;

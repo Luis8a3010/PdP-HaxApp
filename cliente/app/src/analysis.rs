@@ -3,6 +3,7 @@
 mod charts;
 mod game;
 
+use idiomas::{Language, t, tr};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -52,11 +53,11 @@ const MEASURES: [(Option<Metric>, &str); 7] = [
 
 /// Un número con un decimal, como se escribe aquí.
 fn decimal(value: f64) -> String {
-    format!("{value:.1}").replace('.', ",")
+    idiomas::decimal(value, 1)
 }
 
 fn percent(share: f64) -> String {
-    format!("{:.0} %", share * 100.0)
+    tr!("{} %", format_args!("{:.0}", share * 100.0))
 }
 
 fn value(game: &MyMatch, measure: Option<Metric>) -> Option<f64> {
@@ -88,12 +89,12 @@ fn worst(checks: &Checks) -> Option<(Rule, u32, u32)> {
 }
 
 fn mode_name(mode: &Mode) -> String {
-    format!("{}, {} contra {}", map_name(&mode.stadium), mode.size, mode.size)
+    tr!("{}, {} contra {}", map_name(&mode.stadium), mode.size, mode.size)
 }
 
 fn map_name(stadium: &str) -> String {
     let name = readable(stadium);
-    if name.trim().is_empty() { "Mapa sin nombre".into() } else { name.trim().into() }
+    if name.trim().is_empty() { t("Mapa sin nombre").into() } else { name.trim().into() }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,19 +118,19 @@ impl Outcome {
 
     fn label(self) -> (&'static str, Color32) {
         match self {
-            Self::Won => ("Victoria", GOOD),
-            Self::Lost => ("Derrota", BAD),
-            Self::Drawn => ("Empate", QUIET),
-            Self::Partial => ("Incompleta", DIM),
+            Self::Won => (t("Victoria"), GOOD),
+            Self::Lost => (t("Derrota"), BAD),
+            Self::Drawn => (t("Empate"), QUIET),
+            Self::Partial => (t("Incompleta"), DIM),
         }
     }
 
     fn headline(self, own: i32, rival: i32) -> String {
         match self {
-            Self::Won => format!("Ganaste {own}-{rival}"),
-            Self::Lost => format!("Perdiste {own}-{rival}"),
-            Self::Drawn => format!("Empataste {own}-{rival}"),
-            Self::Partial => format!("Ibas {own}-{rival}"),
+            Self::Won => tr!("Ganaste {}-{}", own, rival),
+            Self::Lost => tr!("Perdiste {}-{}", own, rival),
+            Self::Drawn => tr!("Empataste {}-{}", own, rival),
+            Self::Partial => tr!("Ibas {}-{}", own, rival),
         }
     }
 }
@@ -141,19 +142,19 @@ fn deeds(game: &MyMatch) -> String {
         0 => None,
         1 => Some(one.to_owned()),
         2..=9 => {
-            let words = ["dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve"];
+            let words = [t("dos"), t("tres"), t("cuatro"), t("cinco"), t("seis"), t("siete"), t("ocho"), t("nueve")];
             Some(format!("{} {many}", words[n as usize - 2]))
         }
         _ => Some(format!("{n} {many}")),
     };
-    let goals = some(count(Metric::Goals), "un gol", "goles").map(|goals| format!("marcaste {goals}"));
-    let assists = some(count(Metric::Assists), "una asistencia", "asistencias").map(|n| format!("diste {n}"));
-    let saves = some(count(Metric::Saves), "un tiro", "tiros").map(|saves| format!("paraste {saves}"));
+    let goals = some(count(Metric::Goals), t("un gol"), t("goles")).map(|goals| tr!("marcaste {}", goals));
+    let assists = some(count(Metric::Assists), t("una asistencia"), t("asistencias")).map(|n| tr!("diste {}", n));
+    let saves = some(count(Metric::Saves), t("un tiro"), t("tiros")).map(|saves| tr!("paraste {}", saves));
     let all: Vec<_> = [goals, assists, saves].into_iter().flatten().collect();
     let said = match all.as_slice() {
-        [] => return format!("Jugaste {:.0} minutos.", game.minutes.max(1.0)),
+        [] => return tr!("Jugaste {} minutos.", format_args!("{:.0}", game.minutes.max(1.0))),
         [one] => one.clone(),
-        [most @ .., last] => format!("{} y {last}", most.join(", ")),
+        [most @ .., last] => tr!("{} y {}", most.join(", "), last),
     };
     let first = said.chars().next().map_or(String::new(), |c| c.to_uppercase().collect());
     format!("{first}{}.", said.chars().skip(1).collect::<String>())
@@ -181,7 +182,8 @@ struct Row {
 /// Lo que se enseña de la biblioteca. Se rehace solo si cambia algo.
 #[derive(Default)]
 struct View {
-    made: Option<(u64, Vec<String>)>,
+    /// Con qué se hizo: la biblioteca, sus nicks y el idioma.
+    made: Option<(u64, Vec<String>, Language)>,
     /// Primero lo más nuevo.
     rows: Vec<Row>,
     /// Las que se pueden comparar, de la más antigua a la más nueva.
@@ -210,13 +212,13 @@ impl View {
             };
             let summary = match &tape.content {
                 Ok(summary) if summary.matches.is_empty() => {
-                    let problem = Some(("Vacío", "No tiene ninguna partida".into()));
+                    let problem = Some((t("Vacío"), t("No tiene ninguna partida").into()));
                     rows.push(Row { search: plain(&tape.name), problem, ..row(&tape.name, String::new()) });
                     continue;
                 }
                 Ok(summary) => summary,
                 Err(problem) => {
-                    let problem = Some(("No se abre", problem.clone()));
+                    let problem = Some((t("No se abre"), idiomas::retell(problem)));
                     rows.push(Row { search: plain(&tape.name), problem, ..row(&tape.name, String::new()) });
                     continue;
                 }
@@ -338,9 +340,10 @@ impl Analysis {
         self.library.receive();
         let nicks = settings.my_nicks();
         let version = self.library.version;
-        if self.view.made.as_ref().is_none_or(|(made, known)| *made != version || *known != nicks) {
-            self.view = View::new(self.library.tapes(), &nicks);
-            self.view.made = Some((version, nicks));
+        let made = Some((version, nicks, idiomas::now()));
+        if self.view.made != made {
+            self.view = View::new(self.library.tapes(), &settings.my_nicks());
+            self.view.made = made;
         }
         if let Some(wanted) = &self.wanted
             && let Some(row) = self.view.rows.iter().find(|row| row.path == *wanted)
@@ -382,9 +385,9 @@ impl Analysis {
         thread::spawn(move || {
             let dialog = rfd::FileDialog::new();
             let picked = if folder {
-                dialog.set_title("Añadir una carpeta de replays").pick_folder().map(Picked::Folder)
+                dialog.set_title(t("Añadir una carpeta de replays")).pick_folder().map(Picked::Folder)
             } else {
-                let dialog = dialog.set_title("Abrir replays").add_filter("Replays de HaxBall", &["hbr2"]);
+                let dialog = dialog.set_title(t("Abrir replays")).add_filter(t("Replays de HaxBall"), &["hbr2"]);
                 dialog.pick_files().map(Picked::Files)
             };
             let _ = sender.send(picked);
@@ -400,7 +403,7 @@ impl Analysis {
     /// Lo que se cuenta de Análisis en el menú principal.
     pub fn story(&self, settings: &Settings) -> Story {
         let working = match self.library.progress() {
-            Some((done, total)) => format!("\nAnalizando replays nuevos: {done} de {total}."),
+            Some((done, total)) => format!("\n{}", tr!("Analizando replays nuevos: {} de {}.", done, total)),
             None => String::new(),
         };
         let story = |title: String, detail: String, game| Story { title, detail: format!("{detail}{working}"), game };
@@ -408,23 +411,23 @@ impl Analysis {
             let tip = worst(&game.checks)
                 .map(|(rule, cases, chances)| format!("\n{}.", rule.title(cases as usize, chances as usize)));
             let when = dates::spoken(row.date, system::now()).to_lowercase();
-            let detail = format!("{} Fue {when}, en {}.{}", deeds(game), row.title, tip.unwrap_or_default());
+            let detail = tr!("{} Fue {}, en {}.{}", deeds(game), when, row.title, tip.unwrap_or_default());
             return story(Outcome::of(game).headline(game.own, game.rival), detail, true);
         }
         let games = self.view.rows.iter().filter(|row| row.index.is_some()).count();
         if games > 0 {
-            let title = if games == 1 { "Tienes una partida".into() } else { format!("Tienes {games} partidas") };
-            return story(title, "No te encuentro en ellas. Di con qué otros nicks juegas.".into(), false);
+            let title = if games == 1 { t("Tienes una partida").into() } else { tr!("Tienes {} partidas", games) };
+            return story(title, t("No te encuentro en ellas. Di con qué otros nicks juegas.").into(), false);
         }
         if self.library.is_starting() || !working.is_empty() {
-            return story("Mirando tus replays".into(), String::new(), false);
+            return story(t("Mirando tus replays").into(), String::new(), false);
         }
         let how = if settings.record_matches {
-            "Tus partidas se graban solas: juega una y aquí verás cómo te fue."
+            t("Tus partidas se graban solas: juega una y aquí verás cómo te fue.")
         } else {
-            "Abre tus replays, o graba tus partidas para ver aquí cómo te fue."
+            t("Abre tus replays, o graba tus partidas para ver aquí cómo te fue.")
         };
-        story("Aún no hay partidas".into(), how.into(), false)
+        story(t("Aún no hay partidas").into(), how.into(), false)
     }
 
     /// Abre la última partida del jugador.
@@ -441,7 +444,7 @@ impl Analysis {
         let mut open = None;
         let rows = self.view.rows.iter().filter(|row| row.mine.is_some());
         ui.spacing_mut().item_spacing.y = 2.0;
-        ui.label(RichText::new("Tu última partida").font(strong(16.0)).color(QUIET));
+        ui.label(RichText::new(t("Tu última partida")).font(strong(16.0)).color(QUIET));
         for (i, row) in rows.take(1 + EARLIER).enumerate() {
             let height = if i == 0 { ROW + 6.0 } else { 46.0 };
             if ui.available_height() < height {
@@ -515,25 +518,25 @@ impl Analysis {
     fn empty(&mut self, ui: &mut Ui) {
         ui.add_space(12.0);
         if let Some((done, total)) = self.library.progress() {
-            ui.label(format!("Analizando tus replays: {done} de {total}. Las partidas irán saliendo aquí."));
+            ui.label(tr!("Analizando tus replays: {} de {}. Las partidas irán saliendo aquí.", done, total));
         } else if self.library.is_starting() {
             ui.spinner();
         } else if self.view.rows.is_empty() {
-            clean::headline(ui, "Aún no hay replays", 21.0);
-            ui.label("Abre los que tengas, o arrástralos hasta aquí. Se leen donde están y no salen de tu PC.");
+            clean::headline(ui, t("Aún no hay replays"), 21.0);
+            ui.label(t("Abre los que tengas, o arrástralos hasta aquí. Se leen donde están y no salen de tu PC."));
             ui.add_space(8.0);
-            if clean::primary(ui, "Añadir una carpeta").clicked() {
+            if clean::primary(ui, t("Añadir una carpeta")).clicked() {
                 self.pick(ui.ctx(), true);
             }
         } else if self.view.mine.is_empty() && self.tab != 0 {
-            clean::headline(ui, "No te encuentro", 21.0);
-            ui.label("Hace falta una partida donde hayas jugado al menos 3 minutos con uno de tus nicks.");
+            clean::headline(ui, t("No te encuentro"), 21.0);
+            ui.label(t("Hace falta una partida donde hayas jugado al menos 3 minutos con uno de tus nicks."));
             ui.add_space(8.0);
-            if clean::primary(ui, "Decir mis nicks").clicked() {
+            if clean::primary(ui, t("Decir mis nicks")).clicked() {
                 self.go(3);
             }
         } else {
-            ui.weak("Ninguna partida coincide con lo que buscas.");
+            ui.weak(t("Ninguna partida coincide con lo que buscas."));
         }
     }
 
@@ -541,9 +544,9 @@ impl Analysis {
 
     fn games(&mut self, ui: &mut Ui, plan: &Plan, keys: bool) {
         ui.scope_builder(UiBuilder::new().max_rect(plan.top), |ui| {
-            let edit = TextEdit::singleline(&mut self.search).hint_text("Buscar por mapa, sala o jugador");
+            let edit = TextEdit::singleline(&mut self.search).hint_text(t("Buscar por mapa, sala o jugador"));
             let edit = edit.margin(egui::Margin::symmetric(18, 10)).desired_width(plan.top.width());
-            ui.add(edit).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Buscar"));
+            ui.add(edit).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Buscar")));
         });
         let filters = plan.main.with_max_y(plan.main.top() + 28.0);
         let any = self.has_recent();
@@ -551,14 +554,14 @@ impl Analysis {
         ui.scope_builder(UiBuilder::new().max_rect(filters), |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 16.0;
-                for (name, everyone) in [("Las tuyas", false), ("Todas", true)] {
+                for (name, everyone) in [(t("Las tuyas"), false), (t("Todas"), true)] {
                     if any && word(ui, name, self.everyone == everyone, text(15.5)).clicked() {
                         (self.everyone, follow) = (everyone, true);
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some((done, total)) = self.library.progress() {
-                        ui.label(RichText::new(format!("Analizando {done} de {total}")).font(text(15.5)).color(QUIET));
+                        ui.label(RichText::new(tr!("Analizando {} de {}", done, total)).font(text(15.5)).color(QUIET));
                     }
                 });
             });
@@ -628,7 +631,7 @@ impl Analysis {
     fn mode_picker(&mut self, ui: &mut Ui, all: &[Mode], mode: Option<&Mode>) {
         ui.horizontal(|ui| {
             let count =
-                |mode: &Mode| if mode.count == 1 { "1 partida".into() } else { format!("{} partidas", mode.count) };
+                |mode: &Mode| if mode.count == 1 { t("1 partida").into() } else { tr!("{} partidas", mode.count) };
             if let Some(mode) = mode {
                 let width = (ui.available_width() - 190.0).clamp(160.0, 420.0);
                 let combo = ComboBox::from_id_salt("mapa").width(width).truncate().selected_text(mode_name(mode));
@@ -644,7 +647,7 @@ impl Analysis {
                 });
             }
             if self.view.mine.iter().any(|game| game.partial)
-                && word(ui, "Contar incompletas", self.partial, text(15.5)).clicked()
+                && word(ui, t("Contar incompletas"), self.partial, text(15.5)).clicked()
             {
                 self.partial = !self.partial;
             }
@@ -671,20 +674,20 @@ impl Analysis {
         let average = mean(games.iter(), measure);
         let mut open = None;
         let about = |ui: &mut Ui| {
-            let unit = if measure.is_some() { "cada 10 min" } else { "llegan" };
+            let unit = if measure.is_some() { t("cada 10 min") } else { t("llegan") };
             clean::figure(ui, &average.map_or("-".into(), |mean| show_value(mean, measure)), unit);
             let said = match (values.len(), trend(&values)) {
-                (0, _) => "Este mapa no permite calcularlo.",
-                (_, Some(Trend::Up)) => "Va en aumento.",
-                (_, Some(Trend::Down)) => "Va en descenso.",
-                (_, Some(Trend::Flat)) => "No hay una tendencia clara: los cambios pueden ser casualidad.",
-                (_, None) => "Faltan partidas para ver una tendencia. Hacen falta al menos 5.",
+                (0, _) => t("Este mapa no permite calcularlo."),
+                (_, Some(Trend::Up)) => t("Va en aumento."),
+                (_, Some(Trend::Down)) => t("Va en descenso."),
+                (_, Some(Trend::Flat)) => t("No hay una tendencia clara: los cambios pueden ser casualidad."),
+                (_, None) => t("Faltan partidas para ver una tendencia. Hacen falta al menos 5."),
             };
             ui.label(RichText::new(said).font(text(16.5)).color(Color32::WHITE));
             let help = if measure.is_some() {
-                "La media de estas partidas, por cada 10 minutos jugados."
+                t("La media de estas partidas, por cada 10 minutos jugados.")
             } else {
-                "De tus pases: los buenos entre los buenos y las pérdidas, sumando estas partidas."
+                t("De tus pases: los buenos entre los buenos y las pérdidas, sumando estas partidas.")
             };
             ui.weak(help);
         };
@@ -693,13 +696,14 @@ impl Analysis {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = size(13.0, 0.0);
                 for (i, (_, name)) in MEASURES.iter().enumerate() {
+                    let name = t(name);
                     if word(ui, name, i == self.measure, strong(16.0)).clicked() {
                         self.measure = i;
                     }
                 }
             });
             if mode.is_none() {
-                ui.label("Solo apareces en partidas incompletas. Puedes contarlas arriba.");
+                ui.label(t("Solo apareces en partidas incompletas. Puedes contarlas arriba."));
                 return;
             }
             ui.add_space(6.0);
@@ -712,7 +716,7 @@ impl Analysis {
             if plan.side.is_none() {
                 about(ui);
             } else {
-                ui.weak("Por orden de fecha. Pulsa un punto para ver la partida.");
+                ui.weak(t("Por orden de fecha. Pulsa un punto para ver la partida."));
             }
         });
         if let Some(side) = plan.side {
@@ -751,7 +755,7 @@ impl Analysis {
             ScrollArea::vertical().id_salt("consejos").auto_shrink(false).show(ui, |ui| {
                 ui.set_max_width((ui.available_width() - 14.0).min(760.0));
                 if found.iter().all(|check| !check.4) {
-                    ui.label("Ningún error se repite lo bastante en estas partidas como para darte un consejo.");
+                    ui.label(t("Ningún error se repite lo bastante en estas partidas como para darte un consejo."));
                     ui.add_space(6.0);
                 }
                 for (rule, cases, chances, share, common) in &found {
@@ -769,7 +773,7 @@ impl Analysis {
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.label(RichText::new(rule.name()).font(strong(18.0)).color(color));
-                            ui.weak(format!("{cases} de {chances}"));
+                            ui.weak(tr!("{} de {}", cases, chances));
                             if *common {
                                 ui.label(rule.advice());
                                 // Las partidas donde más pasó, para verlo.
@@ -781,7 +785,7 @@ impl Analysis {
                                 worst.sort_by_key(|(_, cases)| std::cmp::Reverse(*cases));
                                 ui.horizontal_wrapped(|ui| {
                                     ui.spacing_mut().item_spacing.x = 16.0;
-                                    ui.weak("Donde más pasó:");
+                                    ui.weak(t("Donde más pasó:"));
                                     let now = system::now();
                                     for (game, cases) in worst.into_iter().take(3) {
                                         let when = dates::spoken(game.date, now);
@@ -814,12 +818,14 @@ impl Analysis {
         let mut changed = false;
         ScrollArea::vertical().id_salt("origen").auto_shrink(false).show(ui, |ui| {
             ui.set_max_width(ui.available_width() - 14.0);
-            ui.label("También puedes arrastrarlos hasta aquí. Se leen donde están y no salen de tu PC.");
+            ui.label(t("También puedes arrastrarlos hasta aquí. Se leen donde están y no salen de tu PC."));
             ui.horizontal_wrapped(|ui| {
-                if clean::primary(ui, "Abrir replays").clicked() {
+                if clean::primary(ui, t("Abrir replays")).clicked() {
                     self.pick(ui.ctx(), false);
                 }
-                if ui.add(egui::Button::new("Añadir una carpeta").min_size(size(0.0, 46.0)).corner_radius(24)).clicked()
+                if ui
+                    .add(egui::Button::new(t("Añadir una carpeta")).min_size(size(0.0, 46.0)).corner_radius(24))
+                    .clicked()
                 {
                     self.pick(ui.ctx(), true);
                 }
@@ -827,21 +833,21 @@ impl Analysis {
             ui.add_space(10.0);
             let count =
                 |path: &Path| self.library.tapes().iter().filter(|tape| tape.path.parent() == Some(path)).count();
-            let replays = |count: usize| if count == 1 { "1 replay".into() } else { format!("{count} replays") };
+            let replays = |count: usize| if count == 1 { t("1 replay").into() } else { tr!("{} replays", count) };
             if action(
                 ui,
-                "Tus grabaciones",
+                t("Tus grabaciones"),
                 &format!("{}, {}", folder.display(), replays(count(folder))),
-                "Ver carpeta",
+                t("Ver carpeta"),
             ) {
                 recordings::show_folder(folder);
             }
             let mut gone = None;
             for (i, path) in settings.replays.folders.iter().enumerate() {
                 let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
-                let help = if path.is_dir() { replays(count(path)) } else { "No se encuentra".into() };
+                let help = if path.is_dir() { replays(count(path)) } else { t("No se encuentra").into() };
                 ui.push_id(i, |ui| {
-                    if action(ui, &readable(&name), &format!("{}, {help}", path.display()), "Quitar") {
+                    if action(ui, &readable(&name), &format!("{}, {help}", path.display()), t("Quitar")) {
                         gone = Some(i);
                     }
                 });
@@ -851,17 +857,17 @@ impl Analysis {
                 changed = true;
             }
             let files = settings.replays.files.len();
-            if files > 0 && action(ui, "Abiertos uno a uno", &replays(files), "Quitar de la lista") {
+            if files > 0 && action(ui, t("Abiertos uno a uno"), &replays(files), t("Quitar de la lista")) {
                 settings.replays.files.clear();
                 changed = true;
             }
-            let help = "Sin pulsar F9. Las de menos de 30 segundos no se guardan";
+            let help = t("Sin pulsar F9. Las de menos de 30 segundos no se guardan");
             let before = settings.record_matches;
-            clean::toggle(ui, &mut settings.record_matches, "Grabar todas las partidas", help);
+            clean::toggle(ui, &mut settings.record_matches, t("Grabar todas las partidas"), help);
             changed |= settings.record_matches != before;
             ui.add_space(14.0);
-            clean::headline(ui, "Tus nicks", 19.0);
-            ui.label("Con ellos te encuentro en los replays. Los de tus perfiles ya cuentan.");
+            clean::headline(ui, t("Tus nicks"), 19.0);
+            ui.label(t("Con ellos te encuentro en los replays. Los de tus perfiles ya cuentan."));
             changed |= self.nicks(ui, settings);
         });
         changed
@@ -875,20 +881,20 @@ impl Analysis {
             }
             settings
                 .nicks
-                .retain(|nick| !ui.button(format!("{}  ×", readable(nick))).on_hover_text("Quitar").clicked());
+                .retain(|nick| !ui.button(format!("{}  ×", readable(nick))).on_hover_text(t("Quitar")).clicked());
         });
         let mut add = None;
         ui.horizontal(|ui| {
-            let edit = TextEdit::singleline(&mut self.typed).char_limit(40).hint_text("Otro nick");
+            let edit = TextEdit::singleline(&mut self.typed).char_limit(40).hint_text(t("Otro nick"));
             let edit = ui.add(edit.margin(egui::Margin::symmetric(14, 8)).desired_width(220.0));
-            edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Otro nick"));
+            edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Otro nick")));
             let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if ui.button("Añadir").clicked() || entered {
+            if ui.button(t("Añadir")).clicked() || entered {
                 add = Some(std::mem::take(&mut self.typed));
             }
         });
         if !self.view.alike.is_empty() {
-            ui.weak("En tus replays salen estos, por si también eres tú:");
+            ui.weak(t("En tus replays salen estos, por si también eres tú:"));
             ui.horizontal_wrapped(|ui| {
                 for nick in &self.view.alike {
                     if ui.button(format!("+  {}", readable(nick))).clicked() {
@@ -913,20 +919,20 @@ fn detail(ui: &mut Ui, row: &Row, view: &View) -> bool {
     ui.spacing_mut().item_spacing.y = 6.0;
     let say = |ui: &mut Ui, line: String, color| ui.label(RichText::new(line).font(text(16.5)).color(color));
     if let Some((_, problem)) = &row.problem {
-        clean::headline(ui, "No se puede ver", 21.0);
+        clean::headline(ui, t("No se puede ver"), 21.0);
         say(ui, problem.clone(), BAD);
         say(ui, row.path.display().to_string(), QUIET);
         return false;
     }
-    let about = format!("{} contra {}, {} minutos", row.size, row.size, decimal(row.minutes));
+    let about = tr!("{} contra {}, {} minutos", row.size, row.size, decimal(row.minutes));
     let Some(game) = &row.mine else {
         clean::figure(ui, &format!("{}-{}", row.score.0, row.score.1), "");
-        say(ui, "Rojo contra azul".into(), QUIET);
+        say(ui, t("Rojo contra azul").into(), QUIET);
         say(ui, about, QUIET);
         ui.add_space(8.0);
-        say(ui, "No sé quién eres en esta partida. Ábrela, elígete en Jugadores y pulsa «Soy yo».".into(), QUIET);
+        say(ui, t("No sé quién eres en esta partida. Ábrela, elígete en Jugadores y pulsa «Soy yo».").into(), QUIET);
         ui.add_space(12.0);
-        return clean::primary(ui, "Ver esta partida").clicked();
+        return clean::primary(ui, t("Ver esta partida")).clicked();
     };
     let same = |other: &&MyMatch| (&other.stadium, other.size) == (&game.stadium, game.size);
     let others = view.mine.iter().filter(same).filter(|other| (&other.entry, other.index) != (&game.entry, game.index));
@@ -934,9 +940,9 @@ fn detail(ui: &mut Ui, row: &Row, view: &View) -> bool {
         clean::figure(ui, &percent(share), "");
         let count = |metric: Metric| game.counts[metric as usize].unwrap_or(0);
         let (good, lost) = (count(Metric::Passes), count(Metric::Losses));
-        say(ui, format!("de tus pases llegaron: {good} buenos y {lost} pérdidas."), QUIET);
+        say(ui, tr!("de tus pases llegaron: {} buenos y {} pérdidas.", good, lost), QUIET);
         if let Some(mean) = mean(others.clone(), None) {
-            say(ui, format!("En tus otras partidas de este mapa, el {}.", percent(mean)), QUIET);
+            say(ui, tr!("En tus otras partidas de este mapa, el {}.", percent(mean)), QUIET);
         }
     } else {
         clean::figure(ui, &format!("{}-{}", row.score.0, row.score.1), "");
@@ -946,11 +952,11 @@ fn detail(ui: &mut Ui, row: &Row, view: &View) -> bool {
     say(ui, about, QUIET);
     if let Some((rule, cases, chances)) = worst(&game.checks) {
         ui.add_space(8.0);
-        ui.label(RichText::new("Qué mejorar").font(strong(17.0)).color(Color32::WHITE));
+        ui.label(RichText::new(t("Qué mejorar")).font(strong(17.0)).color(Color32::WHITE));
         say(ui, format!("{}.", rule.title(cases as usize, chances as usize)), QUIET);
     }
     ui.add_space(12.0);
-    clean::primary(ui, "Ver esta partida").clicked()
+    clean::primary(ui, t("Ver esta partida")).clicked()
 }
 
 /// Una fila. Devuelve si se ha pulsado y, dentro, si es para abrirla.
@@ -985,7 +991,7 @@ fn draw_row(ui: &mut Ui, row: &Row, chosen: bool, alone: bool, height: f32, full
     let right = if chosen && alone && row.index.is_some() {
         let button = Rect::from_min_max(pos2(rect.right() - 74.0, middle - 19.0), pos2(rect.right(), middle + 19.0));
         let mut inside = ui.new_child(UiBuilder::new().max_rect(button));
-        let label = RichText::new("Ver").font(strong(15.5)).color(clean::INK);
+        let label = RichText::new(t("Ver")).font(strong(15.5)).color(clean::INK);
         open = inside.put(button, egui::Button::new(label).fill(Color32::WHITE).corner_radius(19)).clicked();
         button.left() - 12.0
     } else {
@@ -1002,7 +1008,7 @@ fn draw_row(ui: &mut Ui, row: &Row, chosen: bool, alone: bool, height: f32, full
             about = format!("{about}, {}", row.map);
         }
         if let Some(share) = row.mine.as_ref().and_then(MyMatch::accuracy) {
-            about = format!("{about}, pases {}", percent(share));
+            about = tr!("{}, pases {}", about, percent(share));
         }
     }
     let about = clipped(ui, about, text(15.0), if bright { QUIET } else { DIM }, width);

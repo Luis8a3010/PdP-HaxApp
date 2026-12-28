@@ -1,6 +1,7 @@
 //! El monitor de conexión: ping, paquetes perdidos y cortes del último minuto.
 
 use egui::{Align2, Color32, FontId, Painter, Rect, Sense, Stroke, Ui, pos2, vec2 as size};
+use idiomas::{t, tr};
 use red::link::{Monitor, Probe, WINDOW};
 
 use crate::theme;
@@ -19,7 +20,7 @@ pub fn show(ui: &mut Ui, corner: egui::Pos2, monitor: &Monitor, ping: f64, own: 
     painter.rect_filled(rect, 5.0, theme::BACKGROUND.gamma_multiply(0.88));
     let inside = rect.shrink2(size(10.0, 7.0));
     if own {
-        let text = "Es tu sala: para ti no hay red de por medio";
+        let text = t("Es tu sala: para ti no hay red de por medio");
         painter.text(inside.center(), Align2::CENTER_CENTER, text, FontId::proportional(13.0), theme::QUIET);
         return;
     }
@@ -66,13 +67,13 @@ fn bar(probe: Probe) -> (f32, Color32) {
 fn summary(painter: &Painter, area: Rect, monitor: &Monitor, ping: f64) {
     let worst = monitor.worst().unwrap_or(ping);
     let cuts = match monitor.cuts.len() {
-        0 => "Sin cortes".into(),
-        _ => format!("Cortes {}", seconds(monitor.cut_time())),
+        0 => t("Sin cortes").into(),
+        _ => tr!("Cortes {}", seconds(monitor.cut_time())),
     };
     let lost = monitor.lost().map_or_else(|| "–".into(), percent);
     let parts = [
-        (size(10.0, 2.0), PING, format!("Ping {ping:.0} (máx. {worst:.0})")),
-        (size(3.0, 9.0), LOST, format!("Perdidos {lost}")),
+        (size(10.0, 2.0), PING, tr!("Ping {} (máx. {})", format_args!("{:.0}", ping), format_args!("{:.0}", worst))),
+        (size(3.0, 9.0), LOST, tr!("Perdidos {}", lost)),
         (size(9.0, 9.0), CUT.gamma_multiply(0.45), cuts),
     ];
     let mut at = area.left_top() + size(0.0, 8.0);
@@ -119,8 +120,8 @@ fn draw(painter: &Painter, plot: Rect, monitor: &Monitor, top: f64) {
         };
     }
     let y = plot.bottom() + 3.0;
-    painter.text(pos2(plot.left(), y), Align2::LEFT_TOP, "hace 1 min", small.clone(), theme::QUIET);
-    painter.text(pos2(plot.right(), y), Align2::RIGHT_TOP, "ahora", small, theme::QUIET);
+    painter.text(pos2(plot.left(), y), Align2::LEFT_TOP, t("hace 1 min"), small.clone(), theme::QUIET);
+    painter.text(pos2(plot.right(), y), Align2::RIGHT_TOP, t("ahora"), small, theme::QUIET);
 }
 
 fn across(plot: Rect, ago: f64) -> f32 {
@@ -133,9 +134,9 @@ fn nearest(monitor: &Monitor, plot: Rect, x: f32) -> Option<(f32, String)> {
     let (ago, probe) = monitor.probes.iter().min_by(|a, b| far(a.0).total_cmp(&far(b.0)))?;
     let value = match probe {
         Probe::Answered(delay) => format!("{delay:.0} ms"),
-        Probe::Lost => "perdido".into(),
+        Probe::Lost => t("perdido").into(),
     };
-    Some((across(plot, *ago), format!("Hace {:.0} s: {value}", ago / 1000.0)))
+    Some((across(plot, *ago), tr!("Hace {} s: {}", format_args!("{:.0}", ago / 1000.0), value)))
 }
 
 /// Un pico suelto no debe aplastar todo lo demás: se corta arriba, y la cifra dice hasta dónde llegó.
@@ -151,11 +152,11 @@ fn scale(monitor: &Monitor) -> f64 {
 }
 
 fn percent(part: f64) -> String {
-    format!("{:.0} %", part * 100.0)
+    tr!("{} %", format_args!("{:.0}", part * 100.0))
 }
 
 fn seconds(ms: f64) -> String {
-    format!("{:.1} s", ms / 1000.0).replace('.', ",")
+    format!("{} s", idiomas::decimal(ms / 1000.0, 1))
 }
 
 #[cfg(test)]

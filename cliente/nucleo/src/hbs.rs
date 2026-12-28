@@ -3,6 +3,7 @@
 //! Los valores iniciales y las rarezas son los del cliente web: el mismo archivo tiene que dar
 //! el mismo mapa, bit a bit, o las partidas no coincidirían.
 
+use idiomas::{t, tr};
 use std::fmt;
 
 use crate::{
@@ -49,16 +50,16 @@ const GRASS: i32 = 0x718c5a;
 const MAX_ITEMS: usize = 255;
 
 pub fn parse(text: &str) -> Result<Stadium> {
-    let root = json5::parse(text)
-        .map_err(|e| Problem(format!("No es un mapa de HaxBall: la línea {} no se entiende", e.line)))?;
+    let root =
+        json5::parse(text).map_err(|e| Problem(tr!("No es un mapa de HaxBall: la línea {} no se entiende", e.line)))?;
     let bg = root.get("bg");
     if !matches!(root, Value::Object(_)) || !matches!(bg, Value::Object(_)) {
-        return problem("No es un mapa de HaxBall: le falta el fondo (bg)");
+        return problem(t("No es un mapa de HaxBall: le falta el fondo (bg)"));
     }
     let name = match root.get("name") {
         Value::Null => None,
         Value::Text(name) => Some(name.as_str().into()),
-        _ => return problem("El nombre del mapa no es un texto"),
+        _ => return problem(t("El nombre del mapa no es un texto")),
     };
     let zero = |name| number(bg, name, 0.0);
     let background = Background {
@@ -115,19 +116,19 @@ pub fn parse(text: &str) -> Result<Stadium> {
         blue_spawns: list(&root, "blueSpawnPoints", false, spawn)?,
     };
     if stadium.discs.is_empty() {
-        return problem("El mapa no tiene pelota");
+        return problem(t("El mapa no tiene pelota"));
     }
     if stadium.discs.len() > MAX_ITEMS {
-        return problem(format!("Tiene {} discos y el máximo es {MAX_ITEMS}", stadium.discs.len()));
+        return problem(tr!("Tiene {} discos y el máximo es {}", stadium.discs.len(), MAX_ITEMS));
     }
     let bg = &stadium.background;
     if bg.corner_radius < 0.0 || bg.kickoff_radius < 0.0 || stadium.player_physics.radius < 0.0 {
-        return problem("El mapa tiene un radio negativo");
+        return problem(t("El mapa tiene un radio negativo"));
     }
     let mut content = Writer::default();
     stadium.write(&mut content);
     if miniz_oxide::deflate::compress_to_vec(&content.into_bytes(), 9).len() > usize::from(u16::MAX) {
-        return problem("El mapa es demasiado grande para enviarlo a los jugadores");
+        return problem(t("El mapa es demasiado grande para enviarlo a los jugadores"));
     }
     Ok(stadium)
 }
@@ -142,10 +143,10 @@ fn list<T>(root: &Value, name: &str, traits: bool, read: impl Fn(&Value) -> Resu
     let items = match root.get(name) {
         Value::Null => return Ok(Vec::new()),
         Value::List(items) => items,
-        _ => return problem(format!("{name} no es una lista")),
+        _ => return problem(tr!("{} no es una lista", name)),
     };
     if items.len() > MAX_ITEMS {
-        return problem(format!("Tiene {} en {name} y el máximo es {MAX_ITEMS}", items.len()));
+        return problem(tr!("Tiene {} en {} y el máximo es {}", items.len(), name, MAX_ITEMS));
     }
     let read = |(i, item): (usize, &Value)| {
         let mut item = item.clone();
@@ -158,7 +159,7 @@ fn list<T>(root: &Value, name: &str, traits: bool, read: impl Fn(&Value) -> Resu
                 fields.extend(missing);
             }
         }
-        read(&item).map_err(|Problem(what)| Problem(format!("Fallo en {name}, número {i}: {what}")))
+        read(&item).map_err(|Problem(what)| Problem(tr!("Fallo en {}, número {}: {}", name, i, what)))
     };
     items.iter().enumerate().map(read).collect()
 }
@@ -167,7 +168,7 @@ fn finite(value: &Value, name: &str) -> Result<Option<f64>> {
     match value {
         Value::Null => Ok(None),
         Value::Number(n) if n.is_finite() => Ok(Some(*n)),
-        _ => problem(format!("{name} no es un número válido")),
+        _ => problem(tr!("{} no es un número válido", name)),
     }
 }
 
@@ -183,22 +184,22 @@ fn flag(object: &Value, name: &str, missing: bool) -> Result<bool> {
     match object.get(name) {
         Value::Null => Ok(missing),
         Value::Bool(value) => Ok(*value),
-        _ => problem(format!("{name} no es true ni false")),
+        _ => problem(tr!("{} no es true ni false", name)),
     }
 }
 
 /// El número de una posición de la lista.
 fn at(list: &Value, i: usize) -> Result<Option<f64>> {
     match list {
-        Value::List(items) => finite(items.get(i).unwrap_or(&Value::Null), "una coordenada"),
-        _ => problem("se esperaban dos coordenadas"),
+        Value::List(items) => finite(items.get(i).unwrap_or(&Value::Null), t("una coordenada")),
+        _ => problem(t("se esperaban dos coordenadas")),
     }
 }
 
 fn point(object: &Value, name: &str) -> Result<Vec2> {
     match (at(object.get(name), 0)?, at(object.get(name), 1)?) {
         (Some(x), Some(y)) => Ok(vec2(x, y)),
-        _ => problem(format!("a {name} le falta una coordenada")),
+        _ => problem(tr!("a {} le falta una coordenada", name)),
     }
 }
 
@@ -211,7 +212,7 @@ fn groups(object: &Value, name: &str, missing: i32) -> Result<i32> {
     let names = match object.get(name) {
         Value::Null => return Ok(missing),
         Value::List(names) => names,
-        _ => return problem(format!("{name} no es una lista")),
+        _ => return problem(tr!("{} no es una lista", name)),
     };
     let bits = |name: &Value| GROUPS.iter().find(|(n, _)| matches!(name, Value::Text(t) if t == n)).map(|(_, b)| *b);
     Ok(names.iter().filter_map(bits).fold(0, |all, bits| all | bits))
@@ -231,7 +232,7 @@ fn color(object: &Value, missing: i32) -> Result<i32> {
             let part = |i| Ok(at(list, i)?.unwrap_or(0.0) as i64 as i32);
             Ok(part(0)?.wrapping_shl(16).wrapping_add(part(1)?.wrapping_shl(8)).wrapping_add(part(2)?))
         }
-        _ => problem("el color no se entiende"),
+        _ => problem(t("el color no se entiende")),
     }
 }
 
@@ -248,7 +249,7 @@ fn read_vertex(v: &Value) -> Result<Vertex> {
 fn index(object: &Value, name: &str, count: usize) -> Result<u8> {
     let value = required(object, name)?;
     if value.fract() != 0.0 || !(0.0..count.min(256) as f64).contains(&value) {
-        return problem(format!("{name} apunta al {value}, que no existe"));
+        return problem(tr!("{} apunta al {}, que no existe", name, value));
     }
     Ok(value as u8)
 }
@@ -271,7 +272,7 @@ fn read_segment(v: &Value, vertices: &[Vertex]) -> Result<Segment> {
             }
         }
         Value::Number(value) if !value.is_nan() => curve = *value,
-        _ => return problem("curveF no es un número válido"),
+        _ => return problem(t("curveF no es un número válido")),
     }
     let [start, end] = ends.map(|i| vertices[usize::from(i)].pos);
     Ok(Segment {
@@ -295,7 +296,7 @@ fn read_goal(v: &Value) -> Result<Goal> {
     let team = match v.get("team") {
         Value::Text(team) if team == "red" => Team::Red,
         Value::Text(team) if team == "blue" => Team::Blue,
-        _ => return problem("team tiene que ser red o blue"),
+        _ => return problem(t("team tiene que ser red o blue")),
     };
     Ok(Goal { p0: point(v, "p0")?, p1: point(v, "p1")?, team })
 }
@@ -342,7 +343,7 @@ fn read_joint(v: &Value, discs: &[Disc]) -> Result<Joint> {
         }
         list @ Value::List(_) => match (at(list, 0)?, at(list, 1)?) {
             (Some(min), Some(max)) => (min, max),
-            _ => return problem("a length le falta un número"),
+            _ => return problem(t("a length le falta un número")),
         },
         length => {
             let length = finite(length, "length")?.unwrap_or(0.0);
@@ -353,7 +354,7 @@ fn read_joint(v: &Value, discs: &[Disc]) -> Result<Joint> {
         Value::Null => f64::INFINITY,
         Value::Text(kind) if kind == "rigid" => f64::INFINITY,
         Value::Number(value) if !value.is_nan() => *value,
-        _ => return problem("strength no es un número válido"),
+        _ => return problem(t("strength no es un número válido")),
     };
     Ok(Joint { discs: ends, min, max, strength, color: color(v, 0)? })
 }

@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+idiomas = { path = "../idiomas" }
 libm = "0.2"
 miniz_oxide = "0.8"
 

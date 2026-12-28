@@ -1,5 +1,6 @@
 //! Una partida: su repetición, las cifras de cada jugador, por dónde se movió y qué puede mejorar.
 
+use idiomas::{t, tr};
 use std::{borrow::Cow, path::PathBuf, sync::Arc};
 
 use analisis::{
@@ -78,7 +79,7 @@ impl Observer for Watch<'_> {
 }
 
 fn team_name(team: Team) -> &'static str {
-    if team == Team::Blue { "azul" } else { "rojo" }
+    if team == Team::Blue { t("azul") } else { t("rojo") }
 }
 
 /// Pasar por un equipo un momento, mientras se reparten, no es jugar.
@@ -173,7 +174,7 @@ impl Viewer {
         let main = UiBuilder::new().max_rect(plan.main);
         if let Some(problem) = &self.problem {
             ui.scope_builder(main, |ui| {
-                clean::headline(ui, "No se pudo abrir", 21.0);
+                clean::headline(ui, t("No se pudo abrir"), 21.0);
                 ui.colored_label(BAD, problem);
                 ui.weak(self.path.display().to_string());
             });
@@ -183,7 +184,7 @@ impl Viewer {
             ui.scope_builder(main, |ui| {
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new().size(20.0).color(QUIET));
-                    ui.label("Preparando la partida…");
+                    ui.label(t("Preparando la partida…"));
                 });
             });
             return false;
@@ -199,7 +200,7 @@ impl Viewer {
         let mut save = false;
         ui.scope_builder(UiBuilder::new().max_rect(whole), |ui| {
             if self.opened.as_ref().is_none_or(|opened| opened.stats.is_none()) {
-                ui.label(NO_STATS);
+                ui.label(t(NO_STATS));
                 return;
             }
             save = match self.tab {
@@ -246,7 +247,7 @@ impl Viewer {
         let whole = fit(room.stadium.width, 1.0).max(fit(room.stadium.height, area.width() / area.height()));
         let widest = whole.max(*VIEW_WIDTH.start());
         let response = ui.interact(area, ui.scope_id().with("cancha"), Sense::click());
-        response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "Repetición"));
+        response.widget_info(|| WidgetInfo::labeled(Role::Image, true, t("Repetición")));
         let wheel = if response.contains_pointer() { ui.input(|i| i.smooth_scroll_delta.y) } else { 0.0 };
         let width = self.width.unwrap_or(settings.view_width) * (-wheel / 400.0).exp();
         let width = width.clamp(*VIEW_WIDTH.start(), widest);
@@ -291,7 +292,7 @@ impl Viewer {
         let middle = area.center().y;
         let button = Rect::from_center_size(pos2(area.left() + 18.0, middle), size(36.0, 36.0));
         let response = ui.interact(button, ui.scope_id().with("pausa"), Sense::click());
-        let name = if film.playing { "Pausar" } else { "Reproducir" };
+        let name = if film.playing { t("Pausar") } else { t("Reproducir") };
         response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
         let painter = ui.painter();
         painter.circle_filled(button.center(), 18.0, Color32::WHITE);
@@ -323,11 +324,11 @@ impl Viewer {
         ui.scope_builder(UiBuilder::new().max_rect(words), |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;
-                let name = if self.big { "Reducir" } else { "Ampliar" };
+                let name = if self.big { t("Reducir") } else { t("Ampliar") };
                 if word(ui, name, true, strong(16.0)).clicked() {
                     self.big = !self.big;
                 }
-                if word(ui, SPEEDS[film.speed].1, true, strong(16.0)).on_hover_text("Velocidad").clicked() {
+                if word(ui, SPEEDS[film.speed].1, true, strong(16.0)).on_hover_text(t("Velocidad")).clicked() {
                     film.speed = (film.speed + 1) % SPEEDS.len();
                 }
             });
@@ -347,7 +348,7 @@ impl Viewer {
         }
         let response =
             ui.interact(track.expand2(size(6.0, 0.0)), ui.scope_id().with("tiempo"), Sense::click_and_drag());
-        response.widget_info(|| WidgetInfo::slider(true, f64::from(film.share()), "Momento de la partida"));
+        response.widget_info(|| WidgetInfo::slider(true, f64::from(film.share()), t("Momento de la partida")));
         let grabbed = response.is_pointer_button_down_on() || response.clicked();
         if let (true, Some(pointer)) = (grabbed, response.interact_pointer_pos()) {
             film.seek_share((pointer.x - track.left()) / track.width());
@@ -391,7 +392,7 @@ impl Viewer {
     /// Las cifras de los dos equipos, el rojo primero.
     fn totals(&self, ui: &mut Ui, settings: &Settings) {
         let Some(stats) = self.opened.as_ref().and_then(|opened| opened.stats.as_ref()) else {
-            ui.weak(NO_STATS);
+            ui.weak(t(NO_STATS));
             return;
         };
         let [red, blue] = &stats.teams;
@@ -399,16 +400,16 @@ impl Viewer {
             Some([of(red.shooting.as_ref()?).to_string(), of(blue.shooting.as_ref()?).to_string()])
         };
         let all = [
-            (red.possession.zip(blue.possession).map(|(a, b)| [percent(a), percent(b)]), "Posesión"),
-            (shots(|s| s.shots), "Tiros"),
-            (shots(|s| s.on_target), "A puerta"),
-            (Some([red.passes.to_string(), blue.passes.to_string()]), "Pases buenos"),
-            (shots(|s| s.saves), "Atajadas"),
+            (red.possession.zip(blue.possession).map(|(a, b)| [percent(a), percent(b)]), t("Posesión")),
+            (shots(|s| s.shots), t("Tiros")),
+            (shots(|s| s.on_target), t("A puerta")),
+            (Some([red.passes.to_string(), blue.passes.to_string()]), t("Pases buenos")),
+            (shots(|s| s.saves), t("Atajadas")),
         ];
         let known: Vec<_> = all.into_iter().filter_map(|(values, name)| Some((values?, name))).collect();
         let area = ui.max_rect();
         // La posesión, con sus dos porcentajes, necesita más sitio.
-        let share = |name: &str| if name == "Posesión" { 1.75 } else { 1.0 };
+        let share = |name: &str| if name == t("Posesión") { 1.75 } else { 1.0 };
         let fits = (area.width() / 105.0) as usize;
         let shown = &known[..known.len().min(fits.max(2))];
         let unit = area.width() / shown.iter().map(|(_, name)| share(name)).sum::<f32>().max(1.0);
@@ -440,15 +441,15 @@ impl Viewer {
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.label(RichText::new(format!("{}-{}", game.red, game.blue)).font(wide(46.0)).color(Color32::WHITE));
         let result = match game.red.cmp(&game.blue) {
-            _ if game.partial => "Rojo contra azul. El replay no la recoge entera",
-            std::cmp::Ordering::Greater => "Ganó el rojo",
-            std::cmp::Ordering::Less => "Ganó el azul",
-            std::cmp::Ordering::Equal => "Empate",
+            _ if game.partial => t("Rojo contra azul. El replay no la recoge entera"),
+            std::cmp::Ordering::Greater => t("Ganó el rojo"),
+            std::cmp::Ordering::Less => t("Ganó el azul"),
+            std::cmp::Ordering::Equal => t("Empate"),
         };
         ui.weak(result);
         let mine = stats.as_ref().and_then(|stats| find_me(&stats.players, settings).map(|at| stats.players[at].team));
         if let Some(team) = mine {
-            ui.weak(format!("Jugaste con el {}", team_name(team)));
+            ui.weak(tr!("Jugaste con el {}", team_name(team)));
         }
         let map = map_name(&game.stadium.name.as_ref().map(ToString::to_string).unwrap_or_default());
         if map != self.title {
@@ -459,9 +460,9 @@ impl Viewer {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
             let own = stats.as_ref().zip(me).map(|(stats, me)| settings.is_me(&stats.players[me].name));
-            let own = own.map(|mine| (Plays::Own, if mine { "Tuyas" } else { "Suyas" }));
-            let all = stats.is_some().then_some((Plays::All, "Todas"));
-            for (plays, name) in [Some((Plays::Goals, "Goles")), all, own].into_iter().flatten() {
+            let own = own.map(|mine| (Plays::Own, if mine { t("Tuyas") } else { t("Suyas") }));
+            let all = stats.is_some().then_some((Plays::All, t("Todas")));
+            for (plays, name) in [Some((Plays::Goals, t("Goles"))), all, own].into_iter().flatten() {
                 if word(ui, name, self.plays == plays, strong(15.5)).clicked() {
                     self.plays = plays;
                 }
@@ -477,7 +478,11 @@ impl Viewer {
             ui.spacing_mut().item_spacing.y = 0.0;
             if list.is_empty() {
                 ui.add_space(8.0);
-                ui.weak(if self.plays == Plays::Goals { "No hubo goles." } else { "No hay jugadas que enseñar." });
+                ui.weak(if self.plays == Plays::Goals {
+                    t("No hubo goles.")
+                } else {
+                    t("No hay jugadas que enseñar.")
+                });
             }
             for (i, moment) in list.iter().enumerate() {
                 let next = list.get(i + 1).map_or(u32::MAX, |next| next.frame);
@@ -527,8 +532,8 @@ impl Viewer {
                 pos2(heading.left() + right - column.width, heading.top()),
                 pos2(heading.left() + right, heading.bottom()),
             );
-            ui.painter().text(place.right_center(), Align2::RIGHT_CENTER, column.name, text(14.5), DIM);
-            ui.interact(place, ui.scope_id().with(column.name), Sense::hover()).on_hover_text(column.help);
+            ui.painter().text(place.right_center(), Align2::RIGHT_CENTER, t(column.name), text(14.5), DIM);
+            ui.interact(place, ui.scope_id().with(column.name), Sense::hover()).on_hover_text(t(column.help));
         }
         let below = Rect::from_min_max(pos2(area.left(), heading.bottom()), pos2(area.right(), area.bottom() - 58.0));
         ui.scope_builder(UiBuilder::new().max_rect(below), |ui| {
@@ -542,8 +547,9 @@ impl Viewer {
                         let (rect, response) = ui.allocate_exact_size(size(heading.width(), 38.0), Sense::click());
                         let on = chosen == Some(i);
                         response.widget_info(|| {
-                            let cells =
-                                columns.iter().map(|(c, _)| format!("{} {}", c.name, (c.value)(player, self.runs[i])));
+                            let cells = columns
+                                .iter()
+                                .map(|(c, _)| format!("{} {}", t(c.name), (c.value)(player, self.runs[i])));
                             let text = format!(
                                 "{} ({}): {}",
                                 player.name,
@@ -569,7 +575,7 @@ impl Viewer {
                         let room = columns.first().map_or(rect.width(), |(c, right)| right - c.width) - 26.0;
                         let mut name = readable(&player.name);
                         if settings.is_me(&player.name) {
-                            name = format!("{name} (tú)");
+                            name = tr!("{} (tú)", name);
                         }
                         let name = clipped(ui, name, strong(16.5), color, room);
                         ui.painter().galley(pos2(rect.left() + 20.0, middle - name.size().y / 2.0), name, color);
@@ -596,13 +602,13 @@ impl Viewer {
         ui.scope_builder(UiBuilder::new().max_rect(foot), |ui| {
             ui.horizontal(|ui| {
                 let Some(player) = chosen.map(|i| &stats.players[i]) else {
-                    ui.weak("Elige un jugador para ver su mapa de calor y sus consejos.");
+                    ui.weak(t("Elige un jugador para ver su mapa de calor y sus consejos."));
                     return;
                 };
-                if ui.button("Mapa de calor").clicked() {
+                if ui.button(t("Mapa de calor")).clicked() {
                     tab = Some(2);
                 }
-                if ui.button("Consejos").clicked() {
+                if ui.button(t("Consejos")).clicked() {
                     tab = Some(3);
                 }
                 save = claim(ui, player, settings);
@@ -618,7 +624,7 @@ impl Viewer {
         let Some(stats) = self.opened.as_ref().and_then(|opened| opened.stats.as_ref()) else { return false };
         let name = |player: &PlayerStats| format!("{} ({})", readable(&player.name), team_name(player.team));
         ui.horizontal(|ui| {
-            let shown = self.player.map_or("Elige un jugador".into(), |i| name(&stats.players[i]));
+            let shown = self.player.map_or(t("Elige un jugador").into(), |i| name(&stats.players[i]));
             let width = (ui.available_width() - 120.0).clamp(140.0, 300.0);
             let style = ui.style().clone();
             ComboBox::from_id_salt("quien").width(width).truncate().selected_text(shown).show_ui(ui, |ui| {
@@ -656,7 +662,7 @@ impl Viewer {
         let parts = charts::thirds(map, stadium, player.team);
         let response = ui.interact(field, ui.scope_id().with("calor"), Sense::hover());
         let said = parts.map(|[own, middle, rival]| {
-            format!(
+            tr!(
                 "{} del tiempo cerca de su portería, {} en el medio y {} cerca de la rival.",
                 percent(own),
                 percent(middle),
@@ -670,7 +676,7 @@ impl Viewer {
             if let Some(said) = said {
                 ui.label(said);
             }
-            ui.weak("Solo cuenta con el balón en juego. Más claro es más tiempo.");
+            ui.weak(t("Solo cuenta con el balón en juego. Más claro es más tiempo."));
         });
         save
     }
@@ -704,7 +710,7 @@ impl Viewer {
             ui.set_max_width((ui.available_width() - 14.0).min(760.0));
             ui.spacing_mut().item_spacing.y = 4.0;
             if given.is_empty() {
-                ui.label("No hay consejos en esta partida: ningún error se repitió lo suficiente.");
+                ui.label(t("No hay consejos en esta partida: ningún error se repitió lo suficiente."));
             }
             for tip in &given {
                 ui.label(RichText::new(tip.title()).font(strong(20.0)).color(Color32::WHITE));
@@ -713,11 +719,11 @@ impl Viewer {
                 ui.add_space(14.0);
             }
             ui.add_space(6.0);
-            ui.label(RichText::new("Todo lo que se revisó").font(strong(17.0)).color(Color32::WHITE));
+            ui.label(RichText::new(t("Todo lo que se revisó")).font(strong(17.0)).color(Color32::WHITE));
             for check in checks {
                 let count = match check.chances {
-                    0 => "ninguna ocasión".into(),
-                    chances => format!("{} de {chances}", check.cases()),
+                    0 => t("ninguna ocasión").into(),
+                    chances => tr!("{} de {}", check.cases(), chances),
                 };
                 ui.weak(format!("{}: {count}", check.rule.name()));
                 if !given.iter().any(|tip| tip.rule == check.rule) {
@@ -725,7 +731,7 @@ impl Viewer {
                 }
             }
             if checks.is_empty() {
-                ui.weak("Este mapa no tiene porterías reconocibles.");
+                ui.weak(t("Este mapa no tiene porterías reconocibles."));
             }
         });
         if let Some(frame) = go {
@@ -741,8 +747,8 @@ const NO_STATS: &str = "Este mapa no permite calcular estadísticas: no juega co
 
 /// El botón para decir que un jugador es el usuario. Devuelve si lo ha dicho.
 fn claim(ui: &mut Ui, player: &PlayerStats, settings: &mut Settings) -> bool {
-    let help = "Te buscaré con este nick en todos tus replays";
-    let said = !settings.is_me(&player.name) && ui.add(Button::new("Soy yo")).on_hover_text(help).clicked();
+    let help = t("Te buscaré con este nick en todos tus replays");
+    let said = !settings.is_me(&player.name) && ui.add(Button::new(t("Soy yo"))).on_hover_text(help).clicked();
     if said {
         settings.add_nick(&player.name);
     }
@@ -766,8 +772,8 @@ fn moments(
 ) -> Vec<Moment> {
     let name = |at: usize| stats.map_or("", |stats| stats.players[at].name.as_str());
     let of = |at: usize, what: &str| match name(at) {
-        nick if is_me(nick) => format!("{what} tuyo"),
-        nick => format!("{what} de {}", readable(nick)),
+        nick if is_me(nick) => tr!("{} tuyo", what),
+        nick => tr!("{0} de {1}", what, readable(nick)),
     };
     let by = |at: usize, own: &str, other: &str| match name(at) {
         nick if is_me(nick) => own.to_owned(),
@@ -782,15 +788,15 @@ fn moments(
                 Moment {
                     frame: goal.frame,
                     team: goal.team,
-                    text: format!("Gol del {}", team_name(goal.team)),
+                    text: tr!("Gol del {}", team_name(goal.team)),
                     detail: score,
                 },
                 vec![],
             );
         };
-        let text = if *own { of(*player, "Gol en propia") } else { of(*player, "Gol") };
+        let text = if *own { of(*player, t("Gol en propia")) } else { of(*player, t("Gol")) };
         let detail = match assist {
-            Some(assist) => format!("{score}, {}", by(*assist, "asistencia tuya", "asistencia de")),
+            Some(assist) => format!("{score}, {}", by(*assist, t("asistencia tuya"), t("asistencia de"))),
             None => score,
         };
         let involved = [Some(*player), *assist].into_iter().flatten().collect();
@@ -798,9 +804,11 @@ fn moments(
     };
     let other = |event: &Event| {
         let (text, detail) = match event.kind {
-            Kind::Shot { on_target } => (of(event.player, "Tiro"), if on_target { "a puerta" } else { "fuera" }),
-            Kind::Save => (by(event.player, "Paraste tú", "Paró"), ""),
-            Kind::Loss { .. } => (by(event.player, "La perdiste", "La perdió"), ""),
+            Kind::Shot { on_target } => {
+                (of(event.player, t("Tiro")), if on_target { t("a puerta") } else { t("fuera") })
+            }
+            Kind::Save => (by(event.player, t("Paraste tú"), t("Paró")), ""),
+            Kind::Loss { .. } => (by(event.player, t("La perdiste"), t("La perdió")), ""),
             // Son demasiados para una lista.
             Kind::Pass | Kind::Goal { .. } => return None,
         };

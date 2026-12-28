@@ -1,5 +1,6 @@
 //! Los replays que hay en el disco y lo que se sabe de cada uno. Se leen donde están, sin copiarlos ni moverlos.
 
+use idiomas::t;
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
@@ -391,7 +392,7 @@ impl Opening {
         let cancel = Arc::clone(&signals.cancel);
         thread::spawn(move || {
             let work = AssertUnwindSafe(|| open(&path, index, &signals));
-            let opened = catch_unwind(work).unwrap_or_else(|_| Err("No se pudo abrir esta partida".into()));
+            let opened = catch_unwind(work).unwrap_or_else(|_| Err(t("No se pudo abrir esta partida").into()));
             let _ = sender.send(opened.map(Box::new));
             wake();
         });
@@ -402,7 +403,7 @@ impl Opening {
         match self.answer.try_recv() {
             Ok(opened) => Some(opened),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err("No se pudo abrir esta partida".into())),
+            Err(TryRecvError::Disconnected) => Some(Err(t("No se pudo abrir esta partida").into())),
         }
     }
 }
@@ -412,7 +413,7 @@ fn open(path: &Path, index: usize, signals: &Signals) -> Result<Opened, String> 
     let matches = matches(&bytes, signals).map_err(|error| error.to_string())?;
     let start = without_warmups(&matches).get(index).map(|game| game.start);
     let game = matches.into_iter().find(|game| Some(game.start) == start);
-    let game = game.ok_or("El replay ha cambiado y esta partida ya no está")?;
+    let game = game.ok_or(t("El replay ha cambiado y esta partida ya no está"))?;
     let film = Film::open(&bytes, &game).map_err(|error| error.to_string())?;
     Ok(Opened { stats: Stats::of(&game), film, game })
 }

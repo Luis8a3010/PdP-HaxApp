@@ -103,7 +103,7 @@ Cada paso tiene su plan, se prueba y se detiene para que Luis lo revise.
 | 8. Marcadores y skins | Las dos pantallas y la partida con ellos puestos | Una partida local completa con cada marcador, sin perder FPS |
 | 9. Rendimiento y conexión | Piloto automático, extrapolación automática y revisión del PC | Con carga y red malas provocadas, mejora frente a tenerlo apagado; Windows queda como estaba |
 | 10. Música | Controles, aviso y carpeta | Funciona con Spotify y con un navegador, y no quita FPS |
-| 11. Entrega | Instalador y retirada de la app de Electron | Funciona en un Windows limpio y en un PC modesto |
+| 11. Entrega (hecho en parte) | Tres idiomas, nombre PdP HaxApp, instalador y ZIP portable. Falta retirar la app de Electron | Funciona en un Windows limpio y en un PC modesto (sin probar) |
 
 El 7 necesita el 6. Los pasos 8, 9 y 10 solo necesitan el 5, así que Luis puede cambiar su orden.
 

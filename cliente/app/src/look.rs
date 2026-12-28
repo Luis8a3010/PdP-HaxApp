@@ -1,5 +1,6 @@
 //! Los modos gráficos y lo que se puede personalizar en cada uno.
 
+use idiomas::t;
 use serde_json::{Value, json};
 
 use crate::settings::{flag, number};
@@ -52,13 +53,13 @@ impl Depth {
     /// Cómo se guarda cada valor, cómo se llama en los ajustes y dónde está.
     pub fn values(&mut self) -> [(&'static str, &'static str, &mut f32); 7] {
         [
-            ("textura", "Textura del césped", &mut self.texture),
-            ("luz", "Luz de los focos", &mut self.light),
-            ("sombras", "Sombras", &mut self.shadows),
-            ("relieve", "Relieve", &mut self.relief),
-            ("estela", "Estela y chispas", &mut self.trail),
-            ("redes", "Movimiento de la red", &mut self.net),
-            ("inclinacion", "Inclinar la cámara", &mut self.tilt),
+            ("textura", t("Textura del césped"), &mut self.texture),
+            ("luz", t("Luz de los focos"), &mut self.light),
+            ("sombras", t("Sombras"), &mut self.shadows),
+            ("relieve", t("Relieve"), &mut self.relief),
+            ("estela", t("Estela y chispas"), &mut self.trail),
+            ("redes", t("Movimiento de la red"), &mut self.net),
+            ("inclinacion", t("Inclinar la cámara"), &mut self.tilt),
         ]
     }
 }

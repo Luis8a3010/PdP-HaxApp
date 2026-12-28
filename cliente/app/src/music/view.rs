@@ -1,5 +1,6 @@
 //! La pantalla Música, y lo que se ve de ella en la partida.
 
+use idiomas::{t, tr};
 use std::{
     path::PathBuf,
     sync::{
@@ -52,8 +53,8 @@ fn clock(seconds: f64) -> String {
 /// Quién la canta y dónde suena.
 pub fn credits(song: &Song) -> String {
     match (song.artist.as_str(), song.from) {
-        ("", Some(from)) => format!("En {from}"),
-        (artist, Some(from)) => format!("{artist}, en {from}"),
+        ("", Some(from)) => tr!("En {}", from),
+        (artist, Some(from)) => tr!("{}, en {}", artist, from),
         (artist, None) => artist.to_owned(),
     }
 }
@@ -114,9 +115,9 @@ fn icon(painter: &Painter, center: Pos2, unit: f32, press: Press, playing: bool,
 /// Anterior, pausa y siguiente. `unit` es el tamaño del dibujo.
 fn transport(ui: &mut Ui, center: Pos2, unit: f32, song: &Song, music: &Music) {
     for (place, press, name, usable) in [
-        (-1.0, Press::Previous, "Anterior", song.previous),
-        (0.0, Press::Pause, if song.playing { "Pausar" } else { "Seguir" }, true),
-        (1.0, Press::Next, "Siguiente", song.next),
+        (-1.0, Press::Previous, t("Anterior"), song.previous),
+        (0.0, Press::Pause, if song.playing { t("Pausar") } else { t("Seguir") }, true),
+        (1.0, Press::Next, t("Siguiente"), song.next),
     ] {
         let at = center + size(place * unit * 7.0, 0.0);
         let main = press == Press::Pause;
@@ -151,11 +152,11 @@ fn transport(ui: &mut Ui, center: Pos2, unit: f32, song: &Song, music: &Music) {
 
 /// Lo que se elige para la partida.
 pub fn choices(ui: &mut Ui, taste: &mut Taste) {
-    let shows = SHOWS.map(|(show, _, name)| (show, name));
-    let help = "El título y el artista, al lado del chat. Con Esc salen siempre, con sus botones";
-    choice(ui, &mut taste.show, &shows, "Ver la canción", help);
-    let help = "Solo el programa que suena. Después vuelve a como estaba";
-    toggle(ui, &mut taste.duck, "Bajar la música en los goles", help);
+    let shows = SHOWS.map(|(show, _, name)| (show, t(name)));
+    let help = t("El título y el artista, al lado del chat. Con Esc salen siempre, con sus botones");
+    choice(ui, &mut taste.show, &shows, t("Ver la canción"), help);
+    let help = t("Solo el programa que suena. Después vuelve a como estaba");
+    toggle(ui, &mut taste.duck, t("Bajar la música en los goles"), help);
 }
 
 fn scroll(ui: &mut Ui, name: &str, content: impl FnOnce(&mut Ui)) {
@@ -195,7 +196,7 @@ fn line(ui: &mut Ui, track: &Track, current: bool, height: f32, music: &Music) {
         left += 18.0;
     }
     let width = inside.right() - left - time.size().x - 12.0;
-    let under = if track.broken { "No se puede leer" } else { &track.artist };
+    let under = if track.broken { t("No se puede leer") } else { &track.artist };
     let title = clean::clipped(ui, &track.title, strong(15.5), color, width);
     let end = pos2(inside.right() - time.size().x, inside.center().y - time.size().y / 2.0);
     ui.painter().galley(end, time, QUIET);
@@ -236,7 +237,7 @@ impl View {
         });
         if let Some(side) = plan.side.filter(|_| self.tab == 0 && !now.tracks.is_empty()) {
             ui.scope_builder(UiBuilder::new().max_rect(side), |ui| {
-                ui.label(RichText::new("Tu carpeta").font(strong(17.0)));
+                ui.label(RichText::new(t("Tu carpeta")).font(strong(17.0)));
                 list(ui, &now, music);
             });
         }
@@ -256,17 +257,18 @@ impl View {
 
     fn playing(&mut self, ui: &mut Ui, now: &Now, settings: &mut Settings, music: &Music) {
         let Some(song) = &now.song else {
-            clean::headline(ui, "No suena nada", 23.0);
-            let help = "Pon música en Spotify, en el navegador o en otro programa y saldrá aquí. \
-                        Algunos reproductores no avisan a Windows y no aparecen.";
+            clean::headline(ui, t("No suena nada"), 23.0);
+            let help = t(
+                "Pon música en Spotify, en el navegador o en otro programa y saldrá aquí. Algunos reproductores no avisan a Windows y no aparecen.",
+            );
             ui.label(RichText::new(help).color(QUIET));
             ui.add_space(8.0);
             if let Some(track) = now.tracks.iter().find(|track| !track.broken) {
-                if clean::primary(ui, "Poner tu carpeta").clicked() {
+                if clean::primary(ui, t("Poner tu carpeta")).clicked() {
                     music.play(&track.path);
                 }
             } else {
-                self.choose_folder(ui, "Elegir una carpeta");
+                self.choose_folder(ui, t("Elegir una carpeta"));
             }
             if let Some(problem) = now.problem {
                 ui.colored_label(BAD, problem);
@@ -309,8 +311,8 @@ impl View {
             if let Some(mut volume) = song.volume {
                 let before = volume;
                 let name = match song.from {
-                    Some(from) => format!("Volumen de {from}"),
-                    None => "Volumen".into(),
+                    Some(from) => tr!("Volumen de {}", from),
+                    None => t("Volumen").into(),
                 };
                 percent(ui, &mut volume, 0.0..=1.0, &name, "");
                 if (volume - before).abs() > 0.001 {
@@ -328,27 +330,27 @@ impl View {
 
     fn folder(&mut self, ui: &mut Ui, now: &Now, settings: &mut Settings, music: &Music) {
         let Some(folder) = settings.music.folder.clone() else {
-            clean::headline(ui, "Tu propia música", 23.0);
-            let help = "Elige una carpeta con canciones MP3, OGG, FLAC o WAV. También se buscan en las de dentro.";
+            clean::headline(ui, t("Tu propia música"), 23.0);
+            let help = t("Elige una carpeta con canciones MP3, OGG, FLAC o WAV. También se buscan en las de dentro.");
             ui.label(RichText::new(help).color(QUIET));
             ui.add_space(8.0);
-            return self.choose_folder(ui, "Elegir una carpeta");
+            return self.choose_folder(ui, t("Elegir una carpeta"));
         };
         let count = match now.tracks.len() {
-            0 if now.reading => "Buscando canciones…".to_owned(),
-            0 => "No hay canciones MP3, OGG, FLAC o WAV".to_owned(),
-            1 => "1 canción".to_owned(),
-            count => format!("{count} canciones"),
+            0 if now.reading => t("Buscando canciones…").to_owned(),
+            0 => t("No hay canciones MP3, OGG, FLAC o WAV").to_owned(),
+            1 => t("1 canción").to_owned(),
+            count => tr!("{} canciones", count),
         };
         let name =
             folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned());
         row(ui, &name, &count, 150.0, |ui| {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 18.0;
-                if word(ui, "Cambiar", false, strong(16.0)).clicked() {
+                if word(ui, t("Cambiar"), false, strong(16.0)).clicked() {
                     self.pick(ui.ctx());
                 }
-                if word(ui, "Quitar", false, strong(16.0)).clicked() {
+                if word(ui, t("Quitar"), false, strong(16.0)).clicked() {
                     settings.music.folder = None;
                     music.read(None);
                 }
@@ -375,7 +377,7 @@ impl View {
         let (sender, receiver) = mpsc::channel();
         let context = context.clone();
         thread::spawn(move || {
-            let _ = sender.send(rfd::FileDialog::new().set_title("Elegir una carpeta de música").pick_folder());
+            let _ = sender.send(rfd::FileDialog::new().set_title(t("Elegir una carpeta de música")).pick_folder());
             context.request_repaint();
         });
         self.picking = Some(receiver);
@@ -395,29 +397,29 @@ impl View {
             self.wanted = None;
             self.refused = key != KeyCode::Escape && !settings.controls.assign_press(key, press);
         }
-        for (press, name) in PRESSES {
+        for (press, name) in PRESSES.map(|(press, name)| (press, t(name))) {
             let used = settings.controls.music.iter().find(|(_, p)| *p == press).map(|(key, _)| *key);
             row(ui, name, "", 230.0, |ui| {
                 let waiting = self.wanted == Some(press);
                 let label = match used {
-                    _ if waiting => "Pulsa una tecla…".to_owned(),
+                    _ if waiting => t("Pulsa una tecla…").to_owned(),
                     Some(key) => keys::label(key),
-                    None => "Sin tecla".into(),
+                    None => t("Sin tecla").into(),
                 };
-                if ui.button(label).on_hover_text("Cambiar").clicked() {
+                if ui.button(label).on_hover_text(t("Cambiar")).clicked() {
                     (self.wanted, self.refused) = (Some(press), false);
                     lock(&shared.captured).take();
                     shared.capturing.store(true, Ordering::Relaxed);
                 }
-                if used.is_some() && !waiting && word(ui, "Quitar", false, strong(15.5)).clicked() {
+                if used.is_some() && !waiting && word(ui, t("Quitar"), false, strong(15.5)).clicked() {
                     settings.controls.music.retain(|(_, p)| *p != press);
                 }
             });
         }
         if self.refused {
-            ui.colored_label(BAD, "Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso");
+            ui.colored_label(BAD, t("Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso"));
         }
-        ui.weak("Las teclas F1 a F12 valen en todo el programa. Las demás, solo jugando y sin el chat abierto.");
+        ui.weak(t("Las teclas F1 a F12 valen en todo el programa. Las demás, solo jugando y sin el chat abierto."));
         let mut controls = lock(&shared.controls);
         if controls.music != settings.controls.music {
             *controls = settings.controls.clone();

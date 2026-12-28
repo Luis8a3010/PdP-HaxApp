@@ -1,5 +1,6 @@
 //! Qué pantalla toca: la lista de salas, los ajustes, el captcha o la partida.
 
+use idiomas::{t, tr};
 use std::{
     sync::{Arc, atomic::Ordering},
     time::Duration,
@@ -86,6 +87,7 @@ impl Screen {
     pub fn new(shared: Arc<Shared>, context: &egui::Context) -> Self {
         let trial = shared.trial.is_some();
         let settings = if trial { Settings::default() } else { Settings::load() };
+        idiomas::set(settings.language);
         // Las pruebas no se mezclan con las partidas del jugador.
         let folder = if trial { std::env::temp_dir().join("haxball-prueba") } else { recordings::folder() };
         let cache = settings::folder().filter(|_| !trial).map(|folder| folder.join("analisis.json"));
@@ -262,7 +264,7 @@ impl Screen {
         });
         let game = self.play(session, Some(visit.room.clone()), visit.name.clone(), Target::Visit(visit));
         if unknown {
-            game.chat.say("Windows no dejó leer tu clave: entras con una temporal y la sala no te reconocerá");
+            game.chat.say(t("Windows no dejó leer tu clave: entras con una temporal y la sala no te reconocerá"));
         }
     }
 
@@ -310,7 +312,7 @@ impl Screen {
             }
             End::Rejected(Rejection::WrongPassword) => {
                 let typed = visit.password.take().unwrap_or_default();
-                let text = if typed.is_empty() { "La sala pide contraseña".into() } else { text };
+                let text = if typed.is_empty() { t("La sala pide contraseña").into() } else { text };
                 self.problem = Some(Problem { text, retry: false });
                 visit.token = None;
                 self.asking = Some((visit, typed));
@@ -333,7 +335,7 @@ impl Screen {
                 match saved {
                     Ok(_) => self.menu.analysis.refresh(),
                     Err(error) => {
-                        let text = format!("No se pudo guardar la grabación: {error}");
+                        let text = tr!("No se pudo guardar la grabación: {}", error);
                         self.problem = Some(Problem { text, retry: false });
                     }
                 }
@@ -364,11 +366,10 @@ impl Screen {
                     self.captcha = None;
                     return self.go(target, Some(token));
                 }
-                Outcome::Closed => "No se resolvió el captcha",
-                Outcome::Unavailable => {
-                    "No se pudo abrir la ventana del captcha. Hace falta Microsoft Edge WebView2, que es gratuito. \
-                     Las demás salas funcionan igual"
-                }
+                Outcome::Closed => t("No se resolvió el captcha"),
+                Outcome::Unavailable => t(
+                    "No se pudo abrir la ventana del captcha. Hace falta Microsoft Edge WebView2, que es gratuito. Las demás salas funcionan igual",
+                ),
             };
             self.captcha = None;
             match &mut self.game {
@@ -415,9 +416,9 @@ impl Screen {
             }
             let contacting = game.session.status() == Status::Contacting;
             let text = match (game.session.hosted(), contacting) {
-                (Some(_), _) => "Abriendo la sala…",
-                (None, true) => "Buscando la sala…",
-                (None, false) => "Conectando con el anfitrión…",
+                (Some(_), _) => t("Abriendo la sala…"),
+                (None, true) => t("Buscando la sala…"),
+                (None, false) => t("Conectando con el anfitrión…"),
             };
             self.backdrop(ui);
             if waiting(ui, text) {
@@ -425,10 +426,11 @@ impl Screen {
             }
         } else if let Some((_, target)) = &self.captcha {
             let text = if let Target::Visit(_) = target {
-                "Esta sala pide un captcha. En la ventana que se ha abierto pulsa Ok y resuélvelo"
+                t("Esta sala pide un captcha. En la ventana que se ha abierto pulsa Ok y resuélvelo")
             } else {
-                "HaxBall pide un captcha para crear salas. Resuélvelo en la ventana que se ha abierto y pulsa el botón \
-                 de enviar. La sala se abrirá sola"
+                t(
+                    "HaxBall pide un captcha para crear salas. Resuélvelo en la ventana que se ha abierto y pulsa el botón de enviar. La sala se abrirá sola",
+                )
             };
             self.backdrop(ui);
             if waiting(ui, text) {
@@ -513,8 +515,9 @@ impl Screen {
             return;
         }
         let mut done = false;
-        theme::dialog(ui, "Elige tu nick", 320.0, |ui| {
+        theme::dialog(ui, t("Elige tu nick"), 320.0, |ui| {
             let settings = &mut self.settings;
+            options::choose_language(ui, settings);
             if settings.profiles.len() > 1 {
                 options::choose_profile(ui, settings);
             }
@@ -522,7 +525,7 @@ impl Screen {
             let edit = ui.add(TextEdit::singleline(nick).char_limit(MAX_NICK).desired_width(f32::INFINITY));
             done = theme::focus(ui, &edit);
             let ready = !nick.trim().is_empty();
-            done |= ui.add_enabled(ready, Button::new("Listo")).clicked();
+            done |= ui.add_enabled(ready, Button::new(t("Listo"))).clicked();
             done &= ready;
         });
         if done {
@@ -557,9 +560,9 @@ impl Screen {
                 ui.colored_label(theme::BAD, &problem.text);
                 if problem.retry && self.last.is_some() {
                     let visit = matches!(self.last, Some(Target::Visit(_)));
-                    again = ui.button(if visit { "Volver a entrar" } else { "Volver a intentarlo" }).clicked();
+                    again = ui.button(if visit { t("Volver a entrar") } else { t("Volver a intentarlo") }).clicked();
                 }
-                dismiss = ui.button("Cerrar aviso").clicked();
+                dismiss = ui.button(t("Cerrar aviso")).clicked();
             });
         });
         if dismiss {
@@ -607,15 +610,15 @@ impl Screen {
     fn ask_password(&mut self, ui: &mut Ui) {
         let Some((visit, typed)) = &mut self.asking else { return };
         let (mut go, mut cancel) = (false, ui.input(|i| i.key_pressed(Key::Escape)));
-        theme::dialog(ui, "Contraseña", 320.0, |ui| {
-            ui.label(if visit.name.is_empty() { "Sala privada" } else { &visit.name });
+        theme::dialog(ui, t("Contraseña"), 320.0, |ui| {
+            ui.label(if visit.name.is_empty() { t("Sala privada") } else { &visit.name });
             let edit = TextEdit::singleline(typed).password(true).char_limit(30).desired_width(f32::INFINITY);
             let edit = ui.add(edit);
-            edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Contraseña"));
+            edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Contraseña")));
             go = theme::focus(ui, &edit);
             ui.horizontal(|ui| {
-                go |= ui.button("Entrar").clicked();
-                cancel |= ui.button("Cancelar").clicked();
+                go |= ui.button(t("Entrar")).clicked();
+                cancel |= ui.button(t("Cancelar")).clicked();
             });
         });
         if go && !typed.is_empty() {
@@ -630,13 +633,13 @@ impl Screen {
 /// Una espera que se puede cancelar.
 fn waiting(ui: &mut Ui, text: &str) -> bool {
     let mut cancel = false;
-    theme::dialog(ui, "Conectando", 340.0, |ui| {
+    theme::dialog(ui, t("Conectando"), 340.0, |ui| {
         ui.vertical_centered(|ui| {
             ui.add_space(8.0);
             ui.spinner();
             ui.label(text);
             ui.add_space(8.0);
-            cancel = ui.button("Cancelar").clicked();
+            cancel = ui.button(t("Cancelar")).clicked();
         });
     });
     cancel

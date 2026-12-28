@@ -1,12 +1,14 @@
-# Cliente de HaxBall en Rust
+# PdP HaxApp por dentro
 
-En construcción. Ya sirve para jugar, crear salas propias, ver replays y analizarlos. Falta el instalador. El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
+Cómo está hecho y cómo probarlo. Para descargarlo y usarlo, mira el [README principal](../README.md). El plan completo está en el [diseño](../docs/superpowers/specs/2026-12-27-cliente-rust-design.md).
 
+- `idiomas`: los textos en español, inglés y portugués de Brasil.
 - `nucleo`: física, mapas `.hbs`, reglas y estado de la sala.
 - `replays`: lectura y escritura de `.hbr2`, y el programa `reproducir`.
 - `analisis`: estadísticas, consejos y evolución a partir de los replays, y el programa `analizar`.
 - `red`: lista de salas, conexión, salas propias, sincronización y grabación de la partida. No sabe nada de la ventana.
 - `app`: ventana, dibujo, teclas, sonido, captcha y pantallas de análisis.
+- `empaquetar`: el instalador y el ZIP portable.
 - `arbitro`: programas de Node que calculan lo mismo con node-haxball para comparar. No forman parte del cliente.
 - `pruebas`: partidas y mapas inventados, sus huellas y sus cifras.
 
@@ -15,12 +17,12 @@ En construcción. Ya sirve para jugar, crear salas propias, ver replays y analiz
 Hace falta [Rust](https://rustup.rs). Desde la raíz del repositorio:
 
 ```sh
-cargo run --release --manifest-path cliente/Cargo.toml --bin haxball-cliente
+cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp
 cargo run --release --manifest-path cliente/Cargo.toml --bin reproducir -- partida.hbr2
 cargo test --manifest-path cliente/Cargo.toml
 ```
 
-El programa queda en `cliente/target/release/haxball-cliente.exe`. Solo funciona en Windows.
+El programa queda en `cliente/target/release/pdp-haxapp.exe`. Solo funciona en Windows.
 
 | Tecla | Acción |
 |---|---|
@@ -41,6 +43,7 @@ Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cos
 - **Monitor de conexión:** se abre pulsando sobre el ping, abajo a la izquierda, o en Ajustes → Conexión. Enseña el último minuto: el ping, los paquetes que no volvieron y los ratos de más de 0,4 segundos en que la partida no avanzó. Usa la medida que ya se manda cada segundo, así que no carga la conexión. En una sala propia no hay nada que medir.
 - **Registros:** en Ajustes → Conexión, «Ver registros» abre `%APPDATA%\haxball-cliente`.
 - **Si la partida deja de coincidir:** el programa compara la suya con la del anfitrión. Hay salas que alargan la celebración de algunos goles sin decirlo: eso lo corrige solo en la siguiente comprobación, sin salir. Si se separan por otra causa, avisa y ofrece volver a entrar, y apunta lo que pasó justo antes en `%APPDATA%\haxball-cliente\diagnostico.txt`. Ahí van también los fallos del propio programa. En la carpeta `separadas`, al lado, guarda la partida desde la última vez que coincidía hasta que vuelve a coincidir, sales de la sala o pasa alrededor de un minuto: `reproducir` la repite y dice en qué fotogramas falla. Lleva nombres y chat. Nada de esto sale de tu PC.
+- **Idioma:** en Ajustes → Pantalla, y la primera vez junto al nick. Empieza con el de Windows; si no es ninguno de los tres, en inglés. El chat y los nombres de las salas se ven como los escribió cada uno.
 - **Menú:** en Ajustes → Pantalla se elige entre Limpio, con los apartados como texto sobre una cancha difuminada, y Clásico, con la tabla de HaxBall. El limpio se maneja con las flechas, Enter y Esc, o con el ratón. Sus letras, Archivo y Schibsted Grotesk, van dentro del programa con [licencia libre](app/letras).
 - **Emoticonos:** se ven en color en las salas, nicks, avatares, chat y anuncios, con los dibujos del propio Windows. Para escribirlos, Win + punto con el chat abierto. Windows no trae banderas: enseña las letras del país.
 - **Extrapolación:** hasta 1000 ms, en Ajustes → Conexión o con `/extrapolation 1000`. La automática, apagada de serie, la sube hasta 200 ms solo cuando casi todas tus teclas llegan tarde, y la baja después. Escribir una cifra en el chat la apaga. No cambia lo que se manda a la sala.
@@ -108,6 +111,20 @@ Todo se administra en el menú de Esc, y también vale en salas ajenas donde sea
 | `/recaptcha on`, `/recaptcha off` | Quien creó la sala | Pedir captcha para entrar |
 | `/clear_bans` | Quien creó la sala | Perdonar los vetos |
 
+## Traducir
+
+En el código los textos van en español, dentro de `t("…")` o `tr!("…", …)`. `idiomas/src/textos.txt` los lleva de tres en tres: español, inglés y portugués. `cargo test -p idiomas` avisa si falta o sobra alguno. Los registros de fallos se quedan en español.
+
+## Crear el instalador y el ZIP
+
+Hacen falta Node.js y [NSIS 3](https://nsis.sourceforge.io):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File cliente/empaquetar/empaquetar.ps1
+```
+
+Deja en `cliente/salida` el instalador, el ZIP y `SHA256SUMS.txt`. Para publicar una versión se cambia el número en `cliente/Cargo.toml` y se sube una etiqueta como `v1.0.0`: [GitHub](../.github/workflows/publicar.yml) hace las pruebas, crea los archivos, firma de dónde salieron y deja la versión en borrador.
+
 ## Probar la conexión sin salir de este PC
 
 Con `npm install` hecho, estas pruebas abren salas locales, unas con node-haxball de anfitrión y otras con el cliente:
@@ -120,14 +137,14 @@ cargo test --manifest-path cliente/Cargo.toml -p red -- --ignored
 
 ```sh
 node cliente/arbitro/sala.mjs --puerto 9000 --mapa 3 --retraso 40 --perdida 0.02
-cliente/target/release/haxball-cliente.exe --prueba 9000
+cliente/target/release/pdp-haxapp.exe --prueba 9000
 ```
 
 Para probar una sala creada con la app, con siete bots y mala conexión:
 
 ```sh
 node cliente/arbitro/servidor.mjs --puerto 9000 --retraso 50 --perdida 0.03
-cliente/target/release/haxball-cliente.exe --prueba 9000 --crear
+cliente/target/release/pdp-haxapp.exe --prueba 9000 --crear
 node cliente/arbitro/jugadores.mjs 9000 --cuantos 7
 ```
 

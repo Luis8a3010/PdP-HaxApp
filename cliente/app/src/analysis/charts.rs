@@ -5,6 +5,7 @@ use egui::{
     Align2, Color32, ColorImage, CursorIcon, Painter, Pos2, Rect, Role, Sense, Shape, Stroke, StrokeKind,
     TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2 as size,
 };
+use idiomas::{t, tr};
 use nucleo::stadium::{Stadium, Team};
 
 use crate::clean::{DIM, GOLD, QUIET, strong, text};
@@ -49,9 +50,9 @@ pub fn line(ui: &mut Ui, area: Rect, points: &[&Point], mean: Option<f64>, top: 
             Stroke::new(1.0, Color32::from_white_alpha(if i == 0 { 90 } else { 34 })),
         );
         let label = if top == 1.0 && mean.is_some_and(|m| m <= 1.0) && points[0].shown.ends_with('%') {
-            format!("{:.0} %", value * 100.0)
+            tr!("{} %", format_args!("{:.0}", value * 100.0))
         } else if top < 10.0 {
-            format!("{value:.1}").replace('.', ",")
+            idiomas::decimal(value, 1)
         } else {
             format!("{value:.0}")
         };
@@ -73,7 +74,7 @@ pub fn line(ui: &mut Ui, area: Rect, points: &[&Point], mean: Option<f64>, top: 
     if let (Some(mean), true) = (mean, points.len() > 1) {
         let above = places.last().is_some_and(|last| last.y > y(mean));
         let (up, align) = if above { (-3.0, Align2::RIGHT_BOTTOM) } else { (3.0, Align2::RIGHT_TOP) };
-        painter.text(pos2(plot.right(), y(mean) + up), align, "media", text(13.5), GOLD);
+        painter.text(pos2(plot.right(), y(mean) + up), align, t("media"), text(13.5), GOLD);
     }
     let pointer = response.hover_pos()?;
     let near = (0..points.len()).min_by(|a, b| (x(*a) - pointer.x).abs().total_cmp(&(x(*b) - pointer.x).abs()))?;

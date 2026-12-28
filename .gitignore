@@ -9,3 +9,4 @@ replays-local/
 !cliente/pruebas/*.hbr2
 .superpowers/
 cliente/target/
+cliente/salida/

@@ -1,0 +1,57 @@
+# Al subir una etiqueta como v1.0.0: prueba el código, busca fallos de seguridad conocidos en las
+# bibliotecas, crea las descargas, firma de dónde salieron y deja la versión en borrador.
+name: Publicar
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+env:
+  RUST: 1.100.0
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: La etiqueta y el programa dicen la misma versión
+        shell: bash
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" cliente/Cargo.toml
+
+      - name: Preparar Rust y NSIS
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST --profile minimal
+          rustup default $env:RUST
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+
+      - name: Probar
+        run: cargo test --workspace --locked --manifest-path cliente/Cargo.toml
+
+      - name: Buscar fallos de seguridad conocidos
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --file cliente/Cargo.lock
+
+      - name: Crear las descargas
+        shell: powershell
+        run: .\cliente\empaquetar\empaquetar.ps1
+
+      - name: Firmar de dónde salieron
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4.1.1
+        with:
+          subject-path: cliente/salida/PdP-HaxApp-*
+
+      - name: Dejar la versión en borrador
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" cliente/salida/PdP-HaxApp-* cliente/salida/SHA256SUMS.txt
+          --draft --verify-tag --title "PdP HaxApp ${GITHUB_REF_NAME#v}" --notes-file cliente/empaquetar/NOTAS.md

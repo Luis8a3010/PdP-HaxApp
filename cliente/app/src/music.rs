@@ -6,6 +6,7 @@ mod duck;
 mod programs;
 pub mod view;
 
+use idiomas::t;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -460,7 +461,7 @@ impl<O: Outside> Player<O> {
                 true
             }
             Err(Failure::Device) => {
-                self.problem = Some("No hay ninguna salida de sonido");
+                self.problem = Some(t("No hay ninguna salida de sonido"));
                 true
             }
             Err(Failure::File) => {
@@ -493,7 +494,7 @@ impl<O: Outside> Player<O> {
         }
         self.deck = None;
         self.current = None;
-        self.problem = (count > 0).then_some("No se pudo leer ninguna canción de la carpeta");
+        self.problem = (count > 0).then_some(t("No se pudo leer ninguna canción de la carpeta"));
     }
 
     fn obey(&mut self, order: Order) {

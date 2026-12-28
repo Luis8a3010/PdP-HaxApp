@@ -7,10 +7,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use idiomas::Language;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
 use windows_sys::{
     Win32::{
         Foundation::{FILETIME, LocalFree, SYSTEMTIME},
+        Globalization::GetUserDefaultUILanguage,
         NetworkManagement::IpHelper::{
             GetBestInterface, GetIfEntry2, IF_TYPE_ETHERNET_CSMACD, IF_TYPE_IEEE80211, MIB_IF_ROW2,
         },
@@ -32,9 +34,21 @@ use windows_sys::{
 /// Un aviso, para los fallos que impiden abrir la ventana.
 pub fn error(text: &str) {
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (text, title) = (wide(text), wide("HaxBall"));
+    let (text, title) = (wide(text), wide(crate::NAME));
     // SAFETY: los dos textos acaban en cero y viven hasta que se cierra el aviso.
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR) };
+}
+
+/// El idioma en que está Windows.
+pub fn language() -> Language {
+    // SAFETY: no recibe nada y siempre devuelve un número.
+    let id = unsafe { GetUserDefaultUILanguage() };
+    // Los diez primeros bits dicen el idioma, y el resto el país.
+    match id & 0x3ff {
+        0x0a => Language::Spanish,
+        0x16 => Language::Portuguese,
+        _ => Language::English,
+    }
 }
 
 /// Ahora, en la hora de aquí.

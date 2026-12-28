@@ -1,6 +1,7 @@
 //! Las skins. Cada diseño se pinta una vez en una textura, y la partida solo la coloca. Son dibujos
 //! hechos por fórmulas, y nadie más las ve.
 
+use idiomas::t;
 use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Cursor, Seek},
@@ -109,7 +110,7 @@ impl Design {
     }
 
     pub fn name(self) -> &'static str {
-        self.row().2
+        t(self.row().2)
     }
 
     pub fn family(self) -> Family {
@@ -586,9 +587,9 @@ fn stored(folder: &Path) -> PathBuf {
 
 /// Abre una imagen PNG o JPG sin fiarse de lo que diga que pesa.
 fn open(path: &Path) -> Result<DynamicImage, &'static str> {
-    let file = File::open(path).map_err(|_| "No se pudo abrir el archivo")?;
+    let file = File::open(path).map_err(|_| t("No se pudo abrir el archivo"))?;
     if file.metadata().map_or(u64::MAX, |data| data.len()) > MAX_FILE {
-        return Err("La imagen pesa demasiado. Como mucho, 25 MB");
+        return Err(t("La imagen pesa demasiado. Como mucho, 25 MB"));
     }
     decode(BufReader::new(file))
 }
@@ -598,7 +599,7 @@ fn decode(source: impl BufRead + Seek) -> Result<DynamicImage, &'static str> {
     const BAD: &str = "Ese archivo no es una imagen PNG o JPG que se pueda leer";
     let mut reader = ImageReader::new(source).with_guessed_format().map_err(|_| BAD)?;
     if !matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg)) {
-        return Err(BAD);
+        return Err(t(BAD));
     }
     let mut limits = Limits::default();
     limits.max_alloc = Some(300 << 20);
@@ -606,7 +607,7 @@ fn decode(source: impl BufRead + Seek) -> Result<DynamicImage, &'static str> {
     let mut decoder = reader.into_decoder().map_err(|_| BAD)?;
     let (width, height) = decoder.dimensions();
     if width.max(height) > MAX_SIDE {
-        return Err("La imagen es demasiado grande. Como mucho, 8000 puntos de lado");
+        return Err(t("La imagen es demasiado grande. Como mucho, 8000 puntos de lado"));
     }
     // Las fotos del móvil vienen tumbadas, con una nota de cómo girarlas.
     let turn = decoder.orientation();
@@ -628,10 +629,10 @@ fn reduce(image: &DynamicImage) -> RgbaImage {
 pub fn import(from: &Path, folder: &Path) -> Result<(), &'static str> {
     const FAILED: &str = "No se pudo guardar la imagen";
     let image = reduce(&open(from)?);
-    fs::create_dir_all(folder).map_err(|_| FAILED)?;
+    fs::create_dir_all(folder).map_err(|_| t(FAILED))?;
     let (path, draft) = (stored(folder), folder.join("skin.nuevo"));
-    image.save_with_format(&draft, ImageFormat::Png).map_err(|_| FAILED)?;
-    fs::rename(draft, path).map_err(|_| FAILED)
+    image.save_with_format(&draft, ImageFormat::Png).map_err(|_| t(FAILED))?;
+    fs::rename(draft, path).map_err(|_| t(FAILED))
 }
 
 pub fn has_picture(context: &egui::Context) -> bool {

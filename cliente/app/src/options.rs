@@ -1,5 +1,6 @@
 //! Ajustes y perfiles. Son los mismos en el menú y dentro de la partida.
 
+use idiomas::{LANGUAGES, t, tr};
 use std::{sync::atomic::Ordering, time::Duration};
 
 use egui::{
@@ -100,7 +101,7 @@ impl Options {
 
     /// Dentro de una sala: las opciones van en fila, y no sale el perfil.
     pub fn show_in_room(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared, mask: Mask) {
-        if let Some(at) = clean::nav_row(ui, &NAMES[..NAMES.len() - 1], self.chosen()) {
+        if let Some(at) = clean::nav_row(ui, &NAMES.map(t)[..NAMES.len() - 1], self.chosen()) {
             self.choose(at);
         }
         ui.add_space(6.0);
@@ -134,7 +135,7 @@ impl Options {
                 Tab::Screen => screen(ui, settings),
                 Tab::Chat => {
                     chat(ui, settings);
-                    heading(ui, "Atajos");
+                    heading(ui, t("Atajos"));
                     self.messages(ui, settings, shared);
                 }
                 Tab::Sound => sound(ui, settings),
@@ -153,8 +154,8 @@ impl Options {
                 let (rect, _) = ui.allocate_exact_size(size(across, across), Sense::hover());
                 self.preview.get_or_insert_with(Preview::new).draw(ui, rect, across / 2.0, settings, mask);
                 ui.add_space(8.0);
-                clean::headline(ui, MODES[settings.mode as usize].2, 23.0);
-                ui.weak("Así se verá tu próxima partida. Los cambios solo los ves tú.");
+                clean::headline(ui, t(MODES[settings.mode as usize].2), 23.0);
+                ui.weak(t("Así se verá tu próxima partida. Los cambios solo los ves tú."));
                 restore(ui, settings);
             }
             Tab::Profile => {
@@ -163,7 +164,7 @@ impl Options {
                 let avatar = clean::avatar(&profile.nick, &profile.avatar);
                 clean::disc(ui.painter(), rect.center(), 84.0, clean::RED, avatar);
                 clean::headline(ui, &title(profile), 23.0);
-                ui.weak("Así te ven los demás, con el color de tu equipo.");
+                ui.weak(t("Así te ven los demás, con el color de tu equipo."));
             }
             _ => {}
         }
@@ -173,23 +174,23 @@ impl Options {
         let rate = &mut settings.frame_rate;
         let limit = if let FrameRate::Limit(limit) = rate { *limit } else { 144 };
         let all = [
-            (FrameRate::Screen, "Por defecto"),
-            (FrameRate::Limit(limit), "Límite"),
-            (FrameRate::Unlimited, "Sin límite"),
+            (FrameRate::Screen, t("Por defecto")),
+            (FrameRate::Limit(limit), t("Límite")),
+            (FrameRate::Unlimited, t("Sin límite")),
         ];
         let help =
-            "Por defecto van al ritmo de tu monitor, que es lo más suave. Sin límite responde antes, pero gasta más";
-        choice(ui, rate, &all, "Imágenes por segundo", help);
+            t("Por defecto van al ritmo de tu monitor, que es lo más suave. Sin límite responde antes, pero gasta más");
+        choice(ui, rate, &all, t("Imágenes por segundo"), help);
         if let FrameRate::Limit(limit) = rate {
-            slider(ui, Slider::new(limit, FPS).logarithmic(true), "Límite de imágenes", "");
+            slider(ui, Slider::new(limit, FPS).logarithmic(true), t("Límite de imágenes"), "");
         }
-        let help = "Bájala solo si la partida va a tirones en un PC lento";
-        percent(ui, &mut settings.resolution, RESOLUTION, "Resolución de la partida", help);
-        let help = "Si la partida va a tirones quita efectos y baja la resolución, y los devuelve cuando va bien";
-        toggle(ui, &mut settings.pilot, "Piloto automático", help);
+        let help = t("Bájala solo si la partida va a tirones en un PC lento");
+        percent(ui, &mut settings.resolution, RESOLUTION, t("Resolución de la partida"), help);
+        let help = t("Si la partida va a tirones quita efectos y baja la resolución, y los devuelve cuando va bien");
+        toggle(ui, &mut settings.pilot, t("Piloto automático"), help);
         ui.add_space(4.0);
-        ui.weak("El modo Ligero, en Gráficos, es el que menos pide a tu PC.");
-        heading(ui, "Revisión del PC");
+        ui.weak(t("El modo Ligero, en Gráficos, es el que menos pide a tu PC."));
+        heading(ui, t("Revisión del PC"));
         self.review(ui, shared);
     }
 
@@ -199,73 +200,83 @@ impl Options {
         ui.ctx().request_repaint_after(Duration::from_millis(500));
         let drawing = lock(&shared.drawing).clone();
         if let Some(better) = checkup::better_card(drawing.card(), &report.cards) {
-            let help = format!("Usa {}, y tienes {better}. Añade HaxBall en esa lista", drawing.card());
-            if action(ui, "Tarjeta gráfica", &help, "Cambiar en Windows") {
+            let help = tr!("Usa {}, y tienes {}. Añade PdP HaxApp en esa lista", drawing.card(), better);
+            if action(ui, t("Tarjeta gráfica"), &help, t("Cambiar en Windows")) {
                 system::graphics_settings();
             }
         } else {
-            fact(ui, "Tarjeta gráfica", drawing.card(), "Bien", GOOD);
+            fact(ui, t("Tarjeta gráfica"), drawing.card(), t("Bien"), GOOD);
         }
         if drawing.fps > 0.0 {
-            let mut help = format!("{:.0} de {:.0} en la partida", drawing.fps, drawing.target);
+            let mut help = tr!(
+                "{} de {} en la partida",
+                format_args!("{:.0}", drawing.fps),
+                format_args!("{:.0}", drawing.target)
+            );
             if let Some(removed) = drawing.removed {
-                help += &format!(". El piloto automático la tiene {removed}");
+                help += &tr!(". El piloto automático la tiene {}", removed);
             }
             let good = drawing.fps >= drawing.target * 0.95;
             fact(
                 ui,
-                "Imágenes por segundo",
+                t("Imágenes por segundo"),
                 &help,
-                if good { "Bien" } else { "Va justo" },
+                if good { t("Bien") } else { t("Va justo") },
                 if good { GOOD } else { GOLD },
             );
         } else {
-            fact(ui, "Imágenes por segundo", "Se miden al jugar", "Sin medir", QUIET);
+            fact(ui, t("Imágenes por segundo"), t("Se miden al jugar"), t("Sin medir"), QUIET);
         }
         self.power(ui, shared, &report);
         let (help, value) = match report.link {
-            Some(Link::Cable) => ("Es lo más estable para jugar", "Cable"),
-            Some(Link::Wifi) => ("Puede dar cortes. Con cable va más estable", "Wi-Fi"),
-            Some(Link::Other) => ("Pasa por una VPN u otro adaptador, que puede sumar ping", "Otra"),
-            None => ("No se encuentra una salida a internet", "Sin conexión"),
+            Some(Link::Cable) => (t("Es lo más estable para jugar"), t("Cable")),
+            Some(Link::Wifi) => (t("Puede dar cortes. Con cable va más estable"), t("Wi-Fi")),
+            Some(Link::Other) => (t("Pasa por una VPN u otro adaptador, que puede sumar ping"), t("Otra")),
+            None => (t("No se encuentra una salida a internet"), t("Sin conexión")),
         };
-        fact(ui, "Conexión", help, value, if report.link == Some(Link::Cable) { GOOD } else { GOLD });
+        fact(ui, t("Conexión"), help, value, if report.link == Some(Link::Cable) { GOOD } else { GOLD });
         if let Some([down, up]) = report.traffic {
             // La partida gasta mucho menos de medio megabit.
             let calm = down < 5.0 && up < 2.0;
-            let mut help = format!("Todo el PC baja {down:.1} Mb/s y sube {up:.1}").replace('.', ",");
+            let mut help = tr!("Todo el PC baja {} Mb/s y sube {}", idiomas::decimal(down, 1), idiomas::decimal(up, 1));
             if !calm {
-                help += ". Una descarga o un vídeo puede subirte el ping";
+                help += t(". Una descarga o un vídeo puede subirte el ping");
             }
-            fact(ui, "Uso de la red", &help, if calm { "Bien" } else { "Ocupada" }, if calm { GOOD } else { GOLD });
+            fact(
+                ui,
+                t("Uso de la red"),
+                &help,
+                if calm { t("Bien") } else { t("Ocupada") },
+                if calm { GOOD } else { GOLD },
+            );
         }
     }
 
     fn power(&mut self, ui: &mut Ui, shared: &Shared, report: &Report) {
-        let name = "Plan de energía de Windows";
+        let name = t("Plan de energía de Windows");
         let mut boost = lock(&shared.boost);
-        let now = report.plan.as_ref().map_or("desconocido", |plan| &plan.name);
+        let now = report.plan.as_ref().map_or(t("desconocido"), |plan| &plan.name);
         if boost.is_on() {
-            let help = "Has puesto el de alto rendimiento. Al cerrar HaxBall vuelve el que tenías";
-            if action(ui, name, help, "Volver al mío") {
+            let help = t("Has puesto el de alto rendimiento. Al cerrar el programa vuelve el que tenías");
+            if action(ui, name, help, t("Volver al mío")) {
                 boost.stop();
             }
         } else if report.can_boost && report.plan.as_ref().is_some_and(|plan| plan.id != system::HIGH) {
-            let help = format!(
-                "Tienes «{now}». El de alto rendimiento evita que el procesador se frene, y gasta más. Al cerrar \
-                 HaxBall vuelve el tuyo"
+            let help = tr!(
+                "Tienes «{}». El de alto rendimiento evita que el procesador se frene, y gasta más. Al cerrar el programa vuelve el tuyo",
+                now
             );
-            if action(ui, name, &help, "Alto rendimiento")
+            if action(ui, name, &help, t("Alto rendimiento"))
                 && let Some(folder) = settings::folder()
                 && !boost.start(&folder)
             {
                 self.power_problem = true;
             }
             if self.power_problem {
-                ui.colored_label(BAD, "Windows no dejó cambiarlo. Sigue el que tenías");
+                ui.colored_label(BAD, t("Windows no dejó cambiarlo. Sigue el que tenías"));
             }
         } else {
-            fact(ui, name, &format!("Tienes «{now}»"), "Bien", GOOD);
+            fact(ui, name, &tr!("Tienes «{}»", now), t("Bien"), GOOD);
         }
     }
 
@@ -303,7 +314,7 @@ impl Options {
     }
 
     fn keys(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
-        for (action, name) in ACTIONS {
+        for (action, name) in ACTIONS.map(|(action, name)| (action, t(name))) {
             ui.label(RichText::new(name).font(strong(17.0)));
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = size(8.0, 6.0);
@@ -311,15 +322,15 @@ impl Options {
                 let keys: Vec<_> =
                     settings.controls.game.iter().filter(|(_, a)| *a == action).map(|(k, _)| *k).collect();
                 if keys.is_empty() {
-                    ui.colored_label(BAD, "Sin tecla");
+                    ui.colored_label(BAD, t("Sin tecla"));
                 }
                 for key in keys {
-                    if ui.button(format!("{}  ×", label(key))).on_hover_text("Quitar").clicked() {
+                    if ui.button(format!("{}  ×", label(key))).on_hover_text(t("Quitar")).clicked() {
                         settings.controls.game.retain(|(k, _)| *k != key);
                     }
                 }
                 let waiting = self.wanted == Some(Wanted::Game(action));
-                let text = if waiting { "Pulsa una tecla…" } else { "Añadir" };
+                let text = if waiting { t("Pulsa una tecla…") } else { t("Añadir") };
                 if word(ui, text, waiting, strong(15.5)).clicked() {
                     self.want(Wanted::Game(action), shared);
                 }
@@ -327,24 +338,24 @@ impl Options {
             ui.add_space(6.0);
         }
         if self.key_problem {
-            ui.colored_label(BAD, "Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso");
+            ui.colored_label(BAD, t("Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso"));
         }
-        if ui.button("Volver a las teclas iniciales").clicked() {
+        if ui.button(t("Volver a las teclas iniciales")).clicked() {
             settings.controls.game = Controls::default().game;
             let used = settings.controls.game.clone();
             settings.controls.messages.retain(|(key, _)| used.iter().all(|(k, _)| k != key));
         }
-        ui.weak(
+        ui.weak(t(
             "Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa y la rueda acerca.",
-        );
+        ));
     }
 
     fn messages(&mut self, ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
-        ui.weak("Escribe un mensaje y elige la tecla que lo manda.");
+        ui.weak(t("Escribe un mensaje y elige la tecla que lo manda."));
         let mut removed = None;
         for (key, message) in &mut settings.controls.messages {
             row(ui, &label(*key), "", (ui.available_width() * 0.6).max(200.0), |ui| {
-                if word(ui, "Quitar", false, strong(15.5)).clicked() {
+                if word(ui, t("Quitar"), false, strong(15.5)).clicked() {
                     removed = Some(*key);
                 }
                 let edit = TextEdit::singleline(message).char_limit(nucleo::event::MAX_CHAT);
@@ -353,11 +364,11 @@ impl Options {
         }
         settings.controls.messages.retain(|(key, _)| Some(*key) != removed);
         ui.horizontal(|ui| {
-            let edit = TextEdit::singleline(&mut self.new_message).hint_text("Buena esa").margin(EDIT);
+            let edit = TextEdit::singleline(&mut self.new_message).hint_text(t("Buena esa")).margin(EDIT);
             let width = (ui.available_width() - 180.0).max(100.0);
             ui.add(edit.char_limit(nucleo::event::MAX_CHAT).desired_width(width));
             let waiting = self.wanted == Some(Wanted::Message);
-            let text = if waiting { "Pulsa una tecla…" } else { "Elegir tecla" };
+            let text = if waiting { t("Pulsa una tecla…") } else { t("Elegir tecla") };
             if ui.add_enabled(!self.new_message.trim().is_empty(), Button::new(text)).clicked() {
                 self.want(Wanted::Message, shared);
             }
@@ -374,39 +385,39 @@ impl Options {
         }
         let profile = settings.profile_mut();
         for (value, name, help, most, width) in [
-            (&mut profile.nick, "Nick", "", MAX_NICK, 220.0),
-            (&mut profile.avatar, "Avatar", "Dos letras sobre tu ficha", 2, 90.0),
+            (&mut profile.nick, t("Nick"), "", MAX_NICK, 220.0),
+            (&mut profile.avatar, t("Avatar"), t("Dos letras sobre tu ficha"), 2, 90.0),
         ] {
             row(ui, name, help, width, |ui| {
                 let edit = TextEdit::singleline(value).char_limit(most).margin(EDIT);
                 ui.add(edit.desired_width(width)).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name));
             });
         }
-        ui.weak("Cada perfil tiene su clave, que es lo que las salas usan para reconocerte.");
+        ui.weak(t("Cada perfil tiene su clave, que es lo que las salas usan para reconocerte."));
         ui.horizontal_wrapped(|ui| {
             // En las pruebas no se toca el Administrador de credenciales.
             let real = shared.trial.is_none();
-            if ui.add_enabled(real, Button::new("Copiar clave")).clicked() {
+            if ui.add_enabled(real, Button::new(t("Copiar clave"))).clicked() {
                 self.news = Some(match settings::identity(settings.profile().id) {
                     Ok(identity) => {
                         ui.ctx().copy_text(identity.secret());
-                        ("Clave copiada. Quien la tenga puede hacerse pasar por ti: no la compartas".into(), false)
+                        (t("Clave copiada. Quien la tenga puede hacerse pasar por ti: no la compartas").into(), false)
                     }
-                    Err(_) => ("Windows no dejó leer la clave".into(), true),
+                    Err(_) => (t("Windows no dejó leer la clave").into(), true),
                 });
             }
-            if ui.add_enabled(real, Button::new("Perfil nuevo…")).clicked() {
+            if ui.add_enabled(real, Button::new(t("Perfil nuevo…"))).clicked() {
                 (self.adding, self.news) = (!self.adding, None);
             }
             if settings.profiles.len() > 1 && real {
                 if !self.deleting {
-                    self.deleting = ui.button("Borrar perfil…").clicked();
+                    self.deleting = ui.button(t("Borrar perfil…")).clicked();
                 } else {
-                    ui.colored_label(BAD, "Su clave se borra para siempre.");
-                    if ui.button("Borrar").clicked() {
+                    ui.colored_label(BAD, t("Su clave se borra para siempre."));
+                    if ui.button(t("Borrar")).clicked() {
                         self.delete(settings);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(t("Cancelar")).clicked() {
                         self.deleting = false;
                     }
                 }
@@ -421,17 +432,17 @@ impl Options {
     }
 
     fn new_profile(&mut self, ui: &mut Ui, settings: &mut Settings) {
-        heading(ui, "Perfil nuevo");
-        row(ui, "Nick", "", 240.0, |ui| {
+        heading(ui, t("Perfil nuevo"));
+        row(ui, t("Nick"), "", 240.0, |ui| {
             ui.add(TextEdit::singleline(&mut self.new_nick).char_limit(MAX_NICK).margin(EDIT).desired_width(240.0));
         });
-        let help = "La de la web se copia en www.haxball.com/playerauth. Vacía, se crea una nueva";
-        row(ui, "Clave que ya tengas", help, 240.0, |ui| {
+        let help = t("La de la web se copia en www.haxball.com/playerauth. Vacía, se crea una nueva");
+        row(ui, t("Clave que ya tengas"), help, 240.0, |ui| {
             let edit = TextEdit::singleline(&mut self.pasted_key).password(true).hint_text("idkey.…");
             ui.add(edit.char_limit(400).margin(EDIT).desired_width(240.0));
         });
         let ready = !self.new_nick.trim().is_empty();
-        if ui.add_enabled(ready, Button::new("Crear perfil")).clicked() {
+        if ui.add_enabled(ready, Button::new(t("Crear perfil"))).clicked() {
             self.create(settings);
         }
     }
@@ -440,7 +451,7 @@ impl Options {
         let pasted = self.pasted_key.trim();
         let identity = if pasted.is_empty() { Some(Identity::generate()) } else { Identity::parse(pasted) };
         let Some(identity) = identity else {
-            self.news = Some(("Esa clave no es válida. Tiene que empezar por idkey".into(), true));
+            self.news = Some((t("Esa clave no es válida. Tiene que empezar por idkey").into(), true));
             return;
         };
         match settings::store_new(&settings.profiles, &identity) {
@@ -449,9 +460,9 @@ impl Options {
                 settings.profiles.push(Profile { id, nick, avatar: String::new() });
                 settings.current = settings.profiles.len() - 1;
                 settings.save();
-                *self = Self { news: Some(("Perfil creado".into(), false)), tab: Tab::Profile, ..Self::default() };
+                *self = Self { news: Some((t("Perfil creado").into(), false)), tab: Tab::Profile, ..Self::default() };
             }
-            Err(_) => self.news = Some(("Windows no dejó guardar la clave. No se ha creado el perfil".into(), true)),
+            Err(_) => self.news = Some((t("Windows no dejó guardar la clave. No se ha creado el perfil").into(), true)),
         }
     }
 
@@ -462,15 +473,15 @@ impl Options {
                 settings.profiles.remove(settings.current);
                 settings.current = settings.current.min(settings.profiles.len() - 1);
                 settings.save();
-                ("Perfil borrado".into(), false)
+                (t("Perfil borrado").into(), false)
             }
-            Err(_) => ("Windows no dejó borrar la clave. El perfil sigue ahí".into(), true),
+            Err(_) => (t("Windows no dejó borrar la clave. El perfil sigue ahí").into(), true),
         });
     }
 }
 
 pub fn title(profile: &Profile) -> String {
-    if profile.nick.trim().is_empty() { "Sin nick".into() } else { profile.nick.clone() }
+    if profile.nick.trim().is_empty() { t("Sin nick").into() } else { profile.nick.clone() }
 }
 
 /// El margen de las cajas donde se escribe.
@@ -511,13 +522,13 @@ fn link(ui: &mut Ui, settings: &mut Settings) {
     // Los negativos se quedan para el comando: en la barra solo estorban.
     let range = settings.extrapolation.min(0)..=*EXTRAPOLATION.end();
     let bar = Slider::new(&mut settings.extrapolation, range).step_by(5.0).suffix(" ms");
-    let help = "Adelanta lo que ves. Cuanto más alta, más se adivina. En el chat: /extrapolation";
-    ui.add_enabled_ui(!settings.automatic, |ui| slider(ui, bar, "Extrapolación", help));
-    let help = "Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba";
-    toggle(ui, &mut settings.automatic, "Extrapolación automática", help);
-    let help = "Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping";
-    toggle(ui, &mut settings.monitor, "Monitor de conexión", help);
-    if action(ui, "Registros", "Si algo falla, queda apuntado en tu PC", "Ver registros")
+    let help = t("Adelanta lo que ves. Cuanto más alta, más se adivina. En el chat: /extrapolation");
+    ui.add_enabled_ui(!settings.automatic, |ui| slider(ui, bar, t("Extrapolación"), help));
+    let help = t("Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba");
+    toggle(ui, &mut settings.automatic, t("Extrapolación automática"), help);
+    let help = t("Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping");
+    toggle(ui, &mut settings.monitor, t("Monitor de conexión"), help);
+    if action(ui, t("Registros"), t("Si algo falla, queda apuntado en tu PC"), t("Ver registros"))
         && let Some(folder) = settings::folder()
     {
         recordings::show_folder(&folder);
@@ -525,37 +536,44 @@ fn link(ui: &mut Ui, settings: &mut Settings) {
 }
 
 fn sound(ui: &mut Ui, settings: &mut Settings) {
-    percent(ui, &mut settings.volume, 0.0..=1.0, "Volumen", "");
-    toggle(ui, &mut settings.chat_sound, "Mensajes del chat", "");
-    toggle(ui, &mut settings.mention_sound, "Cuando te nombran con @", "");
-    toggle(ui, &mut settings.crowd_sound, "Público", "Según lo cerca que esté la pelota de una portería");
+    percent(ui, &mut settings.volume, 0.0..=1.0, t("Volumen"), "");
+    toggle(ui, &mut settings.chat_sound, t("Mensajes del chat"), "");
+    toggle(ui, &mut settings.mention_sound, t("Cuando te nombran con @"), "");
+    toggle(ui, &mut settings.crowd_sound, t("Público"), t("Según lo cerca que esté la pelota de una portería"));
     crate::music::view::choices(ui, &mut settings.music);
 }
 
+pub fn choose_language(ui: &mut Ui, settings: &mut Settings) {
+    let languages = LANGUAGES.map(|(language, _, name)| (language, name));
+    choice(ui, &mut settings.language, &languages, t("Idioma"), "");
+    idiomas::set(settings.language);
+}
+
 fn screen(ui: &mut Ui, settings: &mut Settings) {
-    toggle(ui, &mut settings.fullscreen, "Pantalla completa", "También con F11");
-    let menus = MENUS.map(|(menu, _, name)| (menu, name));
-    choice(ui, &mut settings.menu, &menus, "Menú", "El clásico enseña la tabla de salas de HaxBall");
+    choose_language(ui, settings);
+    toggle(ui, &mut settings.fullscreen, t("Pantalla completa"), t("También con F11"));
+    let menus = MENUS.map(|(menu, _, name)| (menu, t(name)));
+    choice(ui, &mut settings.menu, &menus, t("Menú"), t("El clásico enseña la tabla de salas de HaxBall"));
 }
 
 fn game(ui: &mut Ui, settings: &mut Settings) {
-    let help = "Sin pulsar F9. Las de menos de 30 segundos no se guardan";
-    toggle(ui, &mut settings.record_matches, "Grabar todas las partidas", help);
-    if action(ui, "Grabaciones", &recordings::folder().display().to_string(), "Abrir carpeta") {
+    let help = t("Sin pulsar F9. Las de menos de 30 segundos no se guardan");
+    toggle(ui, &mut settings.record_matches, t("Grabar todas las partidas"), help);
+    if action(ui, t("Grabaciones"), &recordings::folder().display().to_string(), t("Abrir carpeta")) {
         recordings::open_folder();
     }
 }
 
 fn chat(ui: &mut Ui, settings: &mut Settings) {
-    percent(ui, &mut settings.chat_opacity, CHAT_OPACITY, "Opacidad del fondo", "");
-    slider(ui, Slider::new(&mut settings.chat_height, CHAT_HEIGHT).fixed_decimals(0), "Alto", "");
-    slider(ui, Slider::new(&mut settings.chat_focus_height, CHAT_HEIGHT).fixed_decimals(0), "Alto al escribir", "");
-    toggle(ui, &mut settings.chat_wide, "Fondo de lado a lado", "");
+    percent(ui, &mut settings.chat_opacity, CHAT_OPACITY, t("Opacidad del fondo"), "");
+    slider(ui, Slider::new(&mut settings.chat_height, CHAT_HEIGHT).fixed_decimals(0), t("Alto"), "");
+    slider(ui, Slider::new(&mut settings.chat_focus_height, CHAT_HEIGHT).fixed_decimals(0), t("Alto al escribir"), "");
+    toggle(ui, &mut settings.chat_wide, t("Fondo de lado a lado"), "");
 }
 
 fn restore(ui: &mut Ui, settings: &mut Settings) {
     let original = Look::new(settings.mode);
-    if *settings.look() != original && ui.button("Dejarlo como venía").clicked() {
+    if *settings.look() != original && ui.button(t("Dejarlo como venía")).clicked() {
         *settings.look_mut() = original;
     }
 }
@@ -565,7 +583,8 @@ fn modes(ui: &mut Ui, settings: &mut Settings) {
     let (whole, _) = ui.allocate_exact_size(size(ui.available_width(), 158.0), Sense::hover());
     let width = (whole.width() / 3.0).min(180.0);
     for (i, (mode, _, name)) in MODES.into_iter().enumerate() {
-        let help = ["Como HaxBall", "Pide menos", "Luz y sombras"][i];
+        let name = t(name);
+        let help = [t("Como HaxBall"), t("Pide menos"), t("Luz y sombras")][i];
         let rect = Rect::from_min_size(whole.min + size(width * i as f32, 0.0), size(width, whole.height()));
         let response = ui.interact(rect, ui.scope_id().with(name), Sense::click());
         let on = settings.mode == mode;
@@ -616,48 +635,53 @@ fn graphics(ui: &mut Ui, settings: &mut Settings, reset: bool) {
     }
     let reds = [original.red, [0xb3, 0x27, 0x1f], [0xe0, 0x86, 0x2f], [0xc2, 0x41, 0x7c]];
     let blues = [original.blue, [0x1c, 0x35, 0x68], [0x2f, 0x9c, 0x9c], [0x7a, 0x63, 0xc9]];
-    clean::color(ui, &mut look.red, &reds, "Equipo rojo");
-    clean::color(ui, &mut look.blue, &blues, "Equipo azul");
-    toggle(ui, &mut look.room_colors, "Usar los colores de la sala", "Si la sala viste a los equipos, manda ella");
+    clean::color(ui, &mut look.red, &reds, t("Equipo rojo"));
+    clean::color(ui, &mut look.blue, &blues, t("Equipo azul"));
+    toggle(
+        ui,
+        &mut look.room_colors,
+        t("Usar los colores de la sala"),
+        t("Si la sala viste a los equipos, manda ella"),
+    );
     let mut own = look.grass.is_some();
-    toggle(ui, &mut own, "Césped de otro color", "");
+    toggle(ui, &mut own, t("Césped de otro color"), "");
     if own != look.grass.is_some() {
         look.grass = own.then_some([0x4f, 0x8a, 0x58]);
     }
     if let Some(grass) = &mut look.grass {
         let ready = [[0x4f, 0x8a, 0x58], [0x71, 0x8c, 0x5a], [0x2f, 0x5b, 0x44], [0x3d, 0x5a, 0x80]];
-        clean::color(ui, grass, &ready, "Color del césped");
+        clean::color(ui, grass, &ready, t("Color del césped"));
     }
-    percent(ui, &mut look.stripes, 0.0..=1.0, "Franjas del césped", "");
+    percent(ui, &mut look.stripes, 0.0..=1.0, t("Franjas del césped"), "");
     if look.stripes > 0.0 {
-        slider(ui, Slider::new(&mut look.stripe_width, STRIPE).fixed_decimals(0), "Ancho de franja", "");
+        slider(ui, Slider::new(&mut look.stripe_width, STRIPE).fixed_decimals(0), t("Ancho de franja"), "");
     }
-    percent(ui, &mut look.ring, 0.0..=1.0, "Tu aro", "El que marca a tu jugador");
-    toggle(ui, &mut look.names, "Nombres", "");
+    percent(ui, &mut look.ring, 0.0..=1.0, t("Tu aro"), t("El que marca a tu jugador"));
+    toggle(ui, &mut look.names, t("Nombres"), "");
     if look.names {
-        toggle(ui, &mut look.own_name, "También el tuyo", "");
-        slider(ui, Slider::new(&mut look.name_size, NAME_SIZE).fixed_decimals(0), "Tamaño del nombre", "");
+        toggle(ui, &mut look.own_name, t("También el tuyo"), "");
+        slider(ui, Slider::new(&mut look.name_size, NAME_SIZE).fixed_decimals(0), t("Tamaño del nombre"), "");
     }
-    toggle(ui, &mut look.avatars, "Avatares", "");
-    toggle(ui, &mut look.typing, "Globo de quien escribe", "");
-    toggle(ui, &mut look.arrows, "Flechas", "Hacia la pelota y los jugadores que no se ven");
+    toggle(ui, &mut look.avatars, t("Avatares"), "");
+    toggle(ui, &mut look.typing, t("Globo de quien escribe"), "");
+    toggle(ui, &mut look.arrows, t("Flechas"), t("Hacia la pelota y los jugadores que no se ven"));
     if reset {
         restore(ui, settings);
     }
-    ui.weak("Cada modo recuerda lo suyo.");
+    ui.weak(t("Cada modo recuerda lo suyo."));
 }
 
 /// Lo que solo tiene el modo experimental.
 fn volume(ui: &mut Ui, depth: &mut Depth) {
-    let styles = STYLES.map(|(name, style)| (style, name));
-    choice(ui, depth, &styles, "Estilo", "");
+    let styles = STYLES.map(|(name, style)| (style, t(name)));
+    choice(ui, depth, &styles, t("Estilo"), "");
     let open = |ui: &mut Ui| {
         for (_, name, value) in depth.values() {
-            let help = if name == "Inclinar la cámara" { "Inclinada, las distancias engañan" } else { "" };
+            let help = if name == t("Inclinar la cámara") { t("Inclinada, las distancias engañan") } else { "" };
             percent(ui, value, 0.0..=1.0, name, help);
         }
     };
-    let title = RichText::new("Afinar el estilo").font(strong(16.0)).color(QUIET);
+    let title = RichText::new(t("Afinar el estilo")).font(strong(16.0)).color(QUIET);
     CollapsingHeader::new(title).id_salt("estilo").show_unindented(ui, open);
 }
 

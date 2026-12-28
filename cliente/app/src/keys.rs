@@ -1,5 +1,6 @@
 //! Teclas de juego. Se miran por su posición, para que valgan en cualquier idioma de teclado.
 
+use idiomas::{t, tr};
 use nucleo::room::input;
 use winit::keyboard::KeyCode;
 
@@ -122,15 +123,15 @@ pub fn label(key: KeyCode) -> String {
         KeyCode::ArrowDown => "↓",
         KeyCode::ArrowLeft => "←",
         KeyCode::ArrowRight => "→",
-        KeyCode::Space => "Espacio",
-        KeyCode::ControlLeft => "Ctrl izq.",
-        KeyCode::ControlRight => "Ctrl der.",
-        KeyCode::ShiftLeft => "Mayús izq.",
-        KeyCode::ShiftRight => "Mayús der.",
+        KeyCode::Space => t("Espacio"),
+        KeyCode::ControlLeft => t("Ctrl izq."),
+        KeyCode::ControlRight => t("Ctrl der."),
+        KeyCode::ShiftLeft => t("Mayús izq."),
+        KeyCode::ShiftRight => t("Mayús der."),
         KeyCode::AltLeft => "Alt",
         KeyCode::AltRight => "Alt Gr",
         KeyCode::Tab => "Tab",
-        KeyCode::Backspace => "Retroceso",
+        KeyCode::Backspace => t("Retroceso"),
         _ => "",
     };
     if !known.is_empty() {
@@ -138,7 +139,7 @@ pub fn label(key: KeyCode) -> String {
     }
     match name.strip_prefix("Key").or(name.strip_prefix("Digit")) {
         Some(short) => short.into(),
-        None => name.strip_prefix("Numpad").map(|n| format!("Num {n}")).unwrap_or(name),
+        None => name.strip_prefix("Numpad").map(|n| tr!("Num {}", n)).unwrap_or(name),
     }
 }
 

@@ -40,6 +40,7 @@ mod sound;
 mod system;
 mod theme;
 
+use idiomas::t;
 use std::{
     panic::{self, AssertUnwindSafe, catch_unwind},
     sync::{
@@ -55,20 +56,23 @@ use checkup::{Boost, Drawing};
 use red::session::{RoomId, Servers, Session};
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalSize},
     event::{ElementState, Ime, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{KeyCode, PhysicalKey},
-    platform::windows::EventLoopBuilderExtWindows,
-    window::{Window, WindowId},
+    platform::windows::{EventLoopBuilderExtWindows, IconExtWindows, WindowAttributesExtWindows},
+    window::{Icon, Window, WindowId},
 };
 
 use keys::{Controls, Keys};
 use music::Music;
 use render::{Message, Meter, percentile};
 
+/// Cómo se llama el programa.
+const NAME: &str = "PdP HaxApp";
+
 /// Entrar directamente en una sala de este PC, sin leer ni guardar nada. Solo para pruebas:
-///   haxball-cliente --prueba PUERTO [SEGUNDOS] [--crear]
+///   pdp-haxapp --prueba PUERTO [SEGUNDOS] [--crear]
 /// Con segundos, pulsa teclas sola, escribe las medidas y se cierra. Con --crear, la sala es propia.
 #[derive(Clone)]
 pub struct Trial {
@@ -307,8 +311,12 @@ impl ApplicationHandler for App {
         if self.window.is_some() {
             return;
         }
+        // El 1 es el icono que `build.rs` mete en el programa. Sin él, Windows pone el suyo.
+        let icon = |side| Icon::from_resource(1, Some(PhysicalSize::new(side, side))).ok();
         let attributes = Window::default_attributes()
-            .with_title("HaxBall · cliente de Luih (no oficial)")
+            .with_title(NAME)
+            .with_window_icon(icon(32))
+            .with_taskbar_icon(icon(256))
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_min_inner_size(LogicalSize::new(640.0, 420.0))
             // Aparece con la primera imagen, sin un parpadeo blanco.
@@ -330,7 +338,7 @@ impl ApplicationHandler for App {
         let thread = thread::spawn(move || {
             // Sin esto, un fallo aquí dejaría la ventana congelada y nadie sabría por qué.
             let drawn = catch_unwind(AssertUnwindSafe(|| render::run(&thread_window, target, shared, &messages)));
-            let broken = "El programa falló al dibujar y se ha cerrado. Queda apuntado en diagnostico.txt";
+            let broken = t("El programa falló al dibujar y se ha cerrado. Queda apuntado en diagnostico.txt");
             if let Err(error) = drawn.unwrap_or_else(|_| Err(broken.into())) {
                 *lock(&problem) = Some(error);
             }

@@ -1,5 +1,6 @@
 //! Las salas en el menú limpio: la lista, el detalle de la elegida y entrar con un enlace.
 
+use idiomas::{t, tr};
 use std::time::Duration;
 
 use egui::{
@@ -86,7 +87,7 @@ const COUNTRIES: [(&str, &str); 62] = [
 
 fn country(flag: &str) -> String {
     let flag = flag.trim().to_lowercase();
-    COUNTRIES.iter().find(|(code, _)| *code == flag).map_or_else(|| flag.to_uppercase(), |(_, name)| (*name).into())
+    COUNTRIES.iter().find(|(code, _)| *code == flag).map_or_else(|| flag.to_uppercase(), |(_, name)| t(name).into())
 }
 
 fn kilometers(row: &Row) -> Option<String> {
@@ -97,8 +98,8 @@ fn kilometers(row: &Row) -> Option<String> {
 fn whereabouts(row: &Row) -> String {
     match (country(&row.room.flag), kilometers(row)) {
         (country, None) => country,
-        (country, Some(km)) if country.is_empty() => format!("a {km}"),
-        (country, Some(km)) => format!("{country}, a {km}"),
+        (country, Some(km)) if country.is_empty() => tr!("a {}", km),
+        (country, Some(km)) => tr!("{}, a {}", country, km),
     }
 }
 
@@ -113,54 +114,55 @@ impl Lobby {
     pub fn featured(&mut self, settings: &Settings) -> Featured {
         self.receive();
         let open = self.rows.iter().filter(|r| r.room.version == VERSION).count();
-        let count = if open == 0 { String::new() } else { format!("\nHay {open} salas abiertas ahora mismo.") };
+        let count =
+            if open == 0 { String::new() } else { format!("\n{}", tr!("Hay {} salas abiertas ahora mismo.", open)) };
         let inside = |row: &Row| {
             let place = whereabouts(row);
             let place = if place.is_empty() { place } else { format!(", {place}") };
-            format!("{} de {} jugadores{place}.{count}", row.room.players, row.room.max_players)
+            tr!("{} de {} jugadores{}.{}", row.room.players, row.room.max_players, place, count)
         };
         if let Some(last) = &settings.last_room {
             if let Some(row) = self.find_last(last) {
                 let full = row.room.players >= row.room.max_players;
                 let choice = self.enter(&row.room.id);
                 let state = match (&choice, full) {
-                    (None, _) => "Ahora usa otra versión de HaxBall. ",
-                    (_, true) => "Está llena: ",
+                    (None, _) => t("Ahora usa otra versión de HaxBall."),
+                    (_, true) => t("Está llena:"),
                     _ => "",
                 };
                 return Featured {
-                    title: format!("Vuelve a {}", row.title),
-                    detail: format!("{state}{}", inside(row)),
-                    button: choice.map(|choice| ("Volver a entrar", choice)),
+                    title: tr!("Vuelve a {}", row.title),
+                    detail: format!("{state} {}", inside(row)).trim_start().to_owned(),
+                    button: choice.map(|choice| (t("Volver a entrar"), choice)),
                 };
             }
             let known = if self.loading.is_some() {
-                "Buscándola en la lista…"
+                t("Buscándola en la lista…")
             } else if let (Some(problem), true) = (&self.problem, self.rows.is_empty()) {
                 problem
             } else {
-                "Ya no está en la lista pública, pero puede seguir abierta."
+                t("Ya no está en la lista pública, pero puede seguir abierta.")
             };
-            let name = if last.name.is_empty() { "la sala privada".into() } else { title(&last.name) };
+            let name = if last.name.is_empty() { t("la sala privada").into() } else { title(&last.name) };
             return Featured {
-                title: format!("Vuelve a {name}"),
+                title: tr!("Vuelve a {}", name),
                 detail: format!("{known}{count}"),
-                button: Some(("Volver a entrar", Choice::Link(last.id.clone()))),
+                button: Some((t("Volver a entrar"), Choice::Link(last.id.clone()))),
             };
         }
         if let Some(row) = self.suggestion() {
             return Featured {
                 title: row.title.clone(),
-                detail: format!("La sala con gente más cercana: {}", inside(row)),
-                button: self.enter(&row.room.id).map(|choice| ("Entrar a jugar", choice)),
+                detail: tr!("La sala con gente más cercana: {}", inside(row)),
+                button: self.enter(&row.room.id).map(|choice| (t("Entrar a jugar"), choice)),
             };
         }
         let detail = match (&self.problem, self.loading.is_some()) {
-            (_, true) => "Pidiendo la lista de salas…",
+            (_, true) => t("Pidiendo la lista de salas…"),
             (Some(problem), _) => problem,
-            _ => "Crea una sala o entra con un enlace.",
+            _ => t("Crea una sala o entra con un enlace."),
         };
-        Featured { title: "A jugar".into(), detail: detail.into(), button: None }
+        Featured { title: t("A jugar").into(), detail: detail.into(), button: None }
     }
 
     /// La lista y la sala elegida. `keys` dice si el teclado es para ella.
@@ -175,9 +177,9 @@ impl Lobby {
         self.receive();
         self.only_favorites = favorites;
         ui.scope_builder(UiBuilder::new().max_rect(plan.top), |ui| {
-            let edit = TextEdit::singleline(&mut self.search).hint_text("Buscar por nombre");
+            let edit = TextEdit::singleline(&mut self.search).hint_text(t("Buscar por nombre"));
             let edit = edit.margin(egui::Margin::symmetric(18, 10)).desired_width(plan.top.width());
-            ui.add(edit).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Buscar"));
+            ui.add(edit).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Buscar")));
         });
         let filters = plan.main.with_max_y(plan.main.top() + 28.0);
         ui.scope_builder(UiBuilder::new().max_rect(filters), |ui| filters_row(ui, settings));
@@ -234,7 +236,7 @@ impl Lobby {
                 let old = self.updated.is_none_or(|at| at.elapsed() >= REFRESH);
                 if self.loading.is_some() {
                     ui.add(egui::Spinner::new().size(18.0).color(QUIET));
-                } else if ui.add_enabled_ui(old, |ui| word(ui, "Actualizar", old, strong(15.5))).inner.clicked() {
+                } else if ui.add_enabled_ui(old, |ui| word(ui, t("Actualizar"), old, strong(15.5))).inner.clicked() {
                     self.refresh(ui.ctx());
                 }
                 ui.add_space(6.0);
@@ -243,8 +245,8 @@ impl Lobby {
                     (Some(_), _) if self.rows.is_empty() => (String::new(), QUIET),
                     (Some(problem), _) => (problem.clone(), BAD),
                     (None, Some(_)) if plan.narrow => (String::new(), QUIET),
-                    (None, Some(ago)) if shown == 1 => (format!("1 sala, hace {ago}"), QUIET),
-                    (None, Some(ago)) => (format!("{shown} salas, hace {ago}"), QUIET),
+                    (None, Some(ago)) if shown == 1 => (tr!("1 sala, hace {}", ago), QUIET),
+                    (None, Some(ago)) => (tr!("{} salas, hace {}", shown, ago), QUIET),
                     _ => (String::new(), QUIET),
                 };
                 ui.add(egui::Label::new(RichText::new(news).font(text(15.5)).color(color)).truncate());
@@ -282,7 +284,7 @@ impl Lobby {
                 if rows.is_empty() {
                     ui.add_space(20.0);
                     if self.only_favorites && !self.rows.is_empty() && self.search.is_empty() {
-                        ui.weak("Ninguna de tus favoritas está abierta. Se marcan con la estrella de la lista.");
+                        ui.weak(t("Ninguna de tus favoritas está abierta. Se marcan con la estrella de la lista."));
                     } else {
                         self.empty(ui);
                     }
@@ -298,7 +300,7 @@ impl Lobby {
         let row = self.rows.iter().find(|r| r.room.id == *id)?;
         let room = &row.room;
         let mut click = None;
-        clean::figure(ui, &room.players.to_string(), &format!("de {}", room.max_players));
+        clean::figure(ui, &room.players.to_string(), &tr!("de {}", room.max_players));
         let (shown, taken, step) = seats(room.players, room.max_players, ui.available_width());
         let lines = shown.div_ceil(((ui.available_width() / step) as usize).max(1));
         let (dots, _) = ui.allocate_exact_size(size(ui.available_width(), step * lines.max(1) as f32), Sense::hover());
@@ -311,26 +313,26 @@ impl Lobby {
         ui.add_space(6.0);
         let compatible = room.version == VERSION;
         let last = settings.last_room.as_ref().filter(|last| last.name == room.name).and_then(|last| last.ping);
-        let ping = last.map(|ping| format!("La última vez tuviste {ping} ms"));
+        let ping = last.map(|ping| tr!("La última vez tuviste {} ms", ping));
         let place = whereabouts(row);
         let lines = [
             (!place.is_empty()).then_some((place, QUIET)),
             ping.map(|ping| (ping, QUIET)),
-            Some((if room.password { "Pide contraseña" } else { "Sin contraseña" }.into(), QUIET)),
-            (room.players >= room.max_players).then(|| ("Está llena".into(), BAD)),
-            (!compatible).then(|| ("Usa otra versión de HaxBall".into(), BAD)),
+            Some((if room.password { t("Pide contraseña") } else { t("Sin contraseña") }.into(), QUIET)),
+            (room.players >= room.max_players).then(|| (t("Está llena").into(), BAD)),
+            (!compatible).then(|| (t("Usa otra versión de HaxBall").into(), BAD)),
         ];
         ui.spacing_mut().item_spacing.y = 5.0;
         for (line, color) in lines.into_iter().flatten() {
             ui.label(RichText::new(line).font(text(16.5)).color(color));
         }
         let favorite = settings.favorites.contains(&room.name);
-        let mark = if favorite { "★ En tus favoritas" } else { "☆ Añadir a favoritas" };
+        let mark = if favorite { t("★ En tus favoritas") } else { t("☆ Añadir a favoritas") };
         if word(ui, mark, favorite, text(16.5)).clicked() {
             click = Some(Click::Star);
         }
         ui.add_space(14.0);
-        if compatible && clean::primary(ui, "Entrar a jugar").clicked() {
+        if compatible && clean::primary(ui, t("Entrar a jugar")).clicked() {
             click = Some(Click::Open);
         }
         click
@@ -341,11 +343,11 @@ impl Lobby {
         // El cursor se pone solo al llegar: si volviera siempre, Esc no saldría de aquí.
         let grab = self.link.is_none();
         let (typed, problem) = self.link.get_or_insert_default();
-        ui.label("Pega el enlace que te pasaron. También vale para salas que no salen en la lista.");
+        ui.label(t("Pega el enlace que te pasaron. También vale para salas que no salen en la lista."));
         ui.add_space(4.0);
         let mut go = link_box(ui, typed, problem, grab);
         ui.add_space(8.0);
-        go |= clean::primary(ui, "Entrar").clicked();
+        go |= clean::primary(ui, t("Entrar")).clicked();
         let room = go.then(|| RoomId::parse(typed)).flatten();
         *problem |= go && room.is_none();
         room.map(Choice::Link)
@@ -371,12 +373,13 @@ fn filters_row(ui: &mut Ui, settings: &mut Settings) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
         for (order, name) in ORDERS {
+            let name = t(name);
             if word(ui, name, settings.order == order, text(15.5)).clicked() {
                 settings.order = order;
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            for (on, name) in [(&mut settings.only_open, "Sin clave"), (&mut settings.only_free, "Con sitio")] {
+            for (on, name) in [(&mut settings.only_open, t("Sin clave")), (&mut settings.only_free, t("Con sitio"))] {
                 if check(ui, *on, name).clicked() {
                     *on = !*on;
                 }
@@ -419,7 +422,7 @@ fn draw(ui: &mut Ui, row: &Row, chosen: bool, favorite: bool, alone: bool) -> Op
 
     let place = Rect::from_center_size(pos2(rect.left() + 9.0, middle), size(26.0, 40.0));
     let mark = ui.interact(place, id.with("favorita"), Sense::click());
-    mark.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, favorite, "Favorita"));
+    mark.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, favorite, t("Favorita")));
     let tone = if favorite { GOLD } else { Color32::from_white_alpha(if mark.hovered() { 230 } else { 60 }) };
     let symbol = if favorite { "★" } else { "☆" };
     painter.text(place.center(), egui::Align2::CENTER_CENTER, symbol, text(17.0), tone);
@@ -430,7 +433,7 @@ fn draw(ui: &mut Ui, row: &Row, chosen: bool, favorite: bool, alone: bool) -> Op
         let button = Rect::from_min_max(pos2(right - 96.0, middle - 19.0), pos2(right, middle + 19.0));
         // En un hueco aparte: no debe empujar las filas de debajo.
         let mut inside = ui.new_child(UiBuilder::new().max_rect(button));
-        let label = RichText::new("Entrar").font(strong(15.5)).color(clean::INK);
+        let label = RichText::new(t("Entrar")).font(strong(15.5)).color(clean::INK);
         open = inside.put(button, egui::Button::new(label).fill(Color32::WHITE).corner_radius(19)).clicked();
     } else {
         let far = kilometers(row).unwrap_or_default();
@@ -438,7 +441,7 @@ fn draw(ui: &mut Ui, row: &Row, chosen: bool, favorite: bool, alone: bool) -> Op
     }
     right -= 102.0;
     let full = room.players >= room.max_players;
-    let count = format!("{} de {}", room.players, room.max_players);
+    let count = tr!("{} de {}", room.players, room.max_players);
     let tone = if full { BAD } else { color };
     let count = painter.text(pos2(right, middle), egui::Align2::RIGHT_CENTER, count, text(16.5), tone);
     right = count.left() - 14.0;
@@ -450,7 +453,7 @@ fn draw(ui: &mut Ui, row: &Row, chosen: bool, favorite: bool, alone: bool) -> Op
     let name =
         names.find(|name| !name.elided).unwrap_or_else(|| clipped(ui, &row.title, strong(18.0), color, right - left));
     let mut about = country(&room.flag);
-    for (when, what) in [(room.password, "con contraseña"), (!compatible, "otra versión de HaxBall")] {
+    for (when, what) in [(room.password, t("con contraseña")), (!compatible, t("otra versión de HaxBall"))] {
         if when {
             about = if about.is_empty() { what.into() } else { format!("{about}, {what}") };
         }

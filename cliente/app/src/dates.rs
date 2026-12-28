@@ -1,5 +1,7 @@
 //! Cuándo se grabó cada replay. Las fechas son milisegundos en la hora de aquí, sin zona horaria.
 
+use idiomas::t;
+
 const DAY: i64 = 24 * 60 * 60 * 1000;
 const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 /// El 1 de enero de 1970 fue jueves.
@@ -55,12 +57,12 @@ pub fn from_name(name: &str) -> Option<(i64, &str)> {
 pub fn spoken(date: i64, now: i64) -> String {
     let (day, today) = (date.div_euclid(DAY), now.div_euclid(DAY));
     match today - day {
-        0 => "Hoy".into(),
-        1 => "Ayer".into(),
-        2..=6 => WEEK[day.rem_euclid(7) as usize].into(),
+        0 => t("Hoy").into(),
+        1 => t("Ayer").into(),
+        2..=6 => t(WEEK[day.rem_euclid(7) as usize]).into(),
         _ => {
             let (year, month, day) = calendar(day);
-            let month = MONTHS[month as usize - 1];
+            let month = t(MONTHS[month as usize - 1]);
             if year == calendar(today).0 { format!("{day} {month}") } else { format!("{day} {month} {year}") }
         }
     }

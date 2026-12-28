@@ -1,5 +1,6 @@
 //! Los marcadores. Cada uno es una lista de celdas: aquí no hay imágenes ni logotipos de nadie.
 
+use idiomas::{t, tr};
 use std::sync::Arc;
 
 use egui::{
@@ -68,7 +69,7 @@ pub const STYLES: [(Style, &str, &str); 18] = [
 
 impl Style {
     pub fn name(self) -> &'static str {
-        STYLES.iter().find(|(style, ..)| *style == self).map_or("", |(.., name)| name)
+        STYLES.iter().find(|(style, ..)| *style == self).map_or("", |(.., name)| t(name))
     }
 
     pub fn is_league(self) -> bool {
@@ -175,7 +176,7 @@ impl Board {
 
     pub fn name(&self, team: usize) -> &str {
         let name = self.names[team].trim();
-        if name.is_empty() { NAMES[team] } else { name }
+        if name.is_empty() { t(NAMES[team]) } else { name }
     }
 
     /// Los colores, con los del equipo donde no se ha elegido otro.
@@ -791,19 +792,22 @@ pub fn announce(
 fn words(board: &Board, goal: &Goal, short: bool) -> (String, String) {
     let Some((name, assist)) = goal.author else {
         let own = !board.names[goal.team].trim().is_empty();
-        let team =
-            if own { format!("de {}", board.name(goal.team)) } else { ["del rojo", "del azul"][goal.team].into() };
-        return (format!("Gol {team}").to_uppercase(), String::new());
+        let team = if own {
+            tr!("Gol de {}", board.name(goal.team))
+        } else {
+            t(["Gol del rojo", "Gol del azul"][goal.team]).into()
+        };
+        return (team.to_uppercase(), String::new());
     };
-    let help = assist.map(|name| format!("{} {name}", if short { "Asist." } else { "Asistencia de" }));
-    (format!("Gol de {name}").to_uppercase(), help.unwrap_or_default())
+    let help = assist.map(|name| format!("{} {name}", if short { t("Asist.") } else { t("Asistencia de") }));
+    (tr!("Gol de {}", name).to_uppercase(), help.unwrap_or_default())
 }
 
 /// El rótulo de tiempo extra, debajo del marcador. Devuelve hasta dónde llega.
 pub fn extra(painter: &Painter, above: Rect, scale: f32) -> Rect {
     let rect = Rect::from_center_size(above.center_bottom() + size(0.0, 13.0 * scale), size(112.0, 20.0) * scale);
     painter.rect_filled(rect, 4.0 * scale, INK);
-    painter.text(rect.center(), Align2::CENTER_CENTER, "TIEMPO EXTRA", clean::narrow(14.0 * scale), hex(0xffdb72));
+    painter.text(rect.center(), Align2::CENTER_CENTER, t("TIEMPO EXTRA"), clean::narrow(14.0 * scale), hex(0xffdb72));
     above.with_max_y(rect.bottom())
 }
 

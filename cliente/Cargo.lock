@@ -90,8 +90,9 @@ dependencies = [
 
 [[package]]
 name = "analisis"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
+ "idiomas",
  "miniz_oxide 0.8.9",
  "nucleo",
  "replays",
@@ -128,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "analisis",
  "cpal",
@@ -138,6 +139,7 @@ dependencies = [
  "egui_glow",
  "glow",
  "glutin",
+ "idiomas",
  "image",
  "keyring",
  "nucleo",
@@ -152,6 +154,7 @@ dependencies = [
  "windows-numerics",
  "windows-sys 0.61.2",
  "winit",
+ "winresource",
 ]
 
 [[package]]
@@ -1522,6 +1525,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "idiomas"
+version = "1.0.0"
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1897,8 +1904,9 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
+ "idiomas",
  "libm",
  "miniz_oxide 0.8.9",
 ]
@@ -2782,10 +2790,11 @@ dependencies = [
 
 [[package]]
 name = "red"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "data-encoding",
  "getrandom 0.4.4",
+ "idiomas",
  "miniz_oxide 0.8.9",
  "native-tls",
  "nucleo",
@@ -2842,7 +2851,7 @@ checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
 
 [[package]]
 name = "replays"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "nucleo",
@@ -4395,6 +4404,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
 ]
 
 [[package]]

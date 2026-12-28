@@ -4,6 +4,7 @@ use egui::{
     Align, Align2, Color32, FontId, Id, Key, Label, LayerId, Layout, Margin, Modifiers, Order, Pos2, Rect, RichText,
     ScrollArea, TextEdit, Ui, text::CCursor, vec2 as size,
 };
+use idiomas::{t, tr};
 use nucleo::{event::Action, room::TeamColors, stadium::Team};
 use red::sync::EXTRAPOLATION;
 
@@ -72,7 +73,7 @@ pub fn parse(text: &str) -> Option<Entry> {
         ("extrapolation", Some(ms)) if ms.parse().is_ok_and(|ms: i32| EXTRAPOLATION.contains(&ms)) => {
             Entry::Extrapolation(ms.parse().unwrap_or(0))
         }
-        ("extrapolation", _) => Entry::Explain(format!(
+        ("extrapolation", _) => Entry::Explain(tr!(
             "Escribe /extrapolation y un número entre {} y {}",
             EXTRAPOLATION.start(),
             EXTRAPOLATION.end()
@@ -85,22 +86,23 @@ pub fn parse(text: &str) -> Option<Entry> {
         ("clear_bans", _) => Entry::ClearBans,
         ("recaptcha", Some("on")) => Entry::Captcha(true),
         ("recaptcha", Some("off")) => Entry::Captcha(false),
-        ("recaptcha", _) => explain("Escribe /recaptcha on o /recaptcha off"),
+        ("recaptcha", _) => explain(t("Escribe /recaptcha on o /recaptcha off")),
         ("store", _) => Entry::SaveMap,
         ("kick_ratelimit", first) => {
             let numbers: Vec<i32> = first.into_iter().chain(words).filter_map(|n| n.parse().ok()).collect();
             match numbers[..] {
                 [min, rate, burst] => Entry::Admin(Action::SetKickRate { min, rate, burst }),
-                _ => explain("Escribe /kick_ratelimit y tres números: mínimo, ritmo y ráfaga. Por ejemplo, 2 0 1"),
+                _ => explain(t("Escribe /kick_ratelimit y tres números: mínimo, ritmo y ráfaga. Por ejemplo, 2 0 1")),
             }
         }
-        ("colors", team) => colors(team, &words.collect::<Vec<_>>())
-            .map_or_else(|| explain("Escribe /colors red 60 FFFFFF E56E56 AA3322, o /colors red clear"), Entry::Admin),
-        // Como en la web, lo que empieza por / no llega a la sala: un error no se cuela en el chat.
-        _ => explain(
-            "Comandos: /avatar 10 · /clear_avatar · /extrapolation 20 · /store · /colors · /kick_ratelimit · \
-             /set_password · /clear_password · /clear_bans · /recaptcha",
+        ("colors", team) => colors(team, &words.collect::<Vec<_>>()).map_or_else(
+            || explain(t("Escribe /colors red 60 FFFFFF E56E56 AA3322, o /colors red clear")),
+            Entry::Admin,
         ),
+        // Como en la web, lo que empieza por / no llega a la sala: un error no se cuela en el chat.
+        _ => explain(t(
+            "Comandos: /avatar 10 · /clear_avatar · /extrapolation 20 · /store · /colors · /kick_ratelimit · /set_password · /clear_password · /clear_bans · /recaptcha",
+        )),
     })
 }
 

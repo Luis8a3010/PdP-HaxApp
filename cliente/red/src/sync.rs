@@ -6,6 +6,7 @@
 //!
 //! Este módulo no usa la red ni el reloj: recibe bytes y la hora en milisegundos.
 
+use idiomas::{t, tr};
 use std::{
     collections::VecDeque,
     fmt,
@@ -75,11 +76,11 @@ impl From<Malformed> for Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::Protocol => f.write_str("La sala mandó datos que esta versión no entiende"),
+            Self::Protocol => f.write_str(t("La sala mandó datos que esta versión no entiende")),
             Self::Kicked { reason, ban, by } => {
-                f.write_str(if *ban { "Te han vetado de la sala" } else { "Te han expulsado de la sala" })?;
+                f.write_str(if *ban { t("Te han vetado de la sala") } else { t("Te han expulsado de la sala") })?;
                 if !by.is_empty() {
-                    write!(f, ", por {by}")?;
+                    f.write_str(&tr!(", por {}", by))?;
                 }
                 if reason.is_empty() { Ok(()) } else { write!(f, ": {reason}") }
             }

@@ -1,6 +1,7 @@
 //! Abre OpenGL en el hilo de dibujo.
 #![allow(unsafe_code)]
 
+use idiomas::t;
 use std::{ffi::CString, num::NonZeroU32, sync::Arc};
 
 use glow::HasContext;
@@ -29,7 +30,7 @@ impl Target {
     pub fn new(window: &Window) -> Result<Self, Failure> {
         match window.window_handle()?.as_raw() {
             RawWindowHandle::Win32(handle) => Ok(Self { window: handle.hwnd, instance: handle.hinstance }),
-            _ => Err("solo funciona en Windows".into()),
+            _ => Err(t("solo funciona en Windows").into()),
         }
     }
 }
@@ -72,7 +73,7 @@ impl Gl {
             let config = display
                 .find_configs(template)?
                 .min_by_key(|c| (c.num_samples(), c.depth_size(), c.stencil_size()))
-                .ok_or("sin OpenGL")?;
+                .ok_or(t("sin OpenGL"))?;
             let context = display.create_context(&config, &ContextAttributesBuilder::new().build(Some(window)))?;
             let attributes = SurfaceAttributesBuilder::<WindowSurface>::new().build(window, width, height);
             let surface = display.create_window_surface(&config, &attributes)?;

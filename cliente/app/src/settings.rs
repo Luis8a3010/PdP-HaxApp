@@ -1,5 +1,6 @@
 //! Lo que se recuerda entre una vez y otra. Las claves van aparte, cifradas por Windows.
 
+use idiomas::{Language, t, tr};
 use std::{fs, path::PathBuf};
 
 use analisis::evolution::same_nick;
@@ -14,6 +15,7 @@ use crate::{
     look::{Look, MODES, Mode},
     music::{Press, Taste},
     skin::Wardrobe,
+    system,
 };
 
 pub const MAX_NICK: usize = 25;
@@ -104,6 +106,7 @@ pub struct Settings {
     pub chat_wide: bool,
     /// El monitor de conexión, encima del ping.
     pub monitor: bool,
+    pub language: Language,
     pub menu: Menu,
     pub mode: Mode,
     /// Un aspecto por modo, en el orden de `MODES`.
@@ -151,6 +154,7 @@ impl Default for Settings {
             chat_opacity: 0.8,
             chat_wide: false,
             monitor: false,
+            language: Language::Spanish,
             menu: Menu::Clean,
             mode: Mode::Classic,
             looks: MODES.map(|(mode, ..)| Look::new(mode)),
@@ -204,7 +208,11 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        Self::path().and_then(|path| fs::read_to_string(path).ok()).map(|text| Self::parse(&text)).unwrap_or_default()
+        match Self::path().map(fs::read_to_string) {
+            Some(Ok(text)) => Self::parse(&text),
+            // La primera vez, el idioma de Windows.
+            _ => Self { language: system::language(), ..Self::default() },
+        }
     }
 
     pub fn profile(&self) -> &Profile {
@@ -245,8 +253,8 @@ impl Settings {
     pub fn name_room(&mut self) {
         if self.room_name.trim().is_empty() {
             self.room_name = match self.profile().nick.trim() {
-                "" => "Mi sala".into(),
-                nick => format!("Sala de {nick}"),
+                "" => t("Mi sala").into(),
+                nick => tr!("Sala de {}", nick),
             };
         }
     }
@@ -284,6 +292,9 @@ impl Settings {
         flag(&value["chat_ancho"], &mut s.chat_wide);
         flag(&value["monitor"], &mut s.monitor);
         // Antes se guardaba como "menu", pero sin distinguir a quien eligió el clásico de quien lo tenía de serie.
+        if let Some(code) = value["idioma"].as_str() {
+            s.language = Language::of(code);
+        }
         if let Some((menu, ..)) = MENUS.iter().find(|(_, name, _)| value["inicio"] == *name) {
             s.menu = *menu;
         }
@@ -377,6 +388,7 @@ impl Settings {
         put("opacidad_chat", self.chat_opacity.into());
         put("chat_ancho", self.chat_wide.into());
         put("monitor", self.monitor.into());
+        put("idioma", self.language.code().into());
         put("inicio", MENUS[self.menu as usize].1.into());
         if let Some(last) = &self.last_room {
             put("ultima_sala", json!({ "id": last.id.as_str(), "nombre": last.name, "ping": last.ping }));
@@ -531,6 +543,7 @@ mod tests {
             chat_focus_height: 220.0,
             chat_wide: true,
             monitor: true,
+            language: Language::Portuguese,
             menu: Menu::Classic,
             last_room: Some(LastRoom {
                 id: RoomId::parse("sala-de-ayer").unwrap(),

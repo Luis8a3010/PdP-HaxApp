@@ -1,5 +1,6 @@
 //! El menú limpio: los apartados como texto grande sobre la cancha, y lo de dentro de cada uno.
 
+use idiomas::{t, tr};
 use std::{path::Path, sync::atomic::Ordering};
 
 use egui::{
@@ -147,7 +148,7 @@ impl Menu {
             let step = usize::from(pressed(Key::ArrowDown)) + (HOME.len() - 1) * usize::from(pressed(Key::ArrowUp));
             self.at = (self.at + step) % HOME.len();
         }
-        ui.painter().text(plan.left, egui::Align2::LEFT_CENTER, "Cliente de HaxBall", strong(16.0), QUIET);
+        ui.painter().text(plan.left, egui::Align2::LEFT_CENTER, crate::NAME, strong(16.0), QUIET);
         let mut choice = None;
         let profile = around.settings.profile();
         if clean::me(ui, plan.right, &profile.nick, &profile.avatar).clicked() {
@@ -164,7 +165,7 @@ impl Menu {
             let over = ((at.y - nav.top()) / step) as usize;
             self.at = if over < HOME.len() { over } else { self.at };
         }
-        let clicked = clean::nav(ui, nav, &HOME, self.at, [big * 0.66, big], step);
+        let clicked = clean::nav(ui, nav, &HOME.map(t), self.at, [big * 0.66, big], step);
         if let Some(at) = clicked.or((keys && tapped(ui, Key::Enter)).then_some(self.at)) {
             self.at = at;
             match at {
@@ -187,7 +188,7 @@ impl Menu {
         let mut inside = ui.new_child(builder);
         inside.set_clip_rect(place.expand(6.0).with_max_x(area.right()).intersect(ui.clip_rect()));
         choice = self.showcase(&mut inside, around).or(choice);
-        clean::foot(ui, plan.foot, &[("Enter", "Entrar"), ("↑ ↓", "Moverte")]);
+        clean::foot(ui, plan.foot, &[("Enter", t("Elegir")), ("↑ ↓", t("Moverte"))]);
         choice
     }
 
@@ -201,35 +202,38 @@ impl Menu {
             }
             1 => {
                 let Story { title, detail, game } = self.analysis.story(around.settings);
-                let button = if game { ("Ver la partida", Action::Watch) } else { ("Abrir replays", Action::Sources) };
+                let button =
+                    if game { (t("Ver la partida"), Action::Watch) } else { (t("Abrir replays"), Action::Sources) };
                 Showcase { title, detail, button: Some(button) }
             }
             2 => Showcase {
-                title: around.settings.wardrobe.own.as_ref().map_or("Sin skin", |wear| wear.design.name()).into(),
-                detail: "Camisetas, materiales, escudos o tu propia imagen. Solo las ves tú.".into(),
+                title: around.settings.wardrobe.own.as_ref().map_or(t("Sin skin"), |wear| wear.design.name()).into(),
+                detail: t("Camisetas, materiales, escudos o tu propia imagen. Solo las ves tú.").into(),
                 button: None,
             },
             3 => Showcase {
                 title: around.settings.board.style.name().into(),
-                detail: "El diseño, los nombres, los colores y el aviso de gol.".into(),
+                detail: t("El diseño, los nombres, los colores y el aviso de gol.").into(),
                 button: None,
             },
             4 => {
                 let song = around.shared.music.now().song.clone();
                 Showcase {
-                    title: song.as_ref().map_or("No suena nada".into(), |song| song.title.clone()),
+                    title: song.as_ref().map_or(t("No suena nada").into(), |song| song.title.clone()),
                     detail: song.as_ref().map(view::credits).filter(|text| !text.is_empty()).unwrap_or_else(|| {
-                        "Lo que suene en Spotify, en el navegador o en otro programa, y tus canciones.".into()
+                        t("Lo que suene en Spotify, en el navegador o en otro programa, y tus canciones.").into()
                     }),
                     button: None,
                 }
             }
             5 => Showcase {
-                title: "Personalizado".into(),
-                detail: "Gráficos, teclas, sonido, conexión y tu perfil.".into(),
+                title: t("Personalizado").into(),
+                detail: t("Gráficos, teclas, sonido, conexión y tu perfil.").into(),
                 button: None,
             },
-            _ => Showcase { title: "Hasta la próxima".into(), detail: "Cierra el programa.".into(), button: None },
+            _ => {
+                Showcase { title: t("Hasta la próxima").into(), detail: t("Cierra el programa.").into(), button: None }
+            }
         }
     }
 
@@ -276,7 +280,7 @@ impl Menu {
     fn play(&mut self, ui: &mut Ui, around: &mut Around, keys: bool) -> Option<Choice> {
         let mut choice = None;
         self.backdrop.inside(ui.painter(), ui.max_rect());
-        let (plan, clicked, back) = frame(ui, around.settings, "Jugar", &PLAY, self.play, &mut choice);
+        let (plan, clicked, back) = frame(ui, around.settings, t("Jugar"), &PLAY.map(t), self.play, &mut choice);
         let mut wanted = clicked;
         if keys {
             // Arriba y abajo son para la lista, así que los apartados cambian a los lados.
@@ -295,11 +299,11 @@ impl Menu {
                 around.settings.name_room();
             }
         }
-        let mut foot = vec![("← →", "Cambiar de apartado"), ("Esc", "Volver")];
+        let mut foot = vec![("← →", t("Cambiar de apartado")), ("Esc", t("Volver"))];
         let form = UiBuilder::new().max_rect(plan.main);
         match self.play {
             0 | 1 => {
-                foot.splice(0..0, [("Enter", "Entrar a la sala"), ("F", "Favorita")]);
+                foot.splice(0..0, [("Enter", t("Entrar a la sala")), ("F", t("Favorita"))]);
                 let favorites = self.play == 1;
                 choice = around.lobby.show_rooms(ui, &plan, around.settings, favorites, keys).or(choice);
             }
@@ -333,8 +337,14 @@ impl Menu {
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width() - 14.0);
                 for (value, name, help, hint, most) in [
-                    (&mut settings.room_name, "Nombre", "", "", MAX_ROOM_NAME),
-                    (&mut self.password, "Contraseña", "No se recuerda para otra vez", "Sin contraseña", MAX_PASSWORD),
+                    (&mut settings.room_name, t("Nombre"), "", "", MAX_ROOM_NAME),
+                    (
+                        &mut self.password,
+                        t("Contraseña"),
+                        t("No se recuerda para otra vez"),
+                        t("Sin contraseña"),
+                        MAX_PASSWORD,
+                    ),
                 ] {
                     row(ui, name, help, 236.0, |ui| {
                         let edit = TextEdit::singleline(value).char_limit(most).hint_text(hint).margin(margin);
@@ -343,17 +353,17 @@ impl Menu {
                         entered |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                     });
                 }
-                slider(ui, Slider::new(&mut settings.room_players, ROOM_PLAYERS), "Plazas", "");
+                slider(ui, Slider::new(&mut settings.room_players, ROOM_PLAYERS), t("Plazas"), "");
                 let who = if settings.room_listed {
-                    "La verá cualquiera, con tu país y una distancia aproximada"
+                    t("La verá cualquiera, con tu país y una distancia aproximada")
                 } else {
-                    "Solo entrará quien tenga el enlace"
+                    t("Solo entrará quien tenga el enlace")
                 };
-                toggle(ui, &mut settings.room_listed, "En la lista pública", who);
-                ui.weak("La sala vive en tu PC: si cierras el programa, se cierra para todos.");
+                toggle(ui, &mut settings.room_listed, t("En la lista pública"), who);
+                ui.weak(t("La sala vive en tu PC: si cierras el programa, se cierra para todos."));
                 ui.add_space(8.0);
                 let ready = !settings.room_name.trim().is_empty();
-                let open = ui.add_enabled_ui(ready, |ui| clean::primary(ui, "Crear sala")).inner.clicked();
+                let open = ui.add_enabled_ui(ready, |ui| clean::primary(ui, t("Crear sala"))).inner.clicked();
                 (ready && (open || entered)).then(|| Choice::Host(std::mem::take(&mut self.password)))
             })
             .inner
@@ -372,7 +382,8 @@ impl Menu {
         let settings = &mut *around.settings;
         if let Some(viewer) = self.analysis.viewer() {
             let title = viewer.title.clone();
-            let (plan, clicked, back) = frame(ui, settings, &title, &analysis::GAME_TABS, viewer.tab, &mut choice);
+            let (plan, clicked, back) =
+                frame(ui, settings, &title, &analysis::GAME_TABS.map(t), viewer.tab, &mut choice);
             if let Some(at) = clicked {
                 viewer.tab = at;
             } else if keys {
@@ -381,8 +392,13 @@ impl Menu {
             if viewer.show(ui, &plan, settings, mask, keys) {
                 choice = Some(Choice::Keep);
             }
-            let watch = [("Espacio", "Pausar"), ("← →", "Saltar 5 segundos"), ("Rueda", "Acercar"), ("Esc", "Volver")];
-            let read = [("↑ ↓", "Cambiar de apartado"), ("Esc", "Volver")];
+            let watch = [
+                (t("Espacio"), t("Pausar")),
+                ("← →", t("Saltar 5 segundos")),
+                (t("Rueda"), t("Acercar")),
+                ("Esc", t("Volver")),
+            ];
+            let read = [("↑ ↓", t("Cambiar de apartado")), ("Esc", t("Volver"))];
             clean::foot(ui, plan.foot, if viewer.tab == 0 { &watch } else { &read });
             if back || escape {
                 self.analysis.close_viewer();
@@ -390,7 +406,7 @@ impl Menu {
             return choice;
         }
         let tab = self.analysis.tab;
-        let (plan, clicked, back) = frame(ui, settings, "Análisis", &analysis::TABS, tab, &mut choice);
+        let (plan, clicked, back) = frame(ui, settings, t("Análisis"), &analysis::TABS.map(t), tab, &mut choice);
         let pressed = |key| keys && ui.input(|i| i.key_pressed(key));
         let step = if pressed(Key::ArrowRight) {
             (tab + 1).min(analysis::TABS.len() - 1)
@@ -403,9 +419,9 @@ impl Menu {
         if self.analysis.show(ui, &plan, settings, around.folder, keys) {
             choice = Some(Choice::Keep);
         }
-        let mut foot = vec![("← →", "Cambiar de apartado"), ("Esc", "Volver")];
+        let mut foot = vec![("← →", t("Cambiar de apartado")), ("Esc", t("Volver"))];
         if tab == 0 {
-            foot.insert(0, ("Enter", "Ver la partida"));
+            foot.insert(0, ("Enter", t("Ver la partida")));
         }
         clean::foot(ui, plan.foot, &foot);
         if back || escape {
@@ -425,23 +441,24 @@ impl Menu {
         let settings = &mut *around.settings;
         let (plan, back) = if skins {
             let tab = self.dresser.skin_tab;
-            let (plan, clicked, back) = frame(ui, settings, "Skins", &dresser::SKIN_TABS, tab, &mut choice);
+            let (plan, clicked, back) = frame(ui, settings, t("Skins"), &dresser::SKIN_TABS.map(t), tab, &mut choice);
             self.dresser.skin_tab = clicked.unwrap_or(tab);
             self.dresser.skins(ui, &plan, settings, keys);
             (plan, back)
         } else {
             let tab = self.dresser.board_tab;
-            let (plan, clicked, back) = frame(ui, settings, "Marcador", &dresser::BOARD_TABS, tab, &mut choice);
+            let (plan, clicked, back) =
+                frame(ui, settings, t("Marcador"), &dresser::BOARD_TABS.map(t), tab, &mut choice);
             self.dresser.board_tab = clicked.unwrap_or(tab);
             self.dresser.boards(ui, &plan, settings, keys);
             (plan, back)
         };
-        let mut foot = vec![("Enter", "Usar"), ("Esc", "Volver")];
+        let mut foot = vec![("Enter", t("Usar")), ("Esc", t("Volver"))];
         let nothing = self.dresser.skin_tab == 3 && !skin::has_picture(ui.ctx());
         if skins && (self.dresser.skin_tab == 4 || nothing) {
             foot.remove(0);
         } else if skins {
-            foot.insert(1, ("N", "Cambiar el número"));
+            foot.insert(1, ("N", t("Cambiar el número")));
         }
         clean::foot(ui, plan.foot, &foot);
         if back || escape {
@@ -457,7 +474,7 @@ impl Menu {
         self.backdrop.inside(ui.painter(), ui.max_rect());
         let keys = keys && !around.shared.capturing.load(Ordering::Relaxed);
         let tab = self.music.tab;
-        let (plan, clicked, back) = frame(ui, around.settings, "Música", &view::TABS, tab, &mut choice);
+        let (plan, clicked, back) = frame(ui, around.settings, t("Música"), &view::TABS.map(t), tab, &mut choice);
         let wanted = clicked.unwrap_or(if keys { moved(ui, tab, view::TABS.len()) } else { tab });
         if wanted != tab {
             self.music.choose(wanted, around.shared);
@@ -466,9 +483,9 @@ impl Menu {
             choice = Some(Choice::Keep);
         }
         let used = |press| around.settings.controls.music.iter().find(|(_, p)| *p == press).map(|(k, _)| label(*k));
-        let named = [(used(Press::Pause), "Pausar"), (used(Press::Next), "Siguiente")];
+        let named = [(used(Press::Pause), t("Pausar")), (used(Press::Next), t("Siguiente"))];
         let mut foot: Vec<_> = named.iter().filter_map(|(key, name)| Some((key.as_deref()?, *name))).collect();
-        foot.push(("Esc", "Volver"));
+        foot.push(("Esc", t("Volver")));
         clean::foot(ui, plan.foot, &foot);
         if back || keys && tapped(ui, Key::Escape) {
             self.page = Page::Home;
@@ -483,7 +500,8 @@ impl Menu {
         let mask = self.backdrop.inside(ui.painter(), ui.max_rect());
         let waiting = around.shared.capturing.load(Ordering::Relaxed);
         let chosen = around.options.chosen();
-        let (plan, clicked, back) = frame(ui, around.settings, "Ajustes", &options::NAMES, chosen, &mut choice);
+        let (plan, clicked, back) =
+            frame(ui, around.settings, t("Ajustes"), &options::NAMES.map(t), chosen, &mut choice);
         if let Some(at) = clicked {
             around.options.choose(at);
         } else if keys && !waiting {
@@ -497,7 +515,7 @@ impl Menu {
         ui.scope_builder(UiBuilder::new().max_rect(plan.main), |ui| {
             around.options.show(ui, around.settings, around.shared, plan.side, mask);
         });
-        clean::foot(ui, plan.foot, &[("↑ ↓", "Cambiar de apartado"), ("Esc", "Guardar y volver")]);
+        clean::foot(ui, plan.foot, &[("↑ ↓", t("Cambiar de apartado")), ("Esc", t("Guardar y volver"))]);
         if back || keys && !waiting && tapped(ui, Key::Escape) {
             self.page = Page::Home;
             around.options.close(around.shared);
@@ -593,14 +611,14 @@ fn draw(painter: &Painter, free: Rect, at: usize, settings: &Settings) {
         }
         5 => {
             let rate = match settings.frame_rate {
-                FrameRate::Screen => "Por defecto".into(),
-                FrameRate::Limit(limit) => format!("Hasta {limit}"),
-                FrameRate::Unlimited => "Sin límite".into(),
+                FrameRate::Screen => t("Por defecto").into(),
+                FrameRate::Limit(limit) => tr!("Hasta {}", limit),
+                FrameRate::Unlimited => t("Sin límite").into(),
             };
             let lines = [
-                (MODES[settings.mode as usize].2.to_owned(), "Gráficos"),
-                (rate, "Imágenes por segundo"),
-                (options::title(profile), "Perfil"),
+                (t(MODES[settings.mode as usize].2).to_owned(), t("Gráficos")),
+                (rate, t("Imágenes por segundo")),
+                (options::title(profile), t("Perfil")),
             ];
             let step = (free.height() / 3.0).min(92.0);
             let points = (free.width() / 13.0).clamp(20.0, 36.0).min(step * 0.42);

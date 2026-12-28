@@ -1,0 +1,2648 @@
+# Todos los textos del programa, de tres en tres: español, inglés y portugués de Brasil.
+# La primera línea es la que va en el código. Los {} son huecos que se rellenan en orden;
+# con {0}, {1}… se pueden cambiar de sitio.
+
+# Sala y administración
+Auto
+Auto
+Auto
+Manda al primer espectador a cada equipo
+Moves the first spectator to each team
+Manda o primeiro espectador para cada time
+Al azar
+Random
+Aleatório
+Mezcla a quienes están en los equipos
+Shuffles the players on the teams
+Mistura quem está nos times
+Abrir
+Open
+Abrir
+Los equipos están cerrados: que cada uno elija el suyo
+Teams are locked: let everyone pick their own
+Os times estão fechados: deixe cada um escolher o seu
+Cerrar
+Lock
+Fechar
+Que nadie cambie de equipo por su cuenta
+Nobody can switch teams on their own
+Ninguém troca de time por conta própria
+Vaciar
+Clear
+Esvaziar
+Pasa a todos a espectadores
+Moves everyone to spectators
+Manda todos para espectadores
+Al rojo
+To red
+Para o vermelho
+A espectadores
+To spectators
+Para espectadores
+Al azul
+To blue
+Para o azul
+Quitar administrador
+Remove admin
+Tirar administrador
+Hacer administrador
+Make admin
+Tornar administrador
+Expulsar…
+Kick…
+Expulsar…
+En tu carpeta de mapas
+In your maps folder
+Na sua pasta de mapas
+Tiempo
+Time
+Tempo
+Goles
+Goals
+Gols
+Sin límite
+No limit
+Sem limite
+Estadio
+Stadium
+Estádio
+Elegir
+Choose
+Escolher
+Guardar
+Save
+Salvar
+▶  Empezar partida
+▶  Start game
+▶  Começar partida
+■  Parar partida
+■  Stop game
+■  Parar partida
+Seguir
+Resume
+Continuar
+Pausa
+Pause
+Pausa
+HaxBall pide otro captcha para que entre gente nueva
+HaxBall needs another captcha before new players can join
+O HaxBall pede outro captcha para que entre gente nova
+Sin conexión con HaxBall: los de dentro siguen jugando. Reintentando…
+No connection to HaxBall: players already inside can keep playing. Retrying…
+Sem conexão com o HaxBall: quem está dentro continua jogando. Tentando de novo…
+Resolverlo
+Solve it
+Resolver
+Sin contraseña
+No password
+Sem senha
+Contraseña: {}
+Password: {}
+Senha: {}
+Cambiar
+Change
+Trocar
+Quien entre tendrá que resolver un captcha. Sirve contra los bots
+Anyone joining has to solve a captcha. It helps keep bots out
+Quem entrar terá que resolver um captcha. Serve contra bots
+Pedir captcha
+Ask for captcha
+Pedir captcha
+Los vetados podrán volver a entrar
+Banned players will be able to join again
+Os banidos poderão entrar de novo
+Perdonar vetos
+Clear bans
+Limpar banimentos
+Expulsar
+Kick
+Expulsar
+Motivo (lo verán todos)
+Reason (everyone will see it)
+Motivo (todos vão ver)
+Sin motivo
+No reason
+Sem motivo
+Vetar: no podrá volver a entrar
+Ban: they won't be able to join again
+Banir: não poderá entrar de novo
+Vetar
+Ban
+Banir
+Cancelar
+Cancel
+Cancelar
+Cambiar contraseña
+Change password
+Trocar senha
+Los que ya están dentro se quedan
+Players already inside can stay
+Quem já está dentro continua
+Contraseña cambiada
+Password changed
+Senha trocada
+La sala ya no tiene contraseña
+The room no longer has a password
+A sala não tem mais senha
+
+# Análisis
+Partidas
+Matches
+Partidas
+Evolución
+Progress
+Evolução
+Abrir replay
+Open replay
+Abrir replay
+Acierto
+Accuracy
+Precisão
+Asistencias
+Assists
+Assistências
+Pases
+Passes
+Passes
+Pérdidas
+Losses
+Perdas
+{} %
+{}%
+{}%
+{}, {} contra {}
+{}, {}v{}
+{}, {} contra {}
+Mapa sin nombre
+Unnamed map
+Mapa sem nome
+Victoria
+Win
+Vitória
+Derrota
+Loss
+Derrota
+Empate
+Draw
+Empate
+Incompleta
+Incomplete
+Incompleta
+Ganaste {}-{}
+You won {}-{}
+Você ganhou por {}-{}
+Perdiste {}-{}
+You lost {}-{}
+Você perdeu por {}-{}
+Empataste {}-{}
+You drew {}-{}
+Você empatou em {}-{}
+Ibas {}-{}
+It was {}-{}
+Estava {}-{}
+dos
+two
+2
+tres
+three
+3
+cuatro
+four
+4
+cinco
+five
+5
+seis
+six
+6
+siete
+seven
+7
+ocho
+eight
+8
+nueve
+nine
+9
+un gol
+one goal
+um gol
+goles
+goals
+gols
+marcaste {}
+scored {}
+marcou {}
+una asistencia
+one assist
+uma assistência
+asistencias
+assists
+assistências
+diste {}
+made {}
+deu {}
+un tiro
+one shot
+um chute
+tiros
+shots
+chutes
+paraste {}
+saved {}
+defendeu {}
+Jugaste {} minutos.
+You played {} minutes.
+Você jogou {} minutos.
+{} y {}
+{} and {}
+{} e {}
+Vacío
+Empty
+Vazio
+No tiene ninguna partida
+It has no matches
+Não tem nenhuma partida
+No se abre
+Won't open
+Não abre
+Añadir una carpeta de replays
+Add a replay folder
+Adicionar uma pasta de replays
+Abrir replays
+Open replays
+Abrir replays
+Replays de HaxBall
+HaxBall replays
+Replays do HaxBall
+Analizando replays nuevos: {} de {}.
+Analyzing new replays: {} of {}.
+Analisando replays novos: {} de {}.
+{} Fue {}, en {}.{}
+{} It was {}, in {}.{}
+{} Foi {}, em {}.{}
+Tienes una partida
+You have one match
+Você tem uma partida
+Tienes {} partidas
+You have {} matches
+Você tem {} partidas
+No te encuentro en ellas. Di con qué otros nicks juegas.
+You don't show up in any of them. Add the other nicks you play with.
+Você não aparece nelas. Diga com que outros nicks você joga.
+Mirando tus replays
+Checking your replays
+Lendo seus replays
+Tus partidas se graban solas: juega una y aquí verás cómo te fue.
+Your matches are recorded automatically: play one and see how it went here.
+Suas partidas são gravadas sozinhas: jogue uma e veja aqui como foi.
+Abre tus replays, o graba tus partidas para ver aquí cómo te fue.
+Open your replays, or record your matches to see how they went here.
+Abra seus replays, ou grave suas partidas para ver aqui como foi.
+Aún no hay partidas
+No matches yet
+Ainda não há partidas
+Tu última partida
+Your last match
+Sua última partida
+Analizando tus replays: {} de {}. Las partidas irán saliendo aquí.
+Analyzing your replays: {} of {}. Matches will show up here.
+Analisando seus replays: {} de {}. As partidas vão aparecendo aqui.
+Aún no hay replays
+No replays yet
+Ainda não há replays
+Abre los que tengas, o arrástralos hasta aquí. Se leen donde están y no salen de tu PC.
+Open the ones you have, or drag them here. They are read where they are and never leave your PC.
+Abra os que tiver, ou arraste até aqui. Eles são lidos onde estão e não saem do seu PC.
+Añadir una carpeta
+Add a folder
+Adicionar uma pasta
+No te encuentro
+Can't find you
+Você não aparece
+Hace falta una partida donde hayas jugado al menos 3 minutos con uno de tus nicks.
+You need a match where you played at least 3 minutes with one of your nicks.
+É preciso uma partida em que você tenha jogado pelo menos 3 minutos com um dos seus nicks.
+Decir mis nicks
+Add my nicks
+Informar meus nicks
+Ninguna partida coincide con lo que buscas.
+No matches fit your search.
+Nenhuma partida corresponde à busca.
+Buscar por mapa, sala o jugador
+Search by map, room or player
+Buscar por mapa, sala ou jogador
+Buscar
+Search
+Buscar
+Las tuyas
+Yours
+As suas
+Todas
+All
+Todas
+Analizando {} de {}
+Analyzing {} of {}
+Analisando {} de {}
+1 partida
+1 match
+1 partida
+{} partidas
+{} matches
+{} partidas
+Contar incompletas
+Count incomplete ones
+Contar incompletas
+cada 10 min
+per 10 min
+a cada 10 min
+llegan
+good
+chegam
+Este mapa no permite calcularlo.
+This can't be worked out on this map.
+Este mapa não permite calcular isso.
+Va en aumento.
+It's going up.
+Está subindo.
+Va en descenso.
+It's going down.
+Está caindo.
+No hay una tendencia clara: los cambios pueden ser casualidad.
+There's no clear trend: the changes may be chance.
+Não há uma tendência clara: as mudanças podem ser acaso.
+Faltan partidas para ver una tendencia. Hacen falta al menos 5.
+Not enough matches to see a trend. At least 5 are needed.
+Faltam partidas para ver uma tendência. São precisas pelo menos 5.
+La media de estas partidas, por cada 10 minutos jugados.
+The average of these matches, per 10 minutes played.
+A média destas partidas, a cada 10 minutos jogados.
+De tus pases: los buenos entre los buenos y las pérdidas, sumando estas partidas.
+Of your passes: good ones out of good ones plus losses, across these matches.
+Dos seus passes: os certos entre os certos e as perdas, somando estas partidas.
+Solo apareces en partidas incompletas. Puedes contarlas arriba.
+You only appear in incomplete matches. You can count them above.
+Você só aparece em partidas incompletas. Dá para contá-las acima.
+Por orden de fecha. Pulsa un punto para ver la partida.
+By date. Click a point to see the match.
+Por ordem de data. Clique em um ponto para ver a partida.
+Ningún error se repite lo bastante en estas partidas como para darte un consejo.
+No mistake repeats enough in these matches to give you a tip.
+Nenhum erro se repete o bastante nestas partidas para virar uma dica.
+{} de {}
+{} of {}
+{} de {}
+Donde más pasó:
+Where it happened most:
+Onde mais aconteceu:
+También puedes arrastrarlos hasta aquí. Se leen donde están y no salen de tu PC.
+You can also drag them here. They are read where they are and never leave your PC.
+Você também pode arrastar até aqui. Eles são lidos onde estão e não saem do seu PC.
+1 replay
+1 replay
+1 replay
+{} replays
+{} replays
+{} replays
+Tus grabaciones
+Your recordings
+Suas gravações
+Ver carpeta
+Show folder
+Ver pasta
+No se encuentra
+Not found
+Não encontrada
+Quitar
+Remove
+Remover
+Abiertos uno a uno
+Opened one by one
+Abertos um a um
+Quitar de la lista
+Remove from the list
+Remover da lista
+Sin pulsar F9. Las de menos de 30 segundos no se guardan
+Without pressing F9. Matches under 30 seconds are not saved
+Sem apertar F9. As de menos de 30 segundos não são salvas
+Grabar todas las partidas
+Record every match
+Gravar todas as partidas
+Tus nicks
+Your nicks
+Seus nicks
+Con ellos te encuentro en los replays. Los de tus perfiles ya cuentan.
+They are used to find you in replays. The ones in your profiles already count.
+Servem para achar você nos replays. Os dos seus perfis já contam.
+Otro nick
+Another nick
+Outro nick
+Añadir
+Add
+Adicionar
+En tus replays salen estos, por si también eres tú:
+These show up in your replays, in case they are you too:
+Estes aparecem nos seus replays, caso também sejam você:
+No se puede ver
+Can't be shown
+Não dá para ver
+{} contra {}, {} minutos
+{}v{}, {} minutes
+{} contra {}, {} minutos
+Rojo contra azul
+Red versus blue
+Vermelho contra azul
+No sé quién eres en esta partida. Ábrela, elígete en Jugadores y pulsa «Soy yo».
+We don't know who you are in this match. Open it, pick yourself in Players and press “That's me”.
+Não sabemos quem é você nesta partida. Abra, escolha-se em Jogadores e clique em “Sou eu”.
+Ver esta partida
+View this match
+Ver esta partida
+de tus pases llegaron: {} buenos y {} pérdidas.
+of your passes were completed: {} good and {} lost.
+dos seus passes chegaram: {} certos e {} perdas.
+En tus otras partidas de este mapa, el {}.
+In your other matches on this map, {}.
+Nas suas outras partidas neste mapa, {}.
+Qué mejorar
+What to improve
+O que melhorar
+Ver
+View
+Ver
+{}, pases {}
+{}, passes {}
+{}, passes {}
+No es un replay válido
+Not a valid replay
+Não é um replay válido
+Versión de replay no compatible
+Unsupported replay version
+Versão de replay não compatível
+El replay es demasiado largo
+The replay is too long
+O replay é longo demais
+No se pudo leer
+Couldn't be read
+Não foi possível ler
+El archivo supera los 20 MB
+The file is over 20 MB
+O arquivo passa de 20 MB
+
+# Marcadores
+Por defecto
+Default
+Padrão
+Central
+Central
+Central
+Estilo Champions
+Champions style
+Estilo Champions
+Estilo Premier
+Premier style
+Estilo Premier
+Estilo LaLiga
+LaLiga style
+Estilo LaLiga
+Estilo Serie A
+Serie A style
+Estilo Serie A
+Estilo Bundesliga
+Bundesliga style
+Estilo Bundesliga
+Estilo Ligue 1
+Ligue 1 style
+Estilo Ligue 1
+Estilo Liga MX
+Liga MX style
+Estilo Liga MX
+Estilo MLS
+MLS style
+Estilo MLS
+Estilo Europa League
+Europa League style
+Estilo Europa League
+Estilo Conference
+Conference style
+Estilo Conference
+Estilo Premier TV
+Premier TV style
+Estilo Premier TV
+Estilo Copa inglesa
+English Cup style
+Estilo Copa inglesa
+Estilo Ascenso inglés
+English lower league style
+Estilo Acesso inglês
+Estilo Escocia
+Scotland style
+Estilo Escócia
+Estilo Portugal
+Portugal style
+Estilo Portugal
+Estilo Eredivisie
+Eredivisie style
+Estilo Eredivisie
+Izquierda
+Left
+Esquerda
+Centro
+Center
+Centro
+Derecha
+Right
+Direita
+ROJ
+RED
+VER
+AZU
+BLU
+AZU
+Gol de {}
+Goal by {}
+Gol de {}
+Gol del rojo
+Goal for red
+Gol do vermelho
+Gol del azul
+Goal for blue
+Gol do azul
+Asist.
+Asst.
+Assist.
+Asistencia de
+Assist by
+Assistência de
+TIEMPO EXTRA
+OVERTIME
+PRORROGAÇÃO
+
+# Captcha y chat
+Captcha de HaxBall: resuélvelo para seguir
+HaxBall captcha: solve it to continue
+Captcha do HaxBall: resolva para continuar
+Escribe /extrapolation y un número entre {} y {}
+Type /extrapolation and a number between {} and {}
+Digite /extrapolation e um número entre {} e {}
+Escribe /recaptcha on o /recaptcha off
+Type /recaptcha on or /recaptcha off
+Digite /recaptcha on ou /recaptcha off
+Escribe /kick_ratelimit y tres números: mínimo, ritmo y ráfaga. Por ejemplo, 2 0 1
+Type /kick_ratelimit and three numbers: min, rate and burst. For example, 2 0 1
+Digite /kick_ratelimit e três números: mínimo, ritmo e rajada. Por exemplo, 2 0 1
+Escribe /colors red 60 FFFFFF E56E56 AA3322, o /colors red clear
+Type /colors red 60 FFFFFF E56E56 AA3322, or /colors red clear
+Digite /colors red 60 FFFFFF E56E56 AA3322, ou /colors red clear
+Comandos: /avatar 10 · /clear_avatar · /extrapolation 20 · /store · /colors · /kick_ratelimit · /set_password · /clear_password · /clear_bans · /recaptcha
+Commands: /avatar 10 · /clear_avatar · /extrapolation 20 · /store · /colors · /kick_ratelimit · /set_password · /clear_password · /clear_bans · /recaptcha
+Comandos: /avatar 10 · /clear_avatar · /extrapolation 20 · /store · /colors · /kick_ratelimit · /set_password · /clear_password · /clear_bans · /recaptcha
+
+# Piezas comunes
+Otro color
+Another color
+Outra cor
+Cambiar nick
+Change nick
+Trocar nick
+Cambiar nick: {}
+Change nick: {}
+Trocar nick: {}
+Volver
+Back
+Voltar
+
+# Crear sala
+Crear sala
+Create room
+Criar sala
+Nombre
+Name
+Nome
+Plazas
+Slots
+Vagas
+Enseñarla en la lista pública
+Show it in the public list
+Mostrar na lista pública
+La verá cualquiera, con tu país y una distancia aproximada
+Anyone can see it, with your country and an approximate distance
+Qualquer um vai ver, com seu país e uma distância aproximada
+Solo entrará quien tenga el enlace
+Only people with the link can join
+Só entra quem tiver o link
+Crear
+Create
+Criar
+Contraseña
+Password
+Senha
+
+# Fechas
+Hoy
+Today
+Hoje
+Ayer
+Yesterday
+Ontem
+Lunes
+Monday
+Segunda
+Martes
+Tuesday
+Terça
+Miércoles
+Wednesday
+Quarta
+Jueves
+Thursday
+Quinta
+Viernes
+Friday
+Sexta
+Sábado
+Saturday
+Sábado
+Domingo
+Sunday
+Domingo
+ene
+Jan
+jan
+feb
+Feb
+fev
+mar
+Mar
+mar
+abr
+Apr
+abr
+may
+May
+mai
+jun
+Jun
+jun
+jul
+Jul
+jul
+ago
+Aug
+ago
+sep
+Sep
+set
+oct
+Oct
+out
+nov
+Nov
+nov
+dic
+Dec
+dez
+
+# Skins
+Camisetas
+Shirts
+Camisas
+Materiales
+Materials
+Materiais
+Escudos
+Crests
+Escudos
+Tu imagen
+Your image
+Sua imagem
+Equipos
+Teams
+Times
+Todos
+All
+Todos
+Ligas
+Leagues
+Ligas
+Propios
+Own
+Próprios
+Nombres
+Names
+Nomes
+Grafito
+Graphite
+Grafite
+Bastones
+Stripes
+Listras
+Banda
+Sash
+Faixa
+Mitades
+Halves
+Metades
+Franja
+Band
+Tarja
+Aros
+Hoops
+Argolas
+Carbono
+Carbon
+Carbono
+Cuello
+Collar
+Gola
+Vino
+Wine
+Vinho
+Lava
+Lava
+Lava
+Hielo
+Ice
+Gelo
+Oro
+Gold
+Ouro
+Galaxia
+Galaxy
+Galáxia
+Rayo
+Bolt
+Raio
+Cromo
+Chrome
+Cromo
+Tinta
+Ink
+Tinta
+Camuflaje
+Camouflage
+Camuflagem
+Mármol
+Marble
+Mármore
+Estrella
+Star
+Estrela
+Corona
+Crown
+Coroa
+Cumbre
+Peak
+Pico
+Cuartelado
+Quarters
+Quartos
+Galones
+Chevrons
+Divisas
+Torre
+Tower
+Torre
+Fondo
+Background
+Fundo
+Detalle
+Detail
+Detalhe
+Con número
+With number
+Com número
+Número
+Number
+Número
+En uso
+In use
+Em uso
+Usar tu imagen
+Use your image
+Usar sua imagem
+Usar {}
+Use {}
+Usar {}
+Solo la ves tú.
+Only you can see it.
+Só você vê.
+Sin imagen
+No image
+Sem imagem
+PNG o JPG de hasta 25 MB. Se usa el centro, y la original no se toca.
+PNG or JPG up to 25 MB. The center is used, and the original is left alone.
+PNG ou JPG de até 25 MB. Usa-se o centro, e a original não é alterada.
+Cambiar imagen
+Change image
+Trocar imagem
+Elegir imagen
+Choose image
+Escolher imagem
+No hay dónde guardar la imagen
+There's nowhere to save the image
+Não há onde salvar a imagem
+Elegir una imagen
+Choose an image
+Escolher uma imagem
+Imágenes
+Images
+Imagens
+No se pudo leer la imagen
+The image couldn't be read
+Não foi possível ler a imagem
+Hasta {} letras. Vacío, {} y {}
+Up to {} letters. If empty, {} and {}
+Até {} letras. Vazio, {} e {}
+Equipo rojo
+Red team
+Time vermelho
+Equipo azul
+Blue team
+Time azul
+Los usan todos los marcadores menos Por defecto, que no lleva nombres.
+Every scoreboard uses them except Default, which has no names.
+Todos os placares usam, menos o Padrão, que não tem nomes.
+Todos los jugadores llevan la de su equipo, y tú la tuya. Solo lo ves tú
+Every player wears their team's, and you wear yours. Only you can see it
+Todos os jogadores usam a do seu time, e você a sua. Só você vê
+Vestir a los dos equipos
+Dress both teams
+Vestir os dois times
+Hay salas que visten a los equipos o cambian los avatares. Apagado, se ve lo que ponga la sala
+Some rooms dress the teams or change avatars. When off, you see what the room sets
+Há salas que vestem os times ou mudam os avatares. Desligado, vale o que a sala definir
+Mostrar mis skins siempre
+Always show my skins
+Mostrar sempre minhas skins
+Color rojo
+Red color
+Cor do vermelho
+Color azul
+Blue color
+Cor do azul
+Tamaño
+Size
+Tamanho
+Sitio
+Position
+Posição
+Anunciar los goles
+Announce goals
+Anunciar os gols
+Tiempo que queda
+Time left
+Tempo restante
+Usar este
+Use this one
+Usar este
+No se pudo abrir el archivo
+The file couldn't be opened
+Não foi possível abrir o arquivo
+La imagen pesa demasiado. Como mucho, 25 MB
+The image is too big. 25 MB at most
+A imagem é pesada demais. No máximo, 25 MB
+La imagen es demasiado grande. Como mucho, 8000 puntos de lado
+The image is too large. At most 8000 pixels per side
+A imagem é grande demais. No máximo, 8000 pixels de lado
+Ese archivo no es una imagen PNG o JPG que se pueda leer
+That file isn't a readable PNG or JPG image
+Esse arquivo não é uma imagem PNG ou JPG que dê para ler
+No se pudo guardar la imagen
+The image couldn't be saved
+Não foi possível salvar a imagem
+
+# Rótulos del campo
+solo funciona en Windows
+only works on Windows
+só funciona no Windows
+sin OpenGL
+no OpenGL
+sem OpenGL
+Partida
+Match
+Partida
+en pausa
+paused
+em pausa
+Se acabó
+Time
+Acabou
+el tiempo
+is up
+o tempo
+Gol del
+Goal for
+Gol do
+Gana el
+Victory for
+Vitória do
+
+# Teclas
+Arriba
+Up
+Cima
+Abajo
+Down
+Baixo
+Patear
+Kick
+Chutar
+Espacio
+Space
+Espaço
+Ctrl izq.
+Left Ctrl
+Ctrl esq.
+Ctrl der.
+Right Ctrl
+Ctrl dir.
+Mayús izq.
+Left Shift
+Shift esq.
+Mayús der.
+Right Shift
+Shift dir.
+Retroceso
+Backspace
+Backspace
+Num {}
+Num {}
+Num {}
+
+# Lista de salas
+No se pudo abrir esta partida
+This match couldn't be opened
+Não foi possível abrir esta partida
+El replay ha cambiado y esta partida ya no está
+The replay has changed and this match is no longer there
+O replay mudou e esta partida não está mais lá
+Actualizar
+Refresh
+Atualizar
+Entrar
+Join
+Entrar
+Entrar por enlace
+Join by link
+Entrar por link
+Música
+Music
+Música
+Marcador
+Scoreboard
+Placar
+Skins
+Skins
+Skins
+Análisis
+Analysis
+Análise
+Ajustes
+Settings
+Ajustes
+Lista de salas
+Room list
+Lista de salas
+{} jugadores en {} salas
+{} players in {} rooms
+{} jogadores em {} salas
+, hace {}
+, {} ago
+, há {}
+Consejo: entra en salas cercanas para jugar con menos retraso.
+Tip: join nearby rooms to play with less lag.
+Dica: entre em salas próximas para jogar com menos atraso.
+Con sitio
+Not full
+Com vaga
+Pidiendo la lista de salas…
+Getting the room list…
+Pedindo a lista de salas…
+No hay salas abiertas
+There are no open rooms
+Não há salas abertas
+Ninguna sala cumple esos filtros
+No rooms match those filters
+Nenhuma sala atende a esses filtros
+Ese enlace no es de una sala de HaxBall
+That link isn't for a HaxBall room
+Esse link não é de uma sala do HaxBall
+Ordenar por {}
+Sort by {}
+Ordenar por {}
+Jugadores
+Players
+Jogadores
+Clave
+Pass
+Senha
+País
+Country
+País
+Distancia
+Distance
+Distância
+Favorita
+Favorite
+Favorita
+Otra vers.
+Other ver.
+Outra vers.
+Sí
+Yes
+Sim
+No
+No
+Não
+
+# Modos gráficos
+Clásico
+Classic
+Clássico
+Ligero
+Light
+Leve
+Experimental
+Experimental
+Experimental
+De día
+Daytime
+De dia
+Noche con focos
+Night with floodlights
+Noite com refletores
+Cámara 3D
+3D camera
+Câmera 3D
+Textura del césped
+Grass texture
+Textura do gramado
+Luz de los focos
+Floodlights
+Luz dos refletores
+Sombras
+Shadows
+Sombras
+Relieve
+Relief
+Relevo
+Estela y chispas
+Trail and sparks
+Rastro e faíscas
+Movimiento de la red
+Net movement
+Movimento da rede
+Inclinar la cámara
+Tilt the camera
+Inclinar a câmera
+El programa falló al dibujar y se ha cerrado. Queda apuntado en diagnostico.txt
+The program failed while drawing and has closed. The details are in diagnostico.txt
+O programa falhou ao desenhar e foi fechado. Ficou registrado em diagnostico.txt
+
+# Mapas
+No se puede leer el archivo
+The file can't be read
+Não dá para ler o arquivo
+El archivo es demasiado grande para ser un mapa
+The file is too big to be a map
+O arquivo é grande demais para ser um mapa
+Los mapas oficiales ya los tienes
+You already have the official maps
+Você já tem os mapas oficiais
+Quien hizo este mapa no permite guardarlo
+The author of this map doesn't allow saving it
+Quem fez este mapa não permite salvá-lo
+No se pudo guardar el mapa: {}
+The map couldn't be saved: {}
+Não foi possível salvar o mapa: {}
+Eso no es un mapa: hace falta un .hbs
+That's not a map: a .hbs file is needed
+Isso não é um mapa: é preciso um .hbs
+Abrir un mapa
+Open a map
+Abrir um mapa
+Mapas de HaxBall
+HaxBall maps
+Mapas do HaxBall
+Elegir mapa
+Choose map
+Escolher mapa
+Buscar mapa
+Search maps
+Buscar mapa
+Elige un mapa para verlo. También puedes soltar un archivo sobre la ventana
+Pick a map to preview it. You can also drop a file on the window
+Escolha um mapa para ver. Você também pode soltar um arquivo na janela
+Usar este mapa
+Use this map
+Usar este mapa
+Abrir archivo…
+Open file…
+Abrir arquivo…
+Carpeta de mapas
+Maps folder
+Pasta de mapas
+Para la partida para cambiar de mapa
+Stop the game to change the map
+Pare a partida para trocar de mapa
+Mis mapas
+My maps
+Meus mapas
+Copia aquí tus archivos .hbs con «Carpeta de mapas»
+Copy your .hbs files here with “Maps folder”
+Copie seus arquivos .hbs aqui com “Pasta de mapas”
+Oficiales
+Official
+Oficiais
+
+# Menú
+Jugar
+Play
+Jogar
+Salir
+Quit
+Sair
+Salas
+Rooms
+Salas
+Favoritas
+Favorites
+Favoritas
+Con enlace
+By link
+Por link
+Moverte
+Move
+Mover
+Ver la partida
+View the match
+Ver a partida
+Sin skin
+No skin
+Sem skin
+Camisetas, materiales, escudos o tu propia imagen. Solo las ves tú.
+Shirts, materials, crests or your own image. Only you can see them.
+Camisas, materiais, escudos ou sua própria imagem. Só você vê.
+El diseño, los nombres, los colores y el aviso de gol.
+The design, names, colors and goal banner.
+O desenho, os nomes, as cores e o aviso de gol.
+No suena nada
+Nothing playing
+Nada tocando
+Lo que suene en Spotify, en el navegador o en otro programa, y tus canciones.
+Whatever plays in Spotify, your browser or another program, plus your own songs.
+O que tocar no Spotify, no navegador ou em outro programa, e suas músicas.
+Personalizado
+Custom
+Personalizado
+Gráficos, teclas, sonido, conexión y tu perfil.
+Graphics, keys, sound, connection and your profile.
+Gráficos, teclas, som, conexão e seu perfil.
+Hasta la próxima
+See you next time
+Até a próxima
+Cierra el programa.
+Closes the program.
+Fecha o programa.
+Cambiar de apartado
+Switch section
+Trocar de seção
+Entrar a la sala
+Join the room
+Entrar na sala
+No se recuerda para otra vez
+Not remembered for next time
+Não fica salva para a próxima
+En la lista pública
+In the public list
+Na lista pública
+La sala vive en tu PC: si cierras el programa, se cierra para todos.
+The room runs on your PC: if you close the program, it closes for everyone.
+A sala vive no seu PC: se você fechar o programa, ela fecha para todos.
+Pausar
+Pause
+Pausar
+Saltar 5 segundos
+Skip 5 seconds
+Pular 5 segundos
+Rueda
+Wheel
+Roda
+Acercar
+Zoom
+Zoom
+Usar
+Use
+Usar
+Cambiar el número
+Change the number
+Trocar o número
+Siguiente
+Next
+Próxima
+Guardar y volver
+Save and go back
+Salvar e voltar
+Hasta {}
+Up to {}
+Até {}
+Gráficos
+Graphics
+Gráficos
+Imágenes por segundo
+Frames per second
+Quadros por segundo
+Perfil
+Profile
+Perfil
+
+# Monitor de conexión
+Es tu sala: para ti no hay red de por medio
+It's your room: there's no network in between for you
+É a sua sala: para você não há rede no meio
+Sin cortes
+No drops
+Sem quedas
+Cortes {}
+Drops {}
+Quedas {}
+Ping {} (máx. {})
+Ping {} (max {})
+Ping {} (máx. {})
+Perdidos {}
+Lost {}
+Perdidos {}
+hace 1 min
+1 min ago
+há 1 min
+ahora
+now
+agora
+perdido
+lost
+perdido
+Hace {} s: {}
+{} s ago: {}
+Há {} s: {}
+No hay ninguna salida de sonido
+There's no sound output
+Não há nenhuma saída de som
+No se pudo leer ninguna canción de la carpeta
+No song in the folder could be read
+Não foi possível ler nenhuma música da pasta
+
+# Ajustes
+Rendimiento
+Performance
+Desempenho
+Conexión
+Connection
+Conexão
+Pantalla
+Display
+Tela
+Chat
+Chat
+Chat
+Sonido
+Sound
+Som
+Teclas
+Keys
+Teclas
+Atajos
+Shortcuts
+Atalhos
+Así se verá tu próxima partida. Los cambios solo los ves tú.
+This is how your next match will look. Only you can see the changes.
+Assim será sua próxima partida. Só você vê as mudanças.
+Así te ven los demás, con el color de tu equipo.
+This is how others see you, with your team's color.
+Assim os outros veem você, com a cor do seu time.
+Límite
+Limit
+Limite
+Por defecto van al ritmo de tu monitor, que es lo más suave. Sin límite responde antes, pero gasta más
+By default they follow your monitor, which is the smoothest. No limit responds faster but uses more power
+Por padrão seguem o seu monitor, que é o mais suave. Sem limite responde antes, mas gasta mais
+Límite de imágenes
+Frame limit
+Limite de quadros
+Bájala solo si la partida va a tirones en un PC lento
+Lower it only if the game stutters on a slow PC
+Diminua só se a partida travar em um PC lento
+Resolución de la partida
+Game resolution
+Resolução da partida
+Si la partida va a tirones quita efectos y baja la resolución, y los devuelve cuando va bien
+If the game stutters it removes effects and lowers the resolution, and restores them when it runs well
+Se a partida travar, tira efeitos e diminui a resolução, e devolve quando tudo vai bem
+Piloto automático
+Autopilot
+Piloto automático
+El modo Ligero, en Gráficos, es el que menos pide a tu PC.
+Light mode, in Graphics, is the easiest on your PC.
+O modo Leve, em Gráficos, é o que menos exige do seu PC.
+Revisión del PC
+PC check
+Revisão do PC
+Usa {}, y tienes {}. Añade PdP HaxApp en esa lista
+It's using {}, and you have {}. Add PdP HaxApp to that list
+Está usando {}, e você tem {}. Adicione o PdP HaxApp nessa lista
+Tarjeta gráfica
+Graphics card
+Placa de vídeo
+Cambiar en Windows
+Change in Windows
+Trocar no Windows
+Bien
+Good
+Bem
+{} de {} en la partida
+{} of {} in the match
+{} de {} na partida
+. El piloto automático la tiene {}
+. Autopilot is running it {}
+. O piloto automático está rodando {}
+Va justo
+Struggling
+No limite
+Se miden al jugar
+Measured while you play
+Medidos ao jogar
+Sin medir
+Not measured
+Sem medir
+Es lo más estable para jugar
+The most stable way to play
+É o mais estável para jogar
+Cable
+Cable
+Cabo
+Puede dar cortes. Con cable va más estable
+It may drop out. A cable is more stable
+Pode ter quedas. Com cabo fica mais estável
+Wi-Fi
+Wi-Fi
+Wi-Fi
+Pasa por una VPN u otro adaptador, que puede sumar ping
+It goes through a VPN or another adapter, which can add ping
+Passa por uma VPN ou outro adaptador, que pode aumentar o ping
+Otra
+Other
+Outra
+No se encuentra una salida a internet
+No way out to the internet was found
+Não foi encontrada uma saída para a internet
+Sin conexión
+Offline
+Sem conexão
+Todo el PC baja {} Mb/s y sube {}
+The whole PC is downloading {} Mb/s and uploading {}
+O PC todo está baixando {} Mb/s e enviando {}
+. Una descarga o un vídeo puede subirte el ping
+. A download or a video can raise your ping
+. Um download ou um vídeo pode aumentar seu ping
+Uso de la red
+Network use
+Uso da rede
+Ocupada
+Busy
+Ocupada
+Plan de energía de Windows
+Windows power plan
+Plano de energia do Windows
+desconocido
+unknown
+desconhecido
+Has puesto el de alto rendimiento. Al cerrar el programa vuelve el que tenías
+You turned on high performance. When you close the program, your own plan comes back
+Você ativou o de alto desempenho. Ao fechar o programa, volta o que você tinha
+Volver al mío
+Back to mine
+Voltar ao meu
+Tienes «{}». El de alto rendimiento evita que el procesador se frene, y gasta más. Al cerrar el programa vuelve el tuyo
+You have “{}”. High performance keeps the processor from slowing down, and uses more power. When you close the program, yours comes back
+Você tem “{}”. O de alto desempenho evita que o processador desacelere, e gasta mais. Ao fechar o programa, volta o seu
+Alto rendimiento
+High performance
+Alto desempenho
+Windows no dejó cambiarlo. Sigue el que tenías
+Windows didn't allow the change. You still have the one you had
+O Windows não deixou trocar. Continua o que você tinha
+Tienes «{}»
+You have “{}”
+Você tem “{}”
+Sin tecla
+No key
+Sem tecla
+Pulsa una tecla…
+Press a key…
+Aperte uma tecla…
+Esa tecla está reservada: Enter, Esc, F9 y F11 tienen siempre el mismo uso
+That key is reserved: Enter, Esc, F9 and F11 always do the same thing
+Essa tecla é reservada: Enter, Esc, F9 e F11 têm sempre o mesmo uso
+Volver a las teclas iniciales
+Back to the default keys
+Voltar às teclas iniciais
+Enter abre el chat, Esc los equipos y salir, F9 graba, F11 pone la pantalla completa y la rueda acerca.
+Enter opens the chat, Esc the teams and leaving, F9 records, F11 goes full screen and the wheel zooms.
+Enter abre o chat, Esc os times e sair, F9 grava, F11 põe em tela cheia e a roda dá zoom.
+Escribe un mensaje y elige la tecla que lo manda.
+Type a message and choose the key that sends it.
+Escreva uma mensagem e escolha a tecla que a envia.
+Buena esa
+Nice one
+Boa
+Elegir tecla
+Choose key
+Escolher tecla
+Nick
+Nick
+Nick
+Avatar
+Avatar
+Avatar
+Dos letras sobre tu ficha
+Two letters on your disc
+Duas letras no seu disco
+Cada perfil tiene su clave, que es lo que las salas usan para reconocerte.
+Each profile has its own key, which is what rooms use to recognize you.
+Cada perfil tem sua chave, que é o que as salas usam para reconhecer você.
+Copiar clave
+Copy key
+Copiar chave
+Clave copiada. Quien la tenga puede hacerse pasar por ti: no la compartas
+Key copied. Anyone who has it can pretend to be you: don't share it
+Chave copiada. Quem tiver a chave pode se passar por você: não compartilhe
+Windows no dejó leer la clave
+Windows didn't allow reading the key
+O Windows não deixou ler a chave
+Perfil nuevo…
+New profile…
+Novo perfil…
+Borrar perfil…
+Delete profile…
+Apagar perfil…
+Su clave se borra para siempre.
+Its key is deleted forever.
+A chave dele é apagada para sempre.
+Borrar
+Delete
+Apagar
+Perfil nuevo
+New profile
+Novo perfil
+La de la web se copia en www.haxball.com/playerauth. Vacía, se crea una nueva
+Copy the web one at www.haxball.com/playerauth. If empty, a new one is created
+A do site se copia em www.haxball.com/playerauth. Vazia, uma nova é criada
+Clave que ya tengas
+A key you already have
+Chave que você já tenha
+Crear perfil
+Create profile
+Criar perfil
+Esa clave no es válida. Tiene que empezar por idkey
+That key isn't valid. It has to start with idkey
+Essa chave não é válida. Ela precisa começar com idkey
+Perfil creado
+Profile created
+Perfil criado
+Windows no dejó guardar la clave. No se ha creado el perfil
+Windows didn't allow saving the key. The profile was not created
+O Windows não deixou salvar a chave. O perfil não foi criado
+Perfil borrado
+Profile deleted
+Perfil apagado
+Windows no dejó borrar la clave. El perfil sigue ahí
+Windows didn't allow deleting the key. The profile is still there
+O Windows não deixou apagar a chave. O perfil continua aí
+Sin nick
+No nick
+Sem nick
+Adelanta lo que ves. Cuanto más alta, más se adivina. En el chat: /extrapolation
+Shows the game a little ahead. The higher it is, the more it guesses. In chat: /extrapolation
+Adianta o que você vê. Quanto mais alta, mais se adivinha. No chat: /extrapolation
+Extrapolación
+Extrapolation
+Extrapolação
+Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba
+Kicks in when ping jumps, up to 200 ms. It replaces the one above
+Age quando o ping sobe de repente, até 200 ms. Substitui a de cima
+Extrapolación automática
+Automatic extrapolation
+Extrapolação automática
+Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping
+Ping, lost packets and drops in the last minute. You can also open it by clicking the ping
+Ping, pacotes perdidos e quedas do último minuto. Também abre clicando no ping
+Monitor de conexión
+Connection monitor
+Monitor de conexão
+Registros
+Logs
+Registros
+Si algo falla, queda apuntado en tu PC
+If something fails, it's written down on your PC
+Se algo falhar, fica registrado no seu PC
+Ver registros
+View logs
+Ver registros
+Volumen
+Volume
+Volume
+Mensajes del chat
+Chat messages
+Mensagens do chat
+Cuando te nombran con @
+When someone mentions you with @
+Quando mencionam você com @
+Público
+Crowd
+Torcida
+Según lo cerca que esté la pelota de una portería
+Depending on how close the ball is to a goal
+Conforme a bola chega perto de um gol
+Pantalla completa
+Full screen
+Tela cheia
+También con F11
+Also with F11
+Também com F11
+Menú
+Menu
+Menu
+Limpio
+Clean
+Limpo
+El clásico enseña la tabla de salas de HaxBall
+Classic shows HaxBall's room table
+O clássico mostra a tabela de salas do HaxBall
+Idioma
+Language
+Idioma
+Grabaciones
+Recordings
+Gravações
+Abrir carpeta
+Open folder
+Abrir pasta
+Opacidad del fondo
+Background opacity
+Opacidade do fundo
+Alto
+Height
+Altura
+Alto al escribir
+Height while typing
+Altura ao escrever
+Fondo de lado a lado
+Edge-to-edge background
+Fundo de ponta a ponta
+Dejarlo como venía
+Restore defaults
+Restaurar o padrão
+Como HaxBall
+Like HaxBall
+Como o HaxBall
+Pide menos
+Asks for less
+Exige menos
+Luz y sombras
+Light and shadows
+Luz e sombras
+Usar los colores de la sala
+Use the room's colors
+Usar as cores da sala
+Si la sala viste a los equipos, manda ella
+If the room dresses the teams, the room decides
+Se a sala vestir os times, vale a sala
+Césped de otro color
+Different grass color
+Gramado de outra cor
+Color del césped
+Grass color
+Cor do gramado
+Franjas del césped
+Grass stripes
+Faixas do gramado
+Ancho de franja
+Stripe width
+Largura da faixa
+Tu aro
+Your ring
+Seu anel
+El que marca a tu jugador
+The one that marks your player
+O que marca seu jogador
+También el tuyo
+Yours too
+O seu também
+Tamaño del nombre
+Name size
+Tamanho do nome
+Avatares
+Avatars
+Avatares
+Globo de quien escribe
+Typing bubble
+Balão de quem escreve
+Flechas
+Arrows
+Setas
+Hacia la pelota y los jugadores que no se ven
+Towards the ball and players off screen
+Para a bola e os jogadores fora da tela
+Cada modo recuerda lo suyo.
+Each mode remembers its own settings.
+Cada modo guarda seus próprios ajustes.
+Estilo
+Style
+Estilo
+Inclinada, las distancias engañan
+When tilted, distances are misleading
+Inclinada, as distâncias enganam
+Afinar el estilo
+Fine-tune the style
+Refinar o estilo
+sin sombras ni estela
+without shadows or trail
+sem sombras nem rastro
+sin luces, sombras ni estela
+without lights, shadows or trail
+sem luzes, sombras nem rastro
+con menos efectos y resolución al 80 %
+with fewer effects and 80% resolution
+com menos efeitos e resolução em 80%
+con menos efectos y resolución al 65 %
+with fewer effects and 65% resolution
+com menos efeitos e resolução em 65%
+con menos efectos y resolución al 50 %
+with fewer effects and 50% resolution
+com menos efeitos e resolução em 50%
+
+# Partida
+Grabación guardada: {}
+Recording saved: {}
+Gravação salva: {}
+No se pudo guardar la grabación: {}
+The recording couldn't be saved: {}
+Não foi possível salvar a gravação: {}
+Grabando. F9 para terminar
+Recording. F9 to stop
+Gravando. F9 para terminar
+El enlace de tu sala ha cambiado
+Your room's link has changed
+O link da sua sala mudou
+Tu sala está abierta
+Your room is open
+Sua sala está aberta
+Eso solo lo puede hacer un administrador
+Only an admin can do that
+Só um administrador pode fazer isso
+Eso solo lo puede hacer quien creó la sala
+Only the room's creator can do that
+Só quem criou a sala pode fazer isso
+Hecho
+Done
+Feito
+Se pedirá un captcha para entrar
+A captcha will be needed to join
+Será pedido um captcha para entrar
+Ya no se pide captcha
+The captcha is no longer needed
+O captcha não é mais pedido
+Los vetados pueden volver a entrar
+Banned players can join again
+Os banidos podem entrar de novo
+Avatar cambiado
+Avatar changed
+Avatar trocado
+Avatar quitado
+Avatar removed
+Avatar removido
+Extrapolación: {} ms
+Extrapolation: {} ms
+Extrapolação: {} ms
+Mapa guardado: {}
+Map saved: {}
+Mapa salvo: {}
+Ping: {} - {}
+Ping: {} - {}
+Ping: {} - {}
+FPS: {}
+FPS: {}
+FPS: {}
+● Grabando
+● Recording
+● Gravando
+Seguir así
+Carry on like this
+Continuar assim
+Sin datos {} s
+No data {} s
+Sem dados {} s
+Sin sincronía
+Out of sync
+Fora de sincronia
+Tu partida ya no coincide con la del anfitrión
+Your game no longer matches the host's
+Sua partida não bate mais com a do anfitrião
+Volver a entrar
+Rejoin
+Entrar de novo
+Listo
+Done
+Pronto
+Sala
+Room
+Sala
+Los equipos están cerrados
+Teams are locked
+Os times estão fechados
+Hay partida en marcha
+A game is in progress
+Há uma partida em andamento
+{}: solo un administrador te cambia de equipo
+{}: only an admin can move you to another team
+{}: só um administrador troca você de time
+Sí, cerrarla
+Yes, close it
+Sim, fechar
+Sí, salir
+Yes, leave
+Sim, sair
+¿Cerrar la sala? Saldrán todos
+Close the room? Everyone will leave
+Fechar a sala? Todos vão sair
+¿Salir de la sala?
+Leave the room?
+Sair da sala?
+Cerrar sala
+Close room
+Fechar sala
+Enlace
+Link
+Link
+Copia el enlace de la sala
+Copies the room link
+Copia o link da sala
+Enlace de la sala copiado
+Room link copied
+Link da sala copiado
+● Grabar
+● Record
+● Gravar
+Rojo
+Red
+Vermelho
+Espectadores
+Spectators
+Espectadores
+Azul
+Blue
+Azul
+sin tecla
+no key
+sem tecla
+Enter o Tab: escribir · Esc: sala y ajustes · Rueda: acercar
+Enter or Tab: chat · Esc: room and settings · Wheel: zoom
+Enter ou Tab: escrever · Esc: sala e ajustes · Roda: zoom
+rojo
+red
+vermelho
+azul
+blue
+azul
+espectadores
+spectators
+espectadores
+{} ha entrado
+{} has joined
+{} entrou
+{} ha salido
+{} has left
+{} saiu
+ha sido vetado
+was banned
+foi banido
+ha sido expulsado
+was kicked
+foi expulso
+{} pasa a espectadores
+{} moved to spectators
+{} foi para espectadores
+{} pasa al equipo {}
+{} joined the {} team
+{} foi para o time {}
+Empieza la partida
+The game has started
+A partida começou
+Partida detenida
+Game stopped
+Partida interrompida
+Partida en pausa
+Game paused
+Partida em pausa
+Sigue la partida
+Game resumed
+A partida continua
+Gana el equipo {}
+The {} team wins
+O time {} venceu
+Tu partida vuelve a coincidir con la del anfitrión
+Your game matches the host's again
+Sua partida voltou a bater com a do anfitrião
+
+# Entrar
+No se pudo abrir OpenGL: {}
+OpenGL couldn't be opened: {}
+Não foi possível abrir o OpenGL: {}
+Windows no dejó leer tu clave: entras con una temporal y la sala no te reconocerá
+Windows didn't allow reading your key: you're joining with a temporary one and the room won't recognize you
+O Windows não deixou ler sua chave: você entra com uma temporária e a sala não vai reconhecer você
+La sala pide contraseña
+The room needs a password
+A sala pede senha
+No se resolvió el captcha
+The captcha wasn't solved
+O captcha não foi resolvido
+No se pudo abrir la ventana del captcha. Hace falta Microsoft Edge WebView2, que es gratuito. Las demás salas funcionan igual
+The captcha window couldn't be opened. It needs Microsoft Edge WebView2, which is free. Other rooms still work
+Não foi possível abrir a janela do captcha. É preciso o Microsoft Edge WebView2, que é gratuito. As outras salas funcionam igual
+Abriendo la sala…
+Opening the room…
+Abrindo a sala…
+Buscando la sala…
+Looking for the room…
+Procurando a sala…
+Conectando con el anfitrión…
+Connecting to the host…
+Conectando ao anfitrião…
+Esta sala pide un captcha. En la ventana que se ha abierto pulsa Ok y resuélvelo
+This room needs a captcha. Press Ok in the window that opened and solve it
+Esta sala pede um captcha. Na janela que se abriu, clique em Ok e resolva
+HaxBall pide un captcha para crear salas. Resuélvelo en la ventana que se ha abierto y pulsa el botón de enviar. La sala se abrirá sola
+HaxBall needs a captcha to create rooms. Solve it in the window that opened and press the submit button. The room will open by itself
+O HaxBall pede um captcha para criar salas. Resolva na janela que se abriu e clique no botão de enviar. A sala vai abrir sozinha
+Elige tu nick
+Choose your nick
+Escolha seu nick
+Volver a intentarlo
+Try again
+Tentar de novo
+Cerrar aviso
+Dismiss
+Fechar aviso
+Sala privada
+Private room
+Sala privada
+Conectando
+Connecting
+Conectando
+Mi sala
+My room
+Minha sala
+Sala de {}
+{}'s room
+Sala de {}
+
+# Una partida
+Replay
+Replay
+Replay
+media
+average
+média
+No se pudo abrir
+Couldn't open it
+Não foi possível abrir
+Preparando la partida…
+Preparing the match…
+Preparando a partida…
+Repetición
+Replay
+Repetição
+Reproducir
+Play
+Reproduzir
+Reducir
+Shrink
+Reduzir
+Ampliar
+Enlarge
+Ampliar
+Velocidad
+Speed
+Velocidade
+Momento de la partida
+Point in the match
+Momento da partida
+Posesión
+Possession
+Posse
+Tiros
+Shots
+Chutes
+A puerta
+On target
+No gol
+Pases buenos
+Good passes
+Passes certos
+Atajadas
+Saves
+Defesas
+Rojo contra azul. El replay no la recoge entera
+Red versus blue. The replay doesn't cover the whole match
+Vermelho contra azul. O replay não tem a partida inteira
+Ganó el rojo
+Red won
+O vermelho ganhou
+Ganó el azul
+Blue won
+O azul ganhou
+Jugaste con el {}
+You played for {}
+Você jogou no {}
+Tuyas
+Yours
+Suas
+Suyas
+Theirs
+Do jogador
+No hubo goles.
+There were no goals.
+Não houve gols.
+No hay jugadas que enseñar.
+There are no plays to show.
+Não há jogadas para mostrar.
+{} (tú)
+{} (you)
+{} (você)
+Elige un jugador para ver su mapa de calor y sus consejos.
+Pick a player to see their heatmap and tips.
+Escolha um jogador para ver seu mapa de calor e suas dicas.
+Mapa de calor
+Heatmap
+Mapa de calor
+Consejos
+Tips
+Dicas
+Elige un jugador
+Pick a player
+Escolha um jogador
+{} del tiempo cerca de su portería, {} en el medio y {} cerca de la rival.
+{} of the time near their own goal, {} in the middle and {} near the opponent's.
+{} do tempo perto do próprio gol, {} no meio e {} perto do gol rival.
+Solo cuenta con el balón en juego. Más claro es más tiempo.
+Only counts while the ball is in play. Brighter means more time.
+Só conta com a bola em jogo. Mais claro é mais tempo.
+No hay consejos en esta partida: ningún error se repitió lo suficiente.
+No tips for this match: no mistake repeated often enough.
+Não há dicas nesta partida: nenhum erro se repetiu o bastante.
+Todo lo que se revisó
+Everything that was checked
+Tudo o que foi revisado
+ninguna ocasión
+never came up
+nenhuma ocasião
+Este mapa no tiene porterías reconocibles.
+This map has no recognizable goals.
+Este mapa não tem gols reconhecíveis.
+Este mapa no permite calcular estadísticas: no juega con un único balón.
+Stats can't be worked out on this map: it doesn't use a single ball.
+Este mapa não permite calcular estatísticas: não usa uma única bola.
+Te buscaré con este nick en todos tus replays
+You'll be looked up by this nick in all your replays
+Você será procurado por este nick em todos os seus replays
+Soy yo
+That's me
+Sou eu
+{} tuyo
+{} by you
+{} seu
+{0} de {1}
+{0} by {1}
+{0} de {1}
+Gol del {}
+Goal for {}
+Gol do {}
+Gol en propia
+Own goal
+Gol contra
+Gol
+Goal
+Gol
+asistencia tuya
+assist by you
+assistência sua
+asistencia de
+assist by
+assistência de
+Tiro
+Shot
+Chute
+a puerta
+on target
+no gol
+fuera
+off target
+para fora
+Paraste tú
+Saved by you
+Você defendeu
+Paró
+Saved by
+Defendeu
+La perdiste
+Lost by you
+Você perdeu
+La perdió
+Lost by
+Perdeu
+Min
+Min
+Min
+Minutos jugados
+Minutes played
+Minutos jogados
+Goles marcados
+Goals scored
+Gols marcados
+Tiros, y cuántos a puerta
+Shots, and how many on target
+Chutes, e quantos no gol
+Pases que recibió un compañero
+Passes received by a teammate
+Passes que um companheiro recebeu
+Llegan
+Compl.
+Chegam
+Pases buenos entre pases buenos y pérdidas
+Good passes out of good passes plus losses
+Passes certos entre passes certos e perdas
+Pérd.
+Lost
+Perd.
+Balones perdidos
+Balls lost
+Bolas perdidas
+Ataj.
+Saves
+Def.
+Tiros a puerta parados
+Shots on target saved
+Chutes no gol defendidos
+Toques
+Touches
+Toques
+Veces que tocó el balón
+Times they touched the ball
+Vezes que tocou na bola
+Recorrido
+Distance
+Percurso
+Lo que corrió con el balón en juego, en largos de cancha
+How far they ran with the ball in play, in pitch lengths
+Quanto correu com a bola em jogo, em comprimentos de campo
+
+# Salas, menú limpio
+Más cerca
+Nearest
+Mais perto
+Más gente
+Most players
+Mais gente
+Por nombre
+By name
+Por nome
+a {}
+{} away
+a {}
+{}, a {}
+{}, {} away
+{}, a {}
+Hay {} salas abiertas ahora mismo.
+There are {} rooms open right now.
+Há {} salas abertas agora mesmo.
+{} de {} jugadores{}.{}
+{} of {} players{}.{}
+{} de {} jogadores{}.{}
+Ahora usa otra versión de HaxBall.
+It now uses another version of HaxBall.
+Agora ela usa outra versão do HaxBall.
+Está llena:
+It's full:
+Está cheia:
+Vuelve a {}
+Back to {}
+Volte para {}
+Buscándola en la lista…
+Looking for it in the list…
+Procurando na lista…
+Ya no está en la lista pública, pero puede seguir abierta.
+It's no longer in the public list, but it may still be open.
+Não está mais na lista pública, mas pode continuar aberta.
+la sala privada
+the private room
+a sala privada
+La sala con gente más cercana: {}
+Nearest room with players: {}
+A sala com gente mais próxima: {}
+Entrar a jugar
+Join and play
+Entrar para jogar
+Crea una sala o entra con un enlace.
+Create a room or join with a link.
+Crie uma sala ou entre com um link.
+A jugar
+Let's play
+Vamos jogar
+Buscar por nombre
+Search by name
+Buscar por nome
+1 sala, hace {}
+1 room, {} ago
+1 sala, há {}
+{} salas, hace {}
+{} rooms, {} ago
+{} salas, há {}
+Ninguna de tus favoritas está abierta. Se marcan con la estrella de la lista.
+None of your favorites are open. Mark them with the star in the list.
+Nenhuma das suas favoritas está aberta. Marque com a estrela da lista.
+de {}
+of {}
+de {}
+La última vez tuviste {} ms
+Last time you had {} ms
+Da última vez você teve {} ms
+Pide contraseña
+Needs a password
+Pede senha
+Está llena
+It's full
+Está cheia
+Usa otra versión de HaxBall
+Uses another version of HaxBall
+Usa outra versão do HaxBall
+★ En tus favoritas
+★ In your favorites
+★ Nas suas favoritas
+☆ Añadir a favoritas
+☆ Add to favorites
+☆ Adicionar às favoritas
+Pega el enlace que te pasaron. También vale para salas que no salen en la lista.
+Paste the link you were given. It also works for rooms that aren't in the list.
+Cole o link que passaram para você. Também serve para salas que não estão na lista.
+Sin clave
+No password
+Sem senha
+con contraseña
+with password
+com senha
+otra versión de HaxBall
+another version of HaxBall
+outra versão do HaxBall
+
+# Países
+Argentina
+Argentina
+Argentina
+Austria
+Austria
+Áustria
+Australia
+Australia
+Austrália
+Bosnia
+Bosnia
+Bósnia
+Bélgica
+Belgium
+Bélgica
+Bulgaria
+Bulgaria
+Bulgária
+Bolivia
+Bolivia
+Bolívia
+Brasil
+Brazil
+Brasil
+Canadá
+Canada
+Canadá
+Suiza
+Switzerland
+Suíça
+Chile
+Chile
+Chile
+Colombia
+Colombia
+Colômbia
+Costa Rica
+Costa Rica
+Costa Rica
+Cuba
+Cuba
+Cuba
+Chequia
+Czechia
+Tchéquia
+Alemania
+Germany
+Alemanha
+Dinamarca
+Denmark
+Dinamarca
+República Dominicana
+Dominican Republic
+República Dominicana
+Argelia
+Algeria
+Argélia
+Ecuador
+Ecuador
+Equador
+Estonia
+Estonia
+Estônia
+Egipto
+Egypt
+Egito
+España
+Spain
+Espanha
+Finlandia
+Finland
+Finlândia
+Francia
+France
+França
+Reino Unido
+United Kingdom
+Reino Unido
+Grecia
+Greece
+Grécia
+Guatemala
+Guatemala
+Guatemala
+Honduras
+Honduras
+Honduras
+Croacia
+Croatia
+Croácia
+Hungría
+Hungary
+Hungria
+Irlanda
+Ireland
+Irlanda
+Israel
+Israel
+Israel
+Italia
+Italy
+Itália
+Japón
+Japan
+Japão
+Corea del Sur
+South Korea
+Coreia do Sul
+Lituania
+Lithuania
+Lituânia
+Letonia
+Latvia
+Letônia
+Marruecos
+Morocco
+Marrocos
+Macedonia del Norte
+North Macedonia
+Macedônia do Norte
+México
+Mexico
+México
+Nicaragua
+Nicaragua
+Nicarágua
+Países Bajos
+Netherlands
+Países Baixos
+Noruega
+Norway
+Noruega
+Panamá
+Panama
+Panamá
+Perú
+Peru
+Peru
+Polonia
+Poland
+Polônia
+Puerto Rico
+Puerto Rico
+Porto Rico
+Portugal
+Portugal
+Portugal
+Paraguay
+Paraguay
+Paraguai
+Rumanía
+Romania
+Romênia
+Serbia
+Serbia
+Sérvia
+Rusia
+Russia
+Rússia
+Suecia
+Sweden
+Suécia
+Eslovenia
+Slovenia
+Eslovênia
+Eslovaquia
+Slovakia
+Eslováquia
+El Salvador
+El Salvador
+El Salvador
+Turquía
+Turkey
+Turquia
+Ucrania
+Ukraine
+Ucrânia
+Estados Unidos
+United States
+Estados Unidos
+Uruguay
+Uruguay
+Uruguai
+Venezuela
+Venezuela
+Venezuela
+
+# Música
+Suena ahora
+Now playing
+Tocando
+Tu carpeta
+Your folder
+Sua pasta
+En la partida
+In the match
+Na partida
+Pausar o seguir
+Pause or resume
+Pausar ou continuar
+Anterior
+Previous
+Anterior
+Al cambiar
+On change
+Ao trocar
+Siempre
+Always
+Sempre
+Nunca
+Never
+Nunca
+Reproductor multimedia
+Media Player
+Reprodutor Multimídia
+En {}
+On {}
+No {}
+{}, en {}
+{}, on {}
+{}, no {}
+El título y el artista, al lado del chat. Con Esc salen siempre, con sus botones
+Title and artist, next to the chat. With Esc they always show, with their buttons
+O título e o artista, ao lado do chat. Com Esc aparecem sempre, com seus botões
+Ver la canción
+Show the song
+Ver a música
+Solo el programa que suena. Después vuelve a como estaba
+Only the program that's playing. Then it goes back to how it was
+Só o programa que está tocando. Depois volta a como estava
+Bajar la música en los goles
+Lower the music on goals
+Baixar a música nos gols
+No se puede leer
+Can't be read
+Não dá para ler
+Pon música en Spotify, en el navegador o en otro programa y saldrá aquí. Algunos reproductores no avisan a Windows y no aparecen.
+Play music in Spotify, your browser or another program and it will show up here. Some players don't tell Windows, so they don't appear.
+Ponha música no Spotify, no navegador ou em outro programa e ela aparece aqui. Alguns reprodutores não avisam o Windows e não aparecem.
+Poner tu carpeta
+Play your folder
+Tocar sua pasta
+Elegir una carpeta
+Choose a folder
+Escolher uma pasta
+Volumen de {}
+{} volume
+Volume de {}
+Tu propia música
+Your own music
+Sua própria música
+Elige una carpeta con canciones MP3, OGG, FLAC o WAV. También se buscan en las de dentro.
+Choose a folder with MP3, OGG, FLAC or WAV songs. Subfolders are searched too.
+Escolha uma pasta com músicas MP3, OGG, FLAC ou WAV. As de dentro também são procuradas.
+Buscando canciones…
+Looking for songs…
+Procurando músicas…
+No hay canciones MP3, OGG, FLAC o WAV
+No MP3, OGG, FLAC or WAV songs
+Não há músicas MP3, OGG, FLAC ou WAV
+1 canción
+1 song
+1 música
+{} canciones
+{} songs
+{} músicas
+Elegir una carpeta de música
+Choose a music folder
+Escolher uma pasta de música
+Las teclas F1 a F12 valen en todo el programa. Las demás, solo jugando y sin el chat abierto.
+Keys F1 to F12 work across the whole program. The rest, only while playing with the chat closed.
+As teclas F1 a F12 valem no programa todo. As outras, só jogando e sem o chat aberto.
+
+# Consejos
+Goles recibidos estando por delante del balón
+Goals conceded while ahead of the ball
+Gols sofridos estando à frente da bola
+Pérdidas cerca de tu portería que acabaron en tiro o gol
+Losses near your goal that ended in a shot or goal
+Perdas perto do seu gol que viraram chute ou gol
+Tiros con la portería tapada
+Shots with the goal blocked
+Chutes com o gol tapado
+Ataques rivales pegado a un compañero
+Opponent attacks while stuck to a teammate
+Ataques rivais colado em um companheiro
+Pérdidas con un compañero libre
+Losses with a teammate free
+Perdas com um companheiro livre
+Quedaste por delante del balón en {} de {} goles recibidos
+You were ahead of the ball in {} of {} goals conceded
+Você ficou à frente da bola em {} de {} gols sofridos
+{} de tus {} pérdidas cerca de tu portería acabaron en tiro o gol rival
+{} of your {} losses near your goal ended in an opponent shot or goal
+{} das suas {} perdas perto do seu gol viraram chute ou gol rival
+Tiraste con la portería tapada en {} de {} tiros
+You shot with the goal blocked in {} of {} shots
+Você chutou com o gol tapado em {} de {} chutes
+Te pegaste a un compañero en {} de {} ataques rivales
+You stuck to a teammate in {} of {} opponent attacks
+Você colou em um companheiro em {} de {} ataques rivais
+Tenías un compañero libre en {} de {} pérdidas
+You had a teammate free in {} of {} losses
+Você tinha um companheiro livre em {} de {} perdas
+Cuando tu equipo pierda el balón, vuelve primero hacia tu portería y luego ve a por él.
+When your team loses the ball, run back towards your goal first and then go for it.
+Quando seu time perder a bola, volte primeiro para o seu gol e depois vá atrás dela.
+En esa zona, despeja o juega hacia la banda antes que arriesgar por el centro.
+In that area, clear it or play it wide rather than risking the middle.
+Nessa área, afaste ou jogue pela lateral em vez de arriscar pelo meio.
+Antes de tirar, muévete para abrir ángulo o pásala a un compañero.
+Before shooting, move to open up an angle or pass to a teammate.
+Antes de chutar, mexa-se para abrir ângulo ou passe para um companheiro.
+Si un compañero ya presiona, cubre un pase o el camino a tu portería.
+If a teammate is already pressing, cover a pass or the way to your goal.
+Se um companheiro já pressiona, cubra um passe ou o caminho até o seu gol.
+Mira dónde están tus compañeros antes de recibir y suéltala antes.
+Look where your teammates are before receiving and release it sooner.
+Veja onde estão seus companheiros antes de receber e solte a bola antes.
+
+# Conexión con las salas
+No se pudo conectar con el servidor de HaxBall. Revisa tu conexión
+Couldn't connect to the HaxBall server. Check your connection
+Não foi possível conectar ao servidor do HaxBall. Verifique sua conexão
+Esa sala no existe o ya se ha cerrado
+That room doesn't exist or has already closed
+Essa sala não existe ou já foi fechada
+La sala pide resolver un captcha
+The room asks you to solve a captcha
+A sala pede para resolver um captcha
+La sala está llena
+The room is full
+A sala está cheia
+La contraseña no es correcta
+The password is wrong
+A senha está errada
+Estás vetado en esa sala
+You're banned from that room
+Você está banido dessa sala
+La sala usa otra versión de HaxBall
+The room uses another version of HaxBall
+A sala usa outra versão do HaxBall
+No se pudo llegar al PC del anfitrión
+The host's PC couldn't be reached
+Não foi possível chegar ao PC do anfitrião
+El servidor de HaxBall respondió con el error {}
+The HaxBall server replied with error {}
+O servidor do HaxBall respondeu com o erro {}
+Se perdió la conexión con la sala
+The connection to the room was lost
+A conexão com a sala foi perdida
+El programa falló al seguir la partida
+The program failed while following the game
+O programa falhou ao acompanhar a partida
+Has salido de la sala
+You left the room
+Você saiu da sala
+No se pudo pedir la lista de salas. Revisa tu conexión
+Couldn't get the room list. Check your connection
+Não foi possível pedir a lista de salas. Verifique sua conexão
+HaxBall mandó una lista de salas que esta versión no entiende
+HaxBall sent a room list this version doesn't understand
+O HaxBall mandou uma lista de salas que esta versão não entende
+La sala mandó datos que esta versión no entiende
+The room sent data this version doesn't understand
+A sala mandou dados que esta versão não entende
+Te han vetado de la sala
+You were banned from the room
+Você foi banido da sala
+Te han expulsado de la sala
+You were kicked from the room
+Você foi expulso da sala
+, por {}
+, by {}
+, por {}
+
+# Archivos de mapa
+No es un mapa de HaxBall: la línea {} no se entiende
+Not a HaxBall map: line {} can't be understood
+Não é um mapa do HaxBall: não dá para entender a linha {}
+No es un mapa de HaxBall: le falta el fondo (bg)
+Not a HaxBall map: the background (bg) is missing
+Não é um mapa do HaxBall: falta o fundo (bg)
+El nombre del mapa no es un texto
+The map name isn't text
+O nome do mapa não é um texto
+El mapa no tiene pelota
+The map has no ball
+O mapa não tem bola
+Tiene {} discos y el máximo es {}
+It has {} discs and the maximum is {}
+Tem {} discos e o máximo é {}
+El mapa tiene un radio negativo
+The map has a negative radius
+O mapa tem um raio negativo
+El mapa es demasiado grande para enviarlo a los jugadores
+The map is too big to send to the players
+O mapa é grande demais para enviar aos jogadores
+{} no es una lista
+{} isn't a list
+{} não é uma lista
+Tiene {} en {} y el máximo es {}
+It has {} in {} and the maximum is {}
+Tem {} em {} e o máximo é {}
+Fallo en {}, número {}: {}
+Error in {}, number {}: {}
+Erro em {}, número {}: {}
+{} no es un número válido
+{} isn't a valid number
+{} não é um número válido
+{} no es true ni false
+{} isn't true or false
+{} não é true nem false
+una coordenada
+a coordinate
+uma coordenada
+se esperaban dos coordenadas
+two coordinates were expected
+esperavam-se duas coordenadas
+a {} le falta una coordenada
+{} is missing a coordinate
+falta uma coordenada em {}
+el color no se entiende
+the color can't be understood
+não dá para entender a cor
+{} apunta al {}, que no existe
+{} points to {}, which doesn't exist
+{} aponta para {}, que não existe
+curveF no es un número válido
+curveF isn't a valid number
+curveF não é um número válido
+team tiene que ser red o blue
+team has to be red or blue
+team tem que ser red ou blue
+a length le falta un número
+length is missing a number
+falta um número em length
+strength no es un número válido
+strength isn't a valid number
+strength não é um número válido

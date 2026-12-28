@@ -1,5 +1,6 @@
 //! Elegir, ver y guardar mapas.
 
+use idiomas::{t, tr};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -80,9 +81,9 @@ fn is_map(path: &Path) -> bool {
 }
 
 fn read(path: &Path) -> Result<Arc<Stadium>, String> {
-    let unreadable = |_| "No se puede leer el archivo".to_owned();
+    let unreadable = |_| t("No se puede leer el archivo").to_owned();
     if fs::metadata(path).map_err(unreadable)?.len() > MAX_FILE {
-        return Err("El archivo es demasiado grande para ser un mapa".into());
+        return Err(t("El archivo es demasiado grande para ser un mapa").into());
     }
     let bytes = fs::read(path).map_err(unreadable)?;
     let text = String::from_utf8_lossy(&bytes);
@@ -92,15 +93,15 @@ fn read(path: &Path) -> Result<Arc<Stadium>, String> {
 /// Guarda el mapa de la sala. Devuelve el nombre del archivo.
 pub fn save(folder: &Path, stadium: &Stadium) -> Result<String, String> {
     if stadium.builtin.is_some() {
-        return Err("Los mapas oficiales ya los tienes".into());
+        return Err(t("Los mapas oficiales ya los tienes").into());
     }
     if !stadium.can_be_stored {
-        return Err("Quien hizo este mapa no permite guardarlo".into());
+        return Err(t("Quien hizo este mapa no permite guardarlo").into());
     }
     let name = recordings::safe_name(&name(stadium));
     let name = if name.is_empty() { "mapa" } else { &name };
     recordings::write(folder, name, "hbs", hbs::export(stadium).as_bytes())
-        .map_err(|error| format!("No se pudo guardar el mapa: {error}"))
+        .map_err(|error| tr!("No se pudo guardar el mapa: {}", error))
 }
 
 pub fn name(stadium: &Stadium) -> String {
@@ -121,7 +122,7 @@ impl Maps {
     }
 
     pub fn open(&mut self, path: PathBuf) {
-        let read = if is_map(&path) { read(&path) } else { Err("Eso no es un mapa: hace falta un .hbs".into()) };
+        let read = if is_map(&path) { read(&path) } else { Err(t("Eso no es un mapa: hace falta un .hbs").into()) };
         self.chosen = Some((Source::File(path), read.map(Preview::new)));
     }
 
@@ -130,8 +131,8 @@ impl Maps {
         let (sender, receiver) = mpsc::channel();
         let context = context.clone();
         thread::spawn(move || {
-            let dialog = rfd::FileDialog::new().set_title("Abrir un mapa");
-            let _ = sender.send(dialog.add_filter("Mapas de HaxBall", &["hbs", "json", "json5"]).pick_file());
+            let dialog = rfd::FileDialog::new().set_title(t("Abrir un mapa"));
+            let _ = sender.send(dialog.add_filter(t("Mapas de HaxBall"), &["hbs", "json", "json5"]).pick_file());
             context.request_repaint();
         });
         self.opening = Some(receiver);
@@ -155,8 +156,8 @@ impl Maps {
         let screen = ui.max_rect();
         let (width, height) = ((screen.width() - 80.0).min(820.0), (screen.height() - 190.0).clamp(150.0, 420.0));
         let mut picked = None;
-        theme::dialog(ui, "Elegir mapa", width, |ui| {
-            ui.add(TextEdit::singleline(&mut self.search).hint_text("Buscar mapa").desired_width(232.0));
+        theme::dialog(ui, t("Elegir mapa"), width, |ui| {
+            ui.add(TextEdit::singleline(&mut self.search).hint_text(t("Buscar mapa")).desired_width(232.0));
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(240.0);
@@ -180,28 +181,28 @@ impl Maps {
                             ui.colored_label(theme::BAD, problem);
                         }
                         None => {
-                            ui.weak("Elige un mapa para verlo. También puedes soltar un archivo sobre la ventana");
+                            ui.weak(t("Elige un mapa para verlo. También puedes soltar un archivo sobre la ventana"));
                         }
                     }
                 });
             });
             ui.horizontal(|ui| {
                 let usable = self.usable(playing);
-                let button = Button::new("Usar este mapa");
+                let button = Button::new(t("Usar este mapa"));
                 if ui.add_enabled(usable.is_some(), button).clicked() {
                     picked = usable.map(Picked::Use);
                 }
-                if ui.add_enabled(self.opening.is_none(), Button::new("Abrir archivo…")).clicked() {
+                if ui.add_enabled(self.opening.is_none(), Button::new(t("Abrir archivo…"))).clicked() {
                     self.ask(ui.ctx());
                 }
-                if ui.button("Carpeta de mapas").clicked() {
+                if ui.button(t("Carpeta de mapas")).clicked() {
                     recordings::show_folder(&self.folder);
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(t("Cancelar")).clicked() {
                     picked = Some(Picked::Close);
                 }
                 if playing {
-                    ui.weak("Para la partida para cambiar de mapa");
+                    ui.weak(t("Para la partida para cambiar de mapa"));
                 }
             });
         });
@@ -229,15 +230,17 @@ impl Maps {
             }
         };
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.weak("Mis mapas");
+        ui.weak(t("Mis mapas"));
         for path in &self.files {
             row(ui, Source::File(path.clone()), title(path));
         }
         if self.files.is_empty() {
-            ui.label(RichText::new("Copia aquí tus archivos .hbs con «Carpeta de mapas»").color(theme::QUIET).small());
+            ui.label(
+                RichText::new(t("Copia aquí tus archivos .hbs con «Carpeta de mapas»")).color(theme::QUIET).small(),
+            );
         }
         ui.add_space(8.0);
-        ui.weak("Oficiales");
+        ui.weak(t("Oficiales"));
         for (i, stadium) in Stadium::builtins().iter().enumerate() {
             row(ui, Source::Official(i), name(stadium));
         }

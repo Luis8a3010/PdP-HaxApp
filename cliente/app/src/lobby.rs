@@ -2,6 +2,7 @@
 
 mod clean;
 
+use idiomas::{t, tr};
 use std::{
     cmp::Ordering,
     sync::mpsc::{self, Receiver, TryRecvError},
@@ -230,38 +231,38 @@ impl Lobby {
             };
             ui.spacing_mut().item_spacing.y = 6.0;
             let old = self.updated.is_none_or(|at| at.elapsed() >= REFRESH);
-            if button(ui, self.loading.is_none() && old, "Actualizar") {
+            if button(ui, self.loading.is_none() && old, t("Actualizar")) {
                 self.refresh(ui.ctx());
             }
             let enter_key = self.enter_pressed(ui);
             let chosen = self.rows.iter().find(|r| Some(&r.room.id) == self.selected.as_ref());
             let usable = chosen.is_some_and(|r| r.room.version == VERSION);
-            if button(ui, usable, "Entrar") || enter_key && usable {
+            if button(ui, usable, t("Entrar")) || enter_key && usable {
                 opened = self.selected.clone();
             }
-            if button(ui, true, "Crear sala") {
+            if button(ui, true, t("Crear sala")) {
                 choice = Some(Choice::Create);
             }
-            if button(ui, true, "Entrar por enlace") {
+            if button(ui, true, t("Entrar por enlace")) {
                 self.link = Some((String::new(), false));
             }
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                if button(ui, true, "Cambiar nick") {
+                if button(ui, true, t("Cambiar nick")) {
                     choice = Some(Choice::Nick);
                 }
-                if button(ui, true, "Música") {
+                if button(ui, true, t("Música")) {
                     choice = Some(Choice::Music);
                 }
-                if button(ui, true, "Marcador") {
+                if button(ui, true, t("Marcador")) {
                     choice = Some(Choice::Board);
                 }
-                if button(ui, true, "Skins") {
+                if button(ui, true, t("Skins")) {
                     choice = Some(Choice::Skins);
                 }
-                if button(ui, true, "Análisis") {
+                if button(ui, true, t("Análisis")) {
                     choice = Some(Choice::Analysis);
                 }
-                if button(ui, true, "Ajustes") {
+                if button(ui, true, t("Ajustes")) {
                     choice = Some(Choice::Options);
                 }
             });
@@ -273,12 +274,12 @@ impl Lobby {
 
     fn heading(&self, ui: &mut Ui, settings: &Settings, shown: usize) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Lista de salas").font(theme::bold(19.0)));
+            ui.label(RichText::new(t("Lista de salas")).font(theme::bold(19.0)));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let players: u32 = self.visible(settings).iter().map(|r| u32::from(r.room.players)).sum();
-                let mut text = format!("{players} jugadores en {shown} salas");
+                let mut text = tr!("{} jugadores en {} salas", players, shown);
                 if let Some(ago) = self.ago() {
-                    text += &format!(", hace {ago}");
+                    text += &tr!(", hace {}", ago);
                     ui.ctx().request_repaint_after(Duration::from_secs(1));
                 }
                 if self.loading.is_some() {
@@ -291,7 +292,7 @@ impl Lobby {
         theme::line(ui);
         match (&self.problem, self.rows.is_empty()) {
             (Some(problem), false) => ui.colored_label(theme::BAD, problem),
-            _ => ui.label("Consejo: entra en salas cercanas para jugar con menos retraso."),
+            _ => ui.label(t("Consejo: entra en salas cercanas para jugar con menos retraso.")),
         };
     }
 
@@ -331,11 +332,11 @@ impl Lobby {
         ui.scope_builder(UiBuilder::new().max_rect(filters.shrink2(size(10.0, 5.0))), |ui| {
             ui.horizontal_centered(|ui| {
                 let width = (ui.available_width() - 250.0).clamp(80.0, 220.0);
-                let search = TextEdit::singleline(&mut self.search).hint_text("Buscar");
+                let search = TextEdit::singleline(&mut self.search).hint_text(t("Buscar"));
                 let search = search.background_color(theme::BACKGROUND).desired_width(width);
                 ui.add(search);
-                ui.checkbox(&mut settings.only_free, "Con sitio");
-                ui.checkbox(&mut settings.only_open, "Sin contraseña");
+                ui.checkbox(&mut settings.only_free, t("Con sitio"));
+                ui.checkbox(&mut settings.only_open, t("Sin contraseña"));
             });
         });
         opened
@@ -343,22 +344,22 @@ impl Lobby {
 
     fn empty(&self, ui: &mut Ui) {
         if self.loading.is_some() {
-            ui.weak("Pidiendo la lista de salas…");
+            ui.weak(t("Pidiendo la lista de salas…"));
         } else if self.rows.is_empty() {
-            ui.weak(self.problem.as_deref().unwrap_or("No hay salas abiertas"));
+            ui.weak(self.problem.as_deref().unwrap_or(t("No hay salas abiertas")));
         } else {
-            ui.weak("Ninguna sala cumple esos filtros");
+            ui.weak(t("Ninguna sala cumple esos filtros"));
         }
     }
 
     fn ask_link(&mut self, ui: &mut Ui) -> Option<Choice> {
         let (text, problem) = self.link.as_mut()?;
         let (mut go, mut cancel) = (false, ui.input(|i| i.key_pressed(Key::Escape)));
-        theme::dialog(ui, "Entrar por enlace", 360.0, |ui| {
+        theme::dialog(ui, t("Entrar por enlace"), 360.0, |ui| {
             go = link_box(ui, text, problem, true);
             ui.horizontal(|ui| {
-                go |= ui.button("Entrar").clicked();
-                cancel |= ui.button("Cancelar").clicked();
+                go |= ui.button(t("Entrar")).clicked();
+                cancel |= ui.button(t("Cancelar")).clicked();
             });
         });
         let room = go.then(|| RoomId::parse(text)).flatten();
@@ -377,7 +378,7 @@ fn link_box(ui: &mut Ui, text: &mut String, problem: &mut bool, grab: bool) -> b
     *problem &= !edit.changed();
     let go = if grab { theme::focus(ui, &edit) } else { edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) };
     if *problem {
-        ui.colored_label(theme::BAD, "Ese enlace no es de una sala de HaxBall");
+        ui.colored_label(theme::BAD, t("Ese enlace no es de una sala de HaxBall"));
     }
     go
 }
@@ -397,7 +398,7 @@ enum Click {
 }
 
 /// Dónde empieza cada columna por la derecha: jugadores, clave, país y distancia.
-const COLUMNS: [f32; 4] = [272.0, 192.0, 122.0, 12.0];
+const COLUMNS: [f32; 4] = [296.0, 216.0, 150.0, 12.0];
 
 fn header(ui: &mut Ui, settings: &mut Settings) {
     let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 28.0), Sense::hover());
@@ -410,18 +411,18 @@ fn header(ui: &mut Ui, settings: &mut Settings) {
         let drawn = ui.painter().text(pos2(x, y), align, &text, theme::bold(13.5), color);
         if let Some(order) = order {
             let response = ui.interact(drawn.expand2(size(6.0, 5.0)), ui.scope_id().with(&text), Sense::click());
-            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Ordenar por {text}")));
+            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, tr!("Ordenar por {}", text)));
             if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 settings.order = order;
             }
         }
     };
     let right = rect.right();
-    column(rect.left() + 34.0, Align2::LEFT_CENTER, "Nombre", Some(Order::Name));
-    column(right - COLUMNS[0], Align2::LEFT_CENTER, "Jugadores", Some(Order::Players));
-    column(right - COLUMNS[1], Align2::LEFT_CENTER, "Clave", None);
-    column(right - COLUMNS[2], Align2::LEFT_CENTER, "País", None);
-    column(right - COLUMNS[3], Align2::RIGHT_CENTER, "Distancia", Some(Order::Distance));
+    column(rect.left() + 34.0, Align2::LEFT_CENTER, t("Nombre"), Some(Order::Name));
+    column(right - COLUMNS[0], Align2::LEFT_CENTER, t("Jugadores"), Some(Order::Players));
+    column(right - COLUMNS[1], Align2::LEFT_CENTER, t("Clave"), None);
+    column(right - COLUMNS[2], Align2::LEFT_CENTER, t("País"), None);
+    column(right - COLUMNS[3], Align2::RIGHT_CENTER, t("Distancia"), Some(Order::Distance));
 }
 
 fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Click> {
@@ -448,7 +449,7 @@ fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Cl
 
     let star_rect = Rect::from_center_size(pos2(rect.left() + 17.0, y), size(28.0, ROW));
     let star = ui.interact(star_rect, ui.scope_id().with((room.id.as_str(), "favorita")), Sense::click());
-    star.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, favorite, "Favorita"));
+    star.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, favorite, t("Favorita")));
     let star_color =
         if favorite { theme::GOLD } else { Color32::from_white_alpha(if star.hovered() { 150 } else { 50 }) };
     painter.text(star_rect.center(), Align2::CENTER_CENTER, if favorite { "★" } else { "☆" }, font.clone(), star_color);
@@ -464,9 +465,9 @@ fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Cl
     let count_color = if full { theme::BAD } else { strong };
     cell(COLUMNS[0], Align2::LEFT_CENTER, &count, count_color);
     let access = match (compatible, room.password) {
-        (false, _) => "Otra vers.",
-        (true, true) => "Sí",
-        (true, false) => "No",
+        (false, _) => t("Otra vers."),
+        (true, true) => t("Sí"),
+        (true, false) => t("No"),
     };
     cell(COLUMNS[1], Align2::LEFT_CENTER, access, theme::QUIET);
     cell(COLUMNS[2], Align2::LEFT_CENTER, &room.flag.to_uppercase(), theme::QUIET);

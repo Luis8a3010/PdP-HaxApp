@@ -1,5 +1,6 @@
 //! La lista de salas públicas y la posición aproximada del jugador, según HaxBall.
 
+use idiomas::t;
 use std::{fmt, time::Duration};
 
 use nucleo::bytes::{Malformed, Reader};
@@ -66,8 +67,8 @@ pub enum Problem {
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
-            Self::Unreachable => "No se pudo pedir la lista de salas. Revisa tu conexión",
-            Self::Invalid => "HaxBall mandó una lista de salas que esta versión no entiende",
+            Self::Unreachable => t("No se pudo pedir la lista de salas. Revisa tu conexión"),
+            Self::Invalid => t("HaxBall mandó una lista de salas que esta versión no entiende"),
         })
     }
 }

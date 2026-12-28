@@ -5,6 +5,7 @@ use egui::{
     Painter, Rect, Response, RichText, Role, Sense, Shape, Slider, Stroke, TextStyle, TextWrapMode, Ui, UiBuilder,
     WidgetInfo, WidgetText, emath::TSTransform, pos2, style::HandleShape, vec2 as size,
 };
+use idiomas::{t, tr};
 use std::{ops::RangeInclusive, sync::Arc};
 
 use crate::look::Rgb;
@@ -297,7 +298,9 @@ pub fn slider(ui: &mut Ui, slider: Slider, name: &str, help: &str) {
 
 pub fn percent(ui: &mut Ui, value: &mut f32, range: RangeInclusive<f32>, name: &str, help: &str) {
     let parse = |text: &str| text.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0);
-    let bar = Slider::new(value, range).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)).custom_parser(parse);
+    let bar = Slider::new(value, range)
+        .custom_formatter(|v, _| tr!("{} %", format_args!("{:.0}", v * 100.0)))
+        .custom_parser(parse);
     slider(ui, bar, name, help);
 }
 
@@ -322,7 +325,7 @@ pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, value: &mut T, all: &[(T, &str)]
 pub fn color(ui: &mut Ui, value: &mut Rgb, ready: &[Rgb], name: &str) {
     row(ui, name, "", 34.0 * ready.len() as f32 + 50.0, |ui| {
         ui.spacing_mut().interact_size = size(40.0, 26.0);
-        ui.color_edit_button_srgb(value).on_hover_text("Otro color");
+        ui.color_edit_button_srgb(value).on_hover_text(t("Otro color"));
         ui.spacing_mut().item_spacing.x = 8.0;
         for (i, shown) in ready.iter().enumerate().rev() {
             let (rect, response) = ui.allocate_exact_size(size(26.0, 26.0), Sense::click());
@@ -363,11 +366,11 @@ pub fn me(ui: &mut Ui, right: egui::Pos2, nick: &str, letters: &str) -> Response
     let name = clipped(ui, nick, strong(16.5), Color32::WHITE, 170.0);
     let rect = Rect::from_min_max(right - size(name.size().x + 52.0, 18.0), right + size(0.0, 18.0));
     let response = ui.interact(rect, Id::unique("quien-juega"), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Cambiar nick: {nick}")));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, tr!("Cambiar nick: {}", nick)));
     let color = if response.hovered() { Color32::WHITE } else { QUIET };
     ui.painter().galley_with_override_text_color(pos2(rect.left(), right.y - name.size().y / 2.0), name, color);
     disc(ui.painter(), pos2(right.x - 17.0, right.y), 15.0, RED, avatar(nick, letters));
-    pointed(ui, response, 18.0).on_hover_text("Cambiar nick")
+    pointed(ui, response, 18.0).on_hover_text(t("Cambiar nick"))
 }
 
 /// La flecha y el nombre del apartado, arriba a la izquierda.
@@ -375,7 +378,7 @@ pub fn back(ui: &mut Ui, left: egui::Pos2, name: &str) -> bool {
     let label = clipped(ui, name, strong(17.0), Color32::WHITE, ui.max_rect().width() * 0.45);
     let rect = Rect::from_min_max(left - size(0.0, 18.0), left + size(label.size().x + 46.0, 18.0));
     let response = ui.interact(rect, Id::unique("volver"), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Volver"));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Volver")));
     let center = pos2(left.x + 16.0, left.y);
     ui.painter().circle_filled(center, 16.0, if response.hovered() { GLASS_HOVER } else { GLASS });
     let arrow = [size(2.5, -7.0), size(-4.5, 0.0), size(2.5, 7.0)].map(|p| center + p);

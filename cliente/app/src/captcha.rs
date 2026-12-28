@@ -4,6 +4,7 @@
 //! página iba a usarlo para conectarse ella; aquí se recoge en ese momento y se cierra.
 #![allow(unsafe_code)]
 
+use idiomas::t;
 use std::{
     path::PathBuf,
     sync::{
@@ -225,7 +226,7 @@ unsafe fn create_window() -> Result<HWND> {
         let window = CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             class.lpszClassName,
-            w!("Captcha de HaxBall: resuélvelo para seguir"),
+            &HSTRING::from(t("Captcha de HaxBall: resuélvelo para seguir")),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

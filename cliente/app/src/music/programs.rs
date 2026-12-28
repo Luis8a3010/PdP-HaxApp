@@ -92,7 +92,7 @@ fn known(source: &str) -> Option<&'static (&'static str, &'static str, &'static 
 
 /// El nombre del programa, si se conoce.
 pub fn name(source: &str) -> Option<&'static str> {
-    known(source).map(|(.., name)| *name)
+    known(source).map(|(.., name)| idiomas::t(name))
 }
 
 /// Si el sonido de ese archivo es el del programa que Windows llama `source`.

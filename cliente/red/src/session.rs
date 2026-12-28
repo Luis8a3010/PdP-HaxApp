@@ -3,6 +3,7 @@
 //! Un hilo entra en la sala y otro atiende la red. Las teclas se envían desde el hilo que las
 //! lee, sin esperar a ninguno de los dos.
 
+use idiomas::{t, tr};
 use std::{
     fmt,
     net::UdpSocket,
@@ -120,16 +121,16 @@ impl Rejection {
 impl fmt::Display for Rejection {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
-            Self::Unreachable => "No se pudo conectar con el servidor de HaxBall. Revisa tu conexión",
-            Self::Closed => "Esa sala no existe o ya se ha cerrado",
-            Self::Captcha => "La sala pide resolver un captcha",
-            Self::Full => "La sala está llena",
-            Self::WrongPassword => "La contraseña no es correcta",
-            Self::Banned => "Estás vetado en esa sala",
-            Self::Version => "La sala usa otra versión de HaxBall",
-            Self::NoRoute => "No se pudo llegar al PC del anfitrión",
+            Self::Unreachable => t("No se pudo conectar con el servidor de HaxBall. Revisa tu conexión"),
+            Self::Closed => t("Esa sala no existe o ya se ha cerrado"),
+            Self::Captcha => t("La sala pide resolver un captcha"),
+            Self::Full => t("La sala está llena"),
+            Self::WrongPassword => t("La contraseña no es correcta"),
+            Self::Banned => t("Estás vetado en esa sala"),
+            Self::Version => t("La sala usa otra versión de HaxBall"),
+            Self::NoRoute => t("No se pudo llegar al PC del anfitrión"),
             Self::Server(code) => {
-                return write!(f, "El servidor de HaxBall respondió con el error {code}");
+                return f.write_str(&tr!("El servidor de HaxBall respondió con el error {}", code));
             }
         })
     }
@@ -149,10 +150,10 @@ impl fmt::Display for End {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::Rejected(rejection) => rejection.fmt(f),
-            Self::Lost => f.write_str("Se perdió la conexión con la sala"),
+            Self::Lost => f.write_str(t("Se perdió la conexión con la sala")),
             Self::Failed(failure) => failure.fmt(f),
-            Self::Broken => f.write_str("El programa falló al seguir la partida"),
-            Self::Left => f.write_str("Has salido de la sala"),
+            Self::Broken => f.write_str(t("El programa falló al seguir la partida")),
+            Self::Left => f.write_str(t("Has salido de la sala")),
         }
     }
 }

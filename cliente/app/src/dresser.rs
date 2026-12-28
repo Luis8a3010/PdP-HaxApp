@@ -1,5 +1,6 @@
 //! Las pantallas Skins y Marcador.
 
+use idiomas::{t, tr};
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
@@ -164,8 +165,8 @@ impl Dresser {
             grounds.extend([[0x1d, 0x21, 0x24], [0x17, 0x31, 0x5f], [0x5c, 0x16, 0x27], [0xec, 0xee, 0xec]]);
             let mut details = vec![detail];
             details.extend([[0xe5, 0x53, 0x3d], [0xd8, 0xb4, 0x6a], [0xec, 0xee, 0xec], [0x6f, 0x9b, 0xe6]]);
-            clean::color(ui, &mut wear.colors[0], &different(grounds), "Fondo");
-            clean::color(ui, &mut wear.colors[1], &different(details), "Detalle");
+            clean::color(ui, &mut wear.colors[0], &different(grounds), t("Fondo"));
+            clean::color(ui, &mut wear.colors[1], &different(details), t("Detalle"));
         }
         let id = Id::unique("numero-skin");
         if keys && tapped(ui, Key::N) {
@@ -174,30 +175,31 @@ impl Dresser {
             // La tecla que lleva a la caja no se escribe en ella.
             ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
         }
-        toggle(ui, &mut wear.numbered, "Con número", "");
+        toggle(ui, &mut wear.numbered, t("Con número"), "");
         if wear.numbered {
-            row(ui, "Número", "", 84.0, |ui| {
+            row(ui, t("Número"), "", 84.0, |ui| {
                 let edit = TextEdit::singleline(&mut settings.wardrobe.number).char_limit(MAX_NUMBER);
                 let edit = edit.id(id).hint_text(number_hint(&settings.profiles[settings.current])).margin(EDIT);
-                ui.add(edit.desired_width(84.0)).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Número"));
+                ui.add(edit.desired_width(84.0))
+                    .widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Número")));
             });
         }
         ui.add_space(4.0);
         let used = settings.wardrobe.own.as_ref() == Some(wear);
         ui.horizontal(|ui| {
             let text = if used {
-                "En uso".to_owned()
+                t("En uso").to_owned()
             } else {
-                if wear.design == Design::Picture { "Usar tu imagen".into() } else { format!("Usar {name}") }
+                if wear.design == Design::Picture { t("Usar tu imagen").into() } else { tr!("Usar {}", name) }
             };
             if ui.add_enabled_ui(!used, |ui| clean::primary(ui, &text)).inner.clicked() {
                 settings.wardrobe.own = Some(wear.clone());
             }
-            if settings.wardrobe.own.is_some() && word(ui, "Quitar", false, strong(16.0)).clicked() {
+            if settings.wardrobe.own.is_some() && word(ui, t("Quitar"), false, strong(16.0)).clicked() {
                 settings.wardrobe.own = None;
             }
         });
-        ui.weak("Solo la ves tú.");
+        ui.weak(t("Solo la ves tú."));
     }
 
     fn picture(&mut self, ui: &mut Ui, settings: &Settings, ready: bool) {
@@ -209,12 +211,14 @@ impl Dresser {
             skin::disc(ui.painter(), center, 112.0, red, &shown(&wear, settings));
         } else {
             ui.painter().circle(center, 112.0, Color32::from_black_alpha(110), (3.0, DIM));
-            ui.painter().text(center, Align2::CENTER_CENTER, "Sin imagen", text(17.0), QUIET);
+            ui.painter().text(center, Align2::CENTER_CENTER, t("Sin imagen"), text(17.0), QUIET);
         }
-        ui.label(RichText::new("PNG o JPG de hasta 25 MB. Se usa el centro, y la original no se toca.").color(QUIET));
+        ui.label(
+            RichText::new(t("PNG o JPG de hasta 25 MB. Se usa el centro, y la original no se toca.")).color(QUIET),
+        );
         ui.add_space(6.0);
         let waiting = self.picking.is_some();
-        let label = if ready { "Cambiar imagen" } else { "Elegir imagen" };
+        let label = if ready { t("Cambiar imagen") } else { t("Elegir imagen") };
         if ui.add_enabled_ui(!waiting, |ui| clean::primary(ui, label)).inner.clicked() {
             self.pick(ui.ctx());
         }
@@ -226,14 +230,14 @@ impl Dresser {
     /// El cuadro de Windows y la lectura van aparte, para que la ventana siga viva.
     fn pick(&mut self, context: &egui::Context) {
         let Some(folder) = settings::folder() else {
-            self.problem = Some("No hay dónde guardar la imagen");
+            self.problem = Some(t("No hay dónde guardar la imagen"));
             return;
         };
         let (sender, receiver) = mpsc::channel();
         let context = context.clone();
         thread::spawn(move || {
-            let dialog = rfd::FileDialog::new().set_title("Elegir una imagen");
-            let file = dialog.add_filter("Imágenes", &["png", "jpg", "jpeg"]).pick_file();
+            let dialog = rfd::FileDialog::new().set_title(t("Elegir una imagen"));
+            let file = dialog.add_filter(t("Imágenes"), &["png", "jpg", "jpeg"]).pick_file();
             let _ = sender.send(file.map(|file| skin::import(&file, &folder)));
             context.request_repaint();
         });
@@ -247,7 +251,7 @@ impl Dresser {
             Ok(Some(Ok(()))) => skin::forget_picture(context),
             Ok(Some(Err(problem))) => self.problem = Some(problem),
             Ok(None) => {}
-            Err(TryRecvError::Disconnected) => self.problem = Some("No se pudo leer la imagen"),
+            Err(TryRecvError::Disconnected) => self.problem = Some(t("No se pudo leer la imagen")),
         }
         self.picking = None;
     }
@@ -280,15 +284,15 @@ impl Dresser {
         ui.scope_builder(UiBuilder::new().max_rect(below), |ui| {
             scroll(ui, ("marcadores", self.board_tab), |ui| {
                 if names {
-                    let help = format!("Hasta {MAX_NAME} letras. Vacío, {} y {}", NAMES[0], NAMES[1]);
-                    for (i, name) in ["Equipo rojo", "Equipo azul"].into_iter().enumerate() {
+                    let help = tr!("Hasta {} letras. Vacío, {} y {}", MAX_NAME, t(NAMES[0]), t(NAMES[1]));
+                    for (i, name) in [t("Equipo rojo"), t("Equipo azul")].into_iter().enumerate() {
                         row(ui, name, if i == 0 { &help } else { "" }, 150.0, |ui| {
-                            let edit = TextEdit::singleline(&mut settings.board.names[i]).hint_text(NAMES[i]);
+                            let edit = TextEdit::singleline(&mut settings.board.names[i]).hint_text(t(NAMES[i]));
                             let edit = ui.add(edit.char_limit(MAX_NAME).margin(EDIT).desired_width(150.0));
                             edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name));
                         });
                     }
-                    ui.weak("Los usan todos los marcadores menos Por defecto, que no lleva nombres.");
+                    ui.weak(t("Los usan todos los marcadores menos Por defecto, que no lleva nombres."));
                 } else {
                     wanted = self.styles(ui, &all, style, settings);
                 }
@@ -438,15 +442,16 @@ fn grid(ui: &mut Ui, all: &[Design], at: usize, settings: &Settings) -> Option<u
 fn teams(ui: &mut Ui, settings: &mut Settings) {
     let picture = skin::has_picture(ui.ctx());
     let wardrobe = &mut settings.wardrobe;
-    let help = "Todos los jugadores llevan la de su equipo, y tú la tuya. Solo lo ves tú";
-    toggle(ui, &mut wardrobe.dress_teams, "Vestir a los dos equipos", help);
+    let help = t("Todos los jugadores llevan la de su equipo, y tú la tuya. Solo lo ves tú");
+    toggle(ui, &mut wardrobe.dress_teams, t("Vestir a los dos equipos"), help);
     if wardrobe.dress_teams {
-        for (i, title) in ["Equipo rojo", "Equipo azul"].into_iter().enumerate() {
+        for (i, title) in [t("Equipo rojo"), t("Equipo azul")].into_iter().enumerate() {
             let wear = &mut wardrobe.teams[i];
             row(ui, title, "", 190.0, |ui| {
                 let list = ComboBox::from_id_salt(title).selected_text(wear.design.name()).width(190.0);
                 list.show_ui(ui, |ui| {
                     for (design, _, name, family, _) in DESIGNS {
+                        let name = t(name);
                         let ready = family != Family::Picture || picture;
                         if ready && ui.selectable_label(wear.design == design, name).clicked() {
                             *wear = Wear { numbered: true, ..Wear::new(design) };
@@ -460,20 +465,20 @@ fn teams(ui: &mut Ui, settings: &mut Settings) {
                     ui,
                     &mut wear.colors[0],
                     &different(vec![ground, [0x1d, 0x21, 0x24], [0xec, 0xee, 0xec]]),
-                    "Fondo",
+                    t("Fondo"),
                 );
                 clean::color(
                     ui,
                     &mut wear.colors[1],
                     &different(vec![detail, [0xe5, 0x53, 0x3d], [0xd8, 0xb4, 0x6a]]),
-                    "Detalle",
+                    t("Detalle"),
                 );
             }
             ui.add_space(8.0);
         }
     }
-    let help = "Hay salas que visten a los equipos o cambian los avatares. Apagado, se ve lo que ponga la sala";
-    toggle(ui, &mut wardrobe.over_room, "Mostrar mis skins siempre", help);
+    let help = t("Hay salas que visten a los equipos o cambian los avatares. Apagado, se ve lo que ponga la sala");
+    toggle(ui, &mut wardrobe.over_room, t("Mostrar mis skins siempre"), help);
 }
 
 fn show_teams(painter: &Painter, side: Rect, settings: &Settings) {
@@ -500,21 +505,21 @@ fn adjust(ui: &mut Ui, style: Style, settings: &mut Settings) {
             [look[0], [0x8e, 0x1f, 0x2f], [0xe0, 0x86, 0x2f], [0xec, 0xee, 0xec]],
             [look[1], [0x1c, 0x35, 0x68], [0x1f, 0x7a, 0x5a], [0x14, 0x18, 0x1a]],
         ];
-        for (i, title) in ["Color rojo", "Color azul"].into_iter().enumerate() {
+        for (i, title) in [t("Color rojo"), t("Color azul")].into_iter().enumerate() {
             let mut color = board.colors[i].unwrap_or(look[i]);
             clean::color(ui, &mut color, &ready[i], title);
             // El del equipo no se apunta: si cambia en Gráficos, cambia aquí.
             board.colors[i] = (color != look[i]).then_some(color);
         }
         let percent = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:.0} %", v * 100.0);
-        slider(ui, Slider::new(&mut board.size, SIZE).custom_formatter(percent), "Tamaño", "");
-        choice(ui, &mut board.place, &PLACES.map(|(place, _, name)| (place, name)), "Sitio", "");
+        slider(ui, Slider::new(&mut board.size, SIZE).custom_formatter(percent), t("Tamaño"), "");
+        choice(ui, &mut board.place, &PLACES.map(|(place, _, name)| (place, t(name))), t("Sitio"), "");
     }
-    toggle(ui, &mut board.announce, "Anunciar los goles", "");
-    toggle(ui, &mut board.time_left, "Tiempo que queda", "");
+    toggle(ui, &mut board.announce, t("Anunciar los goles"), "");
+    toggle(ui, &mut board.time_left, t("Tiempo que queda"), "");
     ui.add_space(6.0);
     let used = board.style == style;
-    let label = if used { "En uso" } else { "Usar este" };
+    let label = if used { t("En uso") } else { t("Usar este") };
     if ui.add_enabled_ui(!used, |ui| clean::primary(ui, label)).inner.clicked() {
         board.style = style;
     }
