@@ -1764,6 +1764,51 @@ Estilo
 Inclinada, las distancias engañan
 When tilted, distances are misleading
 Inclinada, as distâncias enganam
+En pruebas. Hace falta una clave
+Experimental. A key is required
+Em testes. É preciso uma chave
+Estadio 3D
+3D stadium
+Estádio 3D
+En pruebas. Gradas, público, focos y porterías de verdad
+Experimental. Stands, crowd, floodlights and real goals
+Em testes. Arquibancadas, torcida, refletores e gols de verdade
+Solo tarjetas RTX. Añade unos milisegundos a cada imagen
+RTX cards only. Adds a few milliseconds to every frame
+Só placas RTX. Soma alguns milissegundos a cada imagem
+Normal
+Normal
+Normal
+Natural
+Natural
+Natural
+Cine
+Cinematic
+Cinema
+Acabado de DLSS 5
+DLSS 5 look
+Acabamento do DLSS 5
+Intensidad de DLSS 5
+DLSS 5 strength
+Intensidade do DLSS 5
+Estado de DLSS 5
+DLSS 5 status
+Estado do DLSS 5
+Al entrar en una partida
+When a match starts
+Ao entrar numa partida
+Preparando…
+Getting ready…
+Preparando…
+Funcionando
+Running
+Funcionando
+Faltan sus archivos
+Files missing
+Faltam os arquivos
+No se pudo ({})
+Failed ({})
+Falhou ({})
 Afinar el estilo
 Fine-tune the style
 Refinar o estilo

@@ -16,7 +16,7 @@ use red::{identity::Identity, sync::EXTRAPOLATION};
 use winit::keyboard::KeyCode;
 
 use crate::{
-    Shared,
+    Shared, arena,
     backdrop::Mask,
     checkup::{self, Checkup, Report},
     clean::{self, BAD, GOLD, GOOD, QUIET, choice, percent, row, slider, strong, text, toggle, word},
@@ -668,10 +668,11 @@ fn modes(ui: &mut Ui, settings: &mut Settings) {
 fn graphics(ui: &mut Ui, settings: &mut Settings, reset: bool) {
     modes(ui, settings);
     let original = Look::new(settings.mode);
-    let look = settings.look_mut();
-    if let Some(depth) = &mut look.depth {
+    if let Some(depth) = &mut settings.look_mut().depth {
         volume(ui, depth);
+        arena(ui, settings);
     }
+    let look = settings.look_mut();
     let reds = [original.red, [0xb3, 0x27, 0x1f], [0xe0, 0x86, 0x2f], [0xc2, 0x41, 0x7c]];
     let blues = [original.blue, [0x1c, 0x35, 0x68], [0x2f, 0x9c, 0x9c], [0x7a, 0x63, 0xc9]];
     clean::color(ui, &mut look.red, &reds, t("Equipo rojo"));
@@ -722,6 +723,48 @@ fn volume(ui: &mut Ui, depth: &mut Depth) {
     };
     let title = RichText::new(t("Afinar el estilo")).font(strong(16.0)).color(QUIET);
     CollapsingHeader::new(title).id_salt("estilo").show_unindented(ui, open);
+}
+
+/// El estadio y DLSS 5. Sin la clave solo se ve dónde escribirla.
+fn arena(ui: &mut Ui, settings: &mut Settings) {
+    if !settings.extra.unlocked() {
+        row(ui, t("Estadio 3D"), t("En pruebas. Hace falta una clave"), 230.0, |ui| {
+            let edit = TextEdit::singleline(&mut settings.extra.key).password(true).char_limit(40).margin(EDIT);
+            ui.add(edit.hint_text(t("Clave")).desired_width(210.0));
+        });
+        return;
+    }
+    let before = settings.extra.stadium;
+    let help = t("En pruebas. Gradas, público, focos y porterías de verdad");
+    toggle(ui, &mut settings.extra.stadium, t("Estadio 3D"), help);
+    if !settings.extra.stadium {
+        return;
+    }
+    // Desde arriba del todo no se ve nada de lo que se levanta.
+    if !before
+        && let Some(depth) = &mut settings.look_mut().depth
+        && depth.tilt < 0.4
+    {
+        depth.tilt = 0.65;
+    }
+    let extra = &mut settings.extra;
+    toggle(ui, &mut extra.neural, "DLSS 5", t("Solo tarjetas RTX. Añade unos milisegundos a cada imagen"));
+    if !extra.neural {
+        return;
+    }
+    let styles = [(0, t("Normal")), (1, t("Natural")), (2, t("Cine"))];
+    choice(ui, &mut extra.style, &styles, t("Acabado de DLSS 5"), "");
+    percent(ui, &mut extra.force, 0.0..=1.0, t("Intensidad de DLSS 5"), "");
+    let (word, color) = match arena::state() {
+        arena::State::Off => (t("Al entrar en una partida").to_owned(), QUIET),
+        arena::State::Loading => (t("Preparando…").to_owned(), GOLD),
+        arena::State::On => (t("Funcionando").to_owned(), GOOD),
+        arena::State::Missing => (t("Faltan sus archivos").to_owned(), BAD),
+        arena::State::Failed(step) => (tr!("No se pudo ({})", step), BAD),
+    };
+    row(ui, t("Estado de DLSS 5"), "", 230.0, |ui| {
+        ui.label(RichText::new(word).font(strong(16.0)).color(color));
+    });
 }
 
 /// Una jugada quieta donde se ve cada cambio.

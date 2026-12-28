@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use winit::keyboard::KeyCode;
 
 use crate::{
+    arena::Extra,
     board::Board,
     keys::{ACTIONS, Controls},
     library::Sources,
@@ -115,6 +116,8 @@ pub struct Settings {
     pub goal_effect: bool,
     /// Los amigos ven en Discord a qué se juega.
     pub discord: bool,
+    /// La opción en pruebas del modo experimental.
+    pub extra: Extra,
     pub chat_height: f32,
     /// Lo que mide como poco mientras se escribe.
     pub chat_focus_height: f32,
@@ -170,6 +173,7 @@ impl Default for Settings {
             kit: Kit::Modern,
             goal_effect: true,
             discord: true,
+            extra: Extra::default(),
             chat_height: 160.0,
             chat_focus_height: 160.0,
             chat_opacity: 0.8,
@@ -376,6 +380,7 @@ impl Settings {
         flag(&value["publico"], &mut s.crowd_sound);
         flag(&value["efecto_gol"], &mut s.goal_effect);
         flag(&value["discord"], &mut s.discord);
+        s.extra = Extra::read(&value["pruebas"]);
         if let Some((kit, ..)) = KITS.iter().find(|(_, name, _)| value["sonidos"] == *name) {
             s.kit = *kit;
         }
@@ -474,6 +479,7 @@ impl Settings {
         put("publico", self.crowd_sound.into());
         put("efecto_gol", self.goal_effect.into());
         put("discord", self.discord.into());
+        put("pruebas", self.extra.write());
         put("sonidos", KITS[self.kit as usize].1.into());
         put("grabar_partidas", self.record_matches.into());
         put("otros_nicks", self.nicks.clone().into());
@@ -601,6 +607,7 @@ mod tests {
             kit: Kit::Original,
             goal_effect: false,
             discord: false,
+            extra: Extra { stadium: true, style: 2, ..Extra::default() },
             board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
             wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
             extrapolation: 40,

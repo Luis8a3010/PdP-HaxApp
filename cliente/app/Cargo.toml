@@ -36,6 +36,7 @@ symphonia = { version = "0.6", default-features = false, features = ["flac", "id
 [build-dependencies]
 winresource = { version = "0.1", default-features = false }
 
-# Hablar con OpenGL y con Windows exige `unsafe`. Solo se permite en `gl.rs`, `captcha.rs`, `emoji.rs`, `system.rs` y `music/programs.rs`.
+# Hablar con OpenGL y con Windows exige `unsafe`. Solo se permite en `gl.rs`, `arena/engine.rs`,
+# `arena/neural.rs`, `captcha.rs`, `emoji.rs`, `system.rs` y `music/programs.rs`.
 [lints.rust]
 unsafe_code = "deny"

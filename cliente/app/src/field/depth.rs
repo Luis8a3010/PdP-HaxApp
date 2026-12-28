@@ -2,6 +2,8 @@
 //!
 //! La base de cada cosa está en su sitio exacto. Lo que tiene altura solo sube hacia el fondo.
 
+mod real;
+
 use std::{
     collections::VecDeque,
     f32::consts::{PI, TAU},
@@ -156,6 +158,92 @@ impl Net {
         let far = self.depth[i]?;
         Some(self.line[0] + (self.line[1] - self.line[0]) * along + self.out * ((far + push) * share))
     }
+
+    /// Lo que se hunde cada hilo: donde entró la pelota, y se va calmando.
+    fn push(&self, goal: Option<(Size, f32)>, amount: f32) -> impl Fn(usize) -> f32 {
+        let along = self.line[1] - self.line[0];
+        let (long, count) = (along.length(), self.depth.len() - 1);
+        let middle = (self.line[0] + self.line[1]) / 2.0;
+        let hit = goal.filter(|(place, _)| (*place - middle).length() < long + MAX_NET as f32).map(|(place, since)| {
+            let wave = 17.0 * (-since * 1.4).exp() * (since * 9.0).cos() + 5.0 * (1.0 - since / GOAL).max(0.0);
+            ((place - self.line[0]).dot(along) / long, wave * amount)
+        });
+        move |i| {
+            hit.map_or(0.0, |(center, wave)| {
+                let away = (i as f32 / count as f32 * long - center) / 26.0;
+                wave * (-away * away).exp()
+            })
+        }
+    }
+}
+
+/// Una línea pintada en el suelo.
+enum Mark {
+    Line([Size; 2]),
+    /// Centro, radio, dónde empieza y cuánto gira.
+    Arc(Size, f32, [f32; 2]),
+}
+
+impl Mark {
+    fn of(segment: &Segment) -> Self {
+        match segment.shape {
+            Curve::Straight { .. } => Self::Line([flat(segment.start), flat(segment.end)]),
+            Curve::Arc { center, radius, .. } => Self::Arc(flat(center), radius as f32, angles(segment, center)),
+        }
+    }
+
+    fn points(&self) -> Vec<Size> {
+        match *self {
+            Self::Line(ends) => ends.into(),
+            Self::Arc(center, radius, [from, sweep]) => {
+                let steps = (radius * sweep / 5.0).clamp(8.0, 96.0) as usize;
+                let angles = (0..=steps).map(|i| from + sweep * i as f32 / steps as f32);
+                angles.map(|angle| center + Size::angled(angle) * radius).collect()
+            }
+        }
+    }
+}
+
+/// Las líneas que HaxBall pone por su cuenta según el tipo de suelo.
+fn marks(background: &Background, look: &Look) -> Vec<(Mark, Color32)> {
+    let (w, h) = (background.width as f32, background.height as f32);
+    if !(matches!(background.kind, 1 | 2) && w > 0.0 && h > 0.0 && w.max(h) < 1e5) {
+        return Vec::new();
+    }
+    let chalk = colors(background, Mode::Experimental, look).lines;
+    let corner = (background.corner_radius as f32).clamp(0.0, w.min(h));
+    let (iw, ih) = (w - corner, h - corner);
+    let line = |a: Size, b: Size| Mark::Line([a, b]);
+    let mut all: Vec<_> = [-h, h].map(|y| (line(size(-iw, y), size(iw, y)), chalk)).into();
+    all.extend([-w, w].map(|x| (line(size(x, -ih), size(x, ih)), chalk)));
+    if corner > 0.0 {
+        for (i, (x, y)) in [(iw, ih), (-iw, ih), (-iw, -ih), (iw, -ih)].into_iter().enumerate() {
+            all.push((Mark::Arc(size(x, y), corner, [i as f32 * TAU / 4.0, TAU / 4.0]), chalk));
+        }
+    }
+    let radius = background.kickoff_radius as f32;
+    if background.kind == 1 {
+        all.push((line(size(0.0, -h), size(0.0, h)), chalk));
+        if radius > 0.0 {
+            all.push((Mark::Arc(Size::ZERO, radius, [0.0, TAU]), chalk));
+        }
+        return all;
+    }
+    // Hockey: el centro a trazos y, en el color de cada equipo, su medio círculo y su línea de gol.
+    for i in 0..((h / 15.0) as i32).min(200) {
+        let y = -h + 30.0 * i as f32;
+        all.push((line(size(0.0, y), size(0.0, (y + 15.0).min(h))), chalk));
+    }
+    let behind = background.goal_line as f32;
+    for (side, color) in [(-1.0, 0xe18977), (1.0, 0x85acf3)] {
+        if radius > 0.0 {
+            all.push((Mark::Arc(Size::ZERO, radius, [-side * PI / 2.0, PI]), rgb(color)));
+        }
+        if behind > 0.0 && behind >= corner {
+            all.push((line(size(side * (w - behind), -h), size(side * (w - behind), h)), rgb(color)));
+        }
+    }
+    all
 }
 
 /// El choque tiene que quererlo cada uno de los dos. Hay mapas con franjas de adorno que solo lo quieren por un lado.
@@ -233,6 +321,8 @@ struct Burst {
     at: Instant,
     place: Size,
     color: Color32,
+    /// 0 si lo marcó el rojo y 1 si fue el azul.
+    side: f32,
 }
 
 /// Lo que se mueve por su cuenta entre una imagen y la siguiente.
@@ -244,6 +334,7 @@ pub struct Effects {
     kicks: Vec<(Instant, i32)>,
     scored: Option<Team>,
     goal: Option<Burst>,
+    born: Instant,
 }
 
 impl Default for Effects {
@@ -256,6 +347,7 @@ impl Default for Effects {
             kicks: Vec::new(),
             scored: None,
             goal: None,
+            born: Instant::now(),
         }
     }
 }
@@ -304,7 +396,12 @@ impl Effects {
             self.kicks.extend(nearest.and_then(|disc| disc.player).map(|id| (now, id)));
         }
         if let Some(team) = scored {
-            self.goal = Some(Burst { at: now, place, color: team_color(look, team) });
+            self.goal = Some(Burst {
+                at: now,
+                place,
+                color: team_color(look, team),
+                side: f32::from(u8::from(team == Team::Blue)),
+            });
         }
     }
 
@@ -567,13 +664,11 @@ impl Scene<'_> {
 
     /// Las líneas pintadas en el suelo.
     fn marks(&self, room: &Room) {
-        let background = &room.stadium.background;
-        let (w, h) = (background.width as f32, background.height as f32);
-        if matches!(background.kind, 1 | 2) && w > 0.0 && h > 0.0 && w.max(h) < 1e5 {
-            self.frame(background, w, h);
+        for (mark, color) in marks(&room.stadium.background, self.look) {
+            self.mark(&mark, 0.0, 3.2, color);
         }
         for segment in room.stadium.segments.iter().filter(|s| s.visible && !self.rises(s)) {
-            self.segment(segment, 0.0, 3.0, rgb(segment.color));
+            self.mark(&Mark::of(segment), 0.0, 3.0, rgb(segment.color));
         }
         let Some(game) = &room.game else { return };
         for joint in room.stadium.joints.iter().filter(|j| j.color != TRANSPARENT) {
@@ -582,51 +677,10 @@ impl Scene<'_> {
         }
     }
 
-    fn frame(&self, background: &Background, w: f32, h: f32) {
-        let chalk = colors(background, Mode::Experimental, self.look).lines;
-        let corner = (background.corner_radius as f32).clamp(0.0, w.min(h));
-        let (iw, ih) = (w - corner, h - corner);
-        for y in [-h, h] {
-            self.line([size(-iw, y), size(iw, y)], 0.0, 3.2, chalk);
-        }
-        for x in [-w, w] {
-            self.line([size(x, -ih), size(x, ih)], 0.0, 3.2, chalk);
-        }
-        if corner > 0.0 {
-            for (i, (x, y)) in [(iw, ih), (-iw, ih), (-iw, -ih), (iw, -ih)].into_iter().enumerate() {
-                self.arc(size(x, y), corner, 0.0, [i as f32 * TAU / 4.0, TAU / 4.0], 3.2, chalk);
-            }
-        }
-        let radius = background.kickoff_radius as f32;
-        if background.kind == 1 {
-            self.line([size(0.0, -h), size(0.0, h)], 0.0, 3.2, chalk);
-            if radius > 0.0 {
-                self.ring(Size::ZERO, radius, 0.0, 3.2, chalk);
-            }
-            return;
-        }
-        // Hockey: el centro a trazos y, en el color de cada equipo, su medio círculo y su línea de gol.
-        for i in 0..((h / 15.0) as i32).min(200) {
-            let y = -h + 30.0 * i as f32;
-            self.line([size(0.0, y), size(0.0, (y + 15.0).min(h))], 0.0, 3.2, chalk);
-        }
-        let behind = background.goal_line as f32;
-        for (side, color) in [(-1.0, 0xe18977), (1.0, 0x85acf3)] {
-            if radius > 0.0 {
-                self.arc(Size::ZERO, radius, 0.0, [-side * PI / 2.0, PI], 3.2, rgb(color));
-            }
-            if behind > 0.0 && behind >= corner {
-                self.line([size(side * (w - behind), -h), size(side * (w - behind), h)], 0.0, 3.2, rgb(color));
-            }
-        }
-    }
-
-    fn segment(&self, segment: &Segment, height: f32, width: f32, color: Color32) {
-        match segment.shape {
-            Curve::Straight { .. } => self.line([flat(segment.start), flat(segment.end)], height, width, color),
-            Curve::Arc { center, radius, .. } => {
-                self.arc(flat(center), radius as f32, height, angles(segment, center), width, color);
-            }
+    fn mark(&self, mark: &Mark, height: f32, width: f32, color: Color32) {
+        match *mark {
+            Mark::Line(ends) => self.line(ends, height, width, color),
+            Mark::Arc(center, radius, turn) => self.arc(center, radius, height, turn, width, color),
         }
     }
 
@@ -642,7 +696,7 @@ impl Scene<'_> {
         for segment in segments.iter().filter(|s| s.visible && self.rises(s)) {
             let color = rgb(segment.color);
             self.wall(segment, height, color.lerp_to_gamma(Color32::BLACK, 0.55));
-            self.segment(segment, height, 3.0, color);
+            self.mark(&Mark::of(segment), height, 3.0, color);
         }
     }
 
@@ -712,20 +766,9 @@ impl Scene<'_> {
     }
 
     fn net(&self, net: &Net, goal: Option<(Size, f32)>) {
-        let along = net.line[1] - net.line[0];
-        let (long, count) = (along.length(), net.depth.len() - 1);
+        let count = net.depth.len() - 1;
         let middle = (net.line[0] + net.line[1]) / 2.0;
-        // Se hunde donde entró la pelota y se va calmando.
-        let hit = goal.filter(|(place, _)| (*place - middle).length() < long + MAX_NET as f32).map(|(place, since)| {
-            let wave = 17.0 * (-since * 1.4).exp() * (since * 9.0).cos() + 5.0 * (1.0 - since / GOAL).max(0.0);
-            ((place - net.line[0]).dot(along) / long, wave * self.depth.net)
-        });
-        let push = |i: usize| {
-            hit.map_or(0.0, |(center, wave)| {
-                let away = (i as f32 / count as f32 * long - center) / 26.0;
-                wave * (-away * away).exp()
-            })
-        };
+        let push = net.push(goal, self.depth.net);
         let color = white(0.38);
         // Cuelga del larguero y toca el suelo al fondo.
         let up = |share: f32| self.height * (1.0 - share);

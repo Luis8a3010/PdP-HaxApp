@@ -13,7 +13,7 @@ use winit::{
 };
 
 use crate::{
-    Shared,
+    Shared, arena,
     gl::{Gl, Target},
     lock,
     screen::Screen,
@@ -82,6 +82,7 @@ pub fn run(
                 Message::Wake => {}
                 Message::Quit => {
                     screen.quit();
+                    arena::tidy(&gl.api, true);
                     painter.destroy();
                     return Ok(());
                 }
@@ -117,8 +118,10 @@ pub fn run(
         painter.clear(size, theme::BACKGROUND.to_normalized_gamma_f32());
         painter.paint_and_update_textures(size, scale, &primitives, &mut output.textures_delta);
         gl.present(full).map_err(|e| e.to_string())?;
+        arena::tidy(&gl.api, false);
         if screen.closing {
             screen.quit();
+            arena::tidy(&gl.api, true);
             painter.destroy();
             return Ok(());
         }

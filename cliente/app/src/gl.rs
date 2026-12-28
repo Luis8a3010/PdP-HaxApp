@@ -83,6 +83,9 @@ impl Gl {
             let api = glow::Context::from_loader_function(|name| {
                 CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name))
             });
+            crate::arena::ready(&|name| {
+                CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name))
+            });
             Ok(Self { api: Arc::new(api), surface, context, small: None })
         }
     }

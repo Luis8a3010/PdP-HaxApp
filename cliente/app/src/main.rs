@@ -4,6 +4,7 @@
 
 mod admin;
 mod analysis;
+mod arena;
 mod backdrop;
 mod board;
 mod brush;

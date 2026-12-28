@@ -429,7 +429,12 @@ impl Playing {
         let painter = ui.painter_at(ui.max_rect());
         let (mode, look) = (settings.mode, &self.pilot.look(settings.look()));
         if mode == Mode::Experimental {
-            self.effects.draw(&painter, room, me, &shot, look, &settings.wardrobe);
+            let wardrobe = &settings.wardrobe;
+            if settings.extra.stadium && settings.extra.unlocked() {
+                self.effects.draw_real(&painter, room, me, &shot, look, wardrobe, &settings.extra);
+            } else {
+                self.effects.draw(&painter, room, me, &shot, look, wardrobe);
+            }
         } else {
             field::draw(&painter, room, me, &shot, mode, look, &settings.wardrobe);
         }
