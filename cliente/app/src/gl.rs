@@ -2,7 +2,12 @@
 #![allow(unsafe_code)]
 
 use idiomas::t;
-use std::{ffi::CString, num::NonZeroU32, sync::Arc};
+use std::{
+    ffi::CString,
+    num::NonZeroU32,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use glow::HasContext;
 use glutin::{
@@ -41,6 +46,7 @@ pub struct Gl {
     context: PossiblyCurrentContext,
     /// Imagen aparte, más pequeña que la ventana, para dibujar con menos resolución.
     small: Option<Small>,
+    beat: Beat,
 }
 
 struct Small {
@@ -86,7 +92,7 @@ impl Gl {
             crate::arena::ready(&|name| {
                 CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name))
             });
-            Ok(Self { api: Arc::new(api), surface, context, small: None })
+            Ok(Self { api: Arc::new(api), surface, context, small: None, beat: Beat::default() })
         }
     }
 
@@ -154,8 +160,9 @@ impl Gl {
         }
     }
 
-    /// Enseña lo dibujado y espera a que salga, para no acumular imágenes ya viejas.
-    pub fn present(&mut self, full: [u32; 2]) -> Result<(), Failure> {
+    /// Enseña lo dibujado y espera a que salga, para no acumular imágenes ya viejas. Con `calm` duerme casi todo
+    /// ese rato: hay controladores que esperan dando vueltas y gastan un núcleo entero.
+    pub fn present(&mut self, full: [u32; 2], calm: bool) -> Result<(), Failure> {
         if let Some(small) = &self.small {
             let ([from_x, from_y], [to_x, to_y]) = (small.size.map(|s| s as i32), full.map(|s| s as i32));
             // SAFETY: el contexto es de este hilo.
@@ -170,8 +177,85 @@ impl Gl {
             }
         }
         self.surface.swap_buffers(&self.context)?;
+        if calm {
+            std::thread::sleep(self.beat.nap(Instant::now()));
+        }
+        let rested = Instant::now();
         // SAFETY: el contexto es de este hilo.
         unsafe { self.api.finish() };
+        if calm {
+            self.beat.out(rested, Instant::now());
+        }
         Ok(())
+    }
+}
+
+/// El ritmo de la pantalla, para saber cuánto se puede dormir antes de que salga la imagen siguiente.
+/// La imagen ya está entregada: despertarse un poco tarde no la retrasa.
+#[derive(Default)]
+struct Beat {
+    last: Option<Instant>,
+    /// Lo que pasa de una imagen a otra.
+    every: Duration,
+}
+
+impl Beat {
+    /// Con esto de sobra se despierta a tiempo casi siempre.
+    const EARLY: Duration = Duration::from_micros(1300);
+    /// Más lento que esto no es una pantalla: es que algo se ha parado.
+    const SLOWEST: Duration = Duration::from_millis(42);
+
+    fn nap(&self, now: Instant) -> Duration {
+        let Some(last) = self.last else { return Duration::ZERO };
+        (last + self.every).checked_sub(Self::EARLY).map_or(Duration::ZERO, |up| up.saturating_duration_since(now))
+    }
+
+    /// Ha salido la imagen: se empezó a esperar despierto en `rested` y salió en `now`.
+    fn out(&mut self, rested: Instant, now: Instant) {
+        let waited = now.saturating_duration_since(rested) > Duration::from_micros(150);
+        if let Some(last) = self.last.replace(now) {
+            let took = now.saturating_duration_since(last);
+            self.every = if !waited || took > Self::SLOWEST {
+                // Si no hubo que esperar, se durmió de más: la medida no vale y se duerme menos.
+                self.every.mul_f32(0.9)
+            } else if self.every.is_zero() {
+                took
+            } else {
+                // Una imagen perdida tarda el doble y no es el ritmo: hacia lento se aprende despacio.
+                took.min(self.every + took.saturating_sub(self.every).mul_f32(0.04))
+            };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn se_duerme_casi_todo_y_se_corrige_si_es_demasiado() {
+        let ms = Duration::from_micros;
+        let start = Instant::now();
+        let mut beat = Beat::default();
+        assert_eq!(beat.nap(start), Duration::ZERO);
+        beat.out(start, start + ms(8_000));
+        assert_eq!(beat.nap(start + ms(8_000)), Duration::ZERO);
+        // A 120 Hz, con un milisegundo de trabajo.
+        beat.out(start + ms(9_000), start + ms(16_300));
+        assert_eq!(beat.nap(start + ms(17_300)), ms(6_000));
+        // Si despierta tarde, duerme menos.
+        beat.out(start + ms(25_000), start + ms(25_010));
+        assert!(beat.nap(start + ms(25_010)) < ms(6_300));
+        // Una imagen perdida o una parada larga no enseñan a dormir de más.
+        beat.out(start + ms(26_000), start + ms(41_600));
+        beat.out(start + ms(43_000), start + ms(900_000));
+        assert!(beat.nap(start + ms(900_000)) < ms(7_000));
+        // En una pantalla más lenta acaba durmiendo lo suyo.
+        let mut now = start + ms(900_000);
+        for _ in 0..150 {
+            beat.out(now + ms(15_000), now + ms(16_600));
+            now += ms(16_600);
+        }
+        assert!((ms(15_000)..ms(15_400)).contains(&beat.nap(now)), "{:?}", beat.nap(now));
     }
 }

@@ -17,8 +17,8 @@ use nucleo::stadium::Stadium;
 
 pub use super::neural::ready;
 use super::{
-    Ball, Before, Bone, Dice, Fan, Figure, Frame, Matrix, P3, Point, Puck, Set, Venue, add, beams, build, cross, dot,
-    figure, linear,
+    Ball, Before, Bone, Dice, Fan, Figure, Frame, Matrix, P3, Point, Puck, Quality, Set, Venue, add, beams, build,
+    cross, dot, figure, linear,
     neural::{self, Neural, State, Wish},
     person, puck, sign, sphere, sub, unit, up,
 };
@@ -93,6 +93,8 @@ struct Engine {
     /// El de lejos y el de cerca.
     dolls: [Doll; 2],
     crowd: Shape,
+    /// Dónde acaba en su malla la gente de lejos y empieza la de cerca.
+    simple: i32,
     /// Cuántos hay siempre y cuántos más si se ve desde fuera.
     fans: [i32; 2],
     set: Option<Built>,
@@ -397,8 +399,11 @@ impl Engine {
         let (scene, screen) = (include_str!("scene.vert"), include_str!("screen.vert"));
         // SAFETY: quien llama responde del contexto.
         unsafe {
-            let person = person();
-            let mut crowd = shape(gl, &person.0, glow::STATIC_DRAW)?;
+            // Primero la gente sencilla, y detrás la que se ve de cerca.
+            let mut people = person(false).0;
+            let simple = people.len() as i32;
+            people.extend(person(true).0);
+            let mut crowd = shape(gl, &people, glow::STATIC_DRAW)?;
             let seats = gl.create_buffer()?;
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(seats));
             for (i, from) in [(4, offset_of!(Fan, at)), (5, offset_of!(Fan, dress))] {
@@ -439,6 +444,7 @@ impl Engine {
                 ball: shape(gl, &sphere(24, 32).0, glow::STATIC_DRAW)?,
                 dolls: [doll(false)?, doll(true)?],
                 crowd,
+                simple,
                 fans: [0; 2],
                 set: None,
                 loose: shape(gl, &[], glow::STREAM_DRAW)?,
@@ -743,7 +749,10 @@ impl Engine {
             // Sin sombras es que se busca ir deprisa: media grada.
             let share = if frame.shadows > 0.0 { frame.quality.crowd() } else { 0.5 };
             let fans = if around(frame, set) { self.fans[1] } else { (self.fans[0] as f32 * share) as i32 };
-            gl.draw_arrays_instanced(glow::TRIANGLES, 0, self.crowd.count, fans);
+            // De lejos una cabeza son cuatro puntos: no hace falta que sea redonda.
+            let near = frame.low() && frame.quality != Quality::Low;
+            let (from, to) = if near { (self.simple, self.crowd.count) } else { (0, self.simple) };
+            gl.draw_arrays_instanced(glow::TRIANGLES, from, to - from, fans);
             program.whole(gl, "crowd", 0);
             // Lo que brilla se suma al color y no cambia lo lejos que está nada.
             gl.enable(glow::BLEND);

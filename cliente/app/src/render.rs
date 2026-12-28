@@ -121,7 +121,7 @@ pub fn run(
         let primitives = context.tessellate(output.shapes, scale);
         painter.clear(size, theme::BACKGROUND.to_normalized_gamma_f32());
         painter.paint_and_update_textures(size, scale, &primitives, &mut output.textures_delta);
-        gl.present(full).map_err(|e| e.to_string())?;
+        gl.present(full, frame_rate == FrameRate::Screen).map_err(|e| e.to_string())?;
         arena::tidy(&gl.api, false);
         if screen.closing {
             screen.quit();

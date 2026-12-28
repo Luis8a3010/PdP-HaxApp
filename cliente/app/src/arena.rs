@@ -827,7 +827,7 @@ fn sphere(rings: u16, sides: u16) -> Solid {
 }
 
 /// Una persona sentada, vista desde lejos: piernas, cuerpo y cabeza. La primera medida dice qué parte es.
-fn person() -> Solid {
+fn person(fine: bool) -> Solid {
     let mut solid = Solid::default();
     let along = size(1.0, 0.0);
     let parts = [
@@ -841,10 +841,16 @@ fn person() -> Solid {
         solid.block(low, along, half, height, [1.0; 4], Matter::Person);
         solid.0[from..].iter_mut().for_each(|point| point.extra[0] = part);
     }
-    solid.0.extend(sphere(6, 8).0.into_iter().map(|point| Point {
+    // En los polos hay triángulos sin superficie. Son miles de cabezas: no se mandan.
+    let round = if fine { sphere(5, 8) } else { sphere(3, 6) };
+    let real = |face: &&[Point]| {
+        let area = cross(sub(face[1].at, face[0].at), sub(face[2].at, face[0].at));
+        dot(area, area) > 1e-9
+    };
+    solid.0.extend(round.0.chunks_exact(3).filter(real).flatten().map(|point| Point {
         at: add(times(point.at, 2.3), [0.3, 0.0, 11.4]),
         extra: [2.0, 0.0, Matter::Person as u8 as f32, 0.0],
-        ..point
+        ..*point
     }));
     solid
 }
@@ -910,6 +916,15 @@ mod tests {
             sin,
             cos,
             turn: 0.0,
+        }
+    }
+
+    #[test]
+    fn la_gente_de_lejos_cuesta_menos_de_la_mitad_que_antes() {
+        let (simple, fine) = (person(false).0, person(true).0);
+        assert!(simple.len() <= 200 && fine.len() <= 320, "{} {}", simple.len(), fine.len());
+        for point in simple.iter().chain(&fine) {
+            assert!(point.normal.iter().all(|v| v.is_finite()) && (0.0..=14.0).contains(&point.at[2]), "{point:?}");
         }
     }
 
