@@ -10,6 +10,10 @@
 
 ### [Baixar a última versão](../../releases/latest)
 
+[![Trailer do PdP HaxApp](docs/imagenes/video.jpg)](../../releases/download/v1.1.0/PdP-HaxApp-trailer.mp4)
+
+**[Trailer, 45 segundos](../../releases/download/v1.1.0/PdP-HaxApp-trailer.mp4)** · **[Tour completo, 3:12](../../releases/download/v1.1.0/PdP-HaxApp-tutorial.mp4)** (textos em espanhol)
+
 </div>
 
 ![Menu principal](docs/imagenes/menu-pt.jpg)
