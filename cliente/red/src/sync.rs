@@ -26,6 +26,7 @@ use replays::recorder::Recorder;
 
 use crate::{
     link::{Link, Monitor},
+    reel::{Clip, Reel},
     repair::Celebration,
     scorer::{Author, Touches},
 };
@@ -284,6 +285,10 @@ pub struct Recording {
 }
 
 impl Recording {
+    pub(crate) fn new(recorder: Recorder, end: u32) -> Self {
+        Self { recorder, end, by_hand: false }
+    }
+
     pub fn seconds(&self) -> u32 {
         self.recorder.frames(self.end) / 60
     }
@@ -486,6 +491,7 @@ pub struct Timeline {
     recorder: Option<(Recorder, bool)>,
     record_matches: bool,
     recordings: Vec<Recording>,
+    reel: Reel,
     notices: Vec<Notice>,
     touches: Touches,
     feints: Feints,
@@ -527,6 +533,7 @@ impl Timeline {
             recorder: None,
             record_matches: false,
             recordings: Vec::new(),
+            reel: Reel::default(),
             notices: Vec::new(),
             touches: Touches::default(),
             feints: Feints::default(),
@@ -645,6 +652,7 @@ impl Timeline {
                     if let Some((recorder, _)) = &mut self.recorder {
                         recorder.goal(self.frame + 1, *team);
                     }
+                    self.reel.goal(self.frame + 1, *team, author.clone());
                 }
             }
             self.notices = notices;
@@ -658,6 +666,7 @@ impl Timeline {
                 self.celebration = Some(Celebration::new(&self.room, self.frame));
             }
             self.match_changed(playing);
+            self.reel.tick(&self.room, self.frame);
         }
         while let Some(next) = self.waiting.take_first(|e| e.frame == self.frame && e.order == self.applied) {
             self.apply_in_order(next);
@@ -671,6 +680,7 @@ impl Timeline {
         if let Some((recorder, _)) = &mut self.recorder {
             recorder.event(self.frame, scheduled.event.by, &scheduled.bytes);
         }
+        self.reel.event(self.frame, scheduled.event.by, &scheduled.bytes);
         if let Some(black_box) = &mut self.trace.black_box {
             black_box.event(self.frame, scheduled.event.by, &scheduled.bytes);
         }
@@ -732,6 +742,15 @@ impl Timeline {
 
     pub fn take_recordings(&mut self) -> Vec<Recording> {
         std::mem::take(&mut self.recordings)
+    }
+
+    /// Tener siempre a mano los últimos segundos, para las repeticiones de los goles.
+    pub fn keep_reel(&mut self, wanted: bool) {
+        self.reel.want(wanted);
+    }
+
+    pub fn take_clips(&mut self) -> Vec<Clip> {
+        self.reel.take()
     }
 
     /// Se adelanta sola lo que suelen tardar de más las teclas. A la sala no se le manda nada distinto.
@@ -993,6 +1012,7 @@ impl Timeline {
             celebration.frame()
         );
         self.room = celebration.replay(countdown, self.frame);
+        self.reel.cut();
         self.checked(None);
         self.trace.report = Some(report);
         self.match_changed(playing);

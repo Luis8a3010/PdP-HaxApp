@@ -272,7 +272,7 @@ impl Menu {
                     }
                     Action::Sources => {
                         self.open_analysis();
-                        self.analysis.go(3);
+                        self.analysis.go(4);
                     }
                 }
             }

@@ -12,8 +12,8 @@ use egui::{
 };
 use nucleo::{
     event::Action,
-    room::{Player, Room},
-    stadium::{Team, vec2},
+    room::{Player, Room, phase},
+    stadium::{Team, Vec2, vec2},
 };
 use red::{
     glide::Glide,
@@ -32,6 +32,7 @@ use crate::{
     chat::{Chat, Entry, Style, mentions, readable},
     clean,
     crowd::Crowd,
+    encore::{self, Encore, Keep, Place},
     field::{
         self, Shot,
         depth::{Effects, Style as View},
@@ -83,6 +84,10 @@ pub struct Playing {
     covered: f32,
     effects: Effects,
     glide: Glide,
+    /// La repetición del último gol.
+    encore: Option<Encore>,
+    /// Se tienen a mano los últimos segundos de la partida.
+    reel: bool,
     /// Segundos de partida en la imagen anterior.
     time: f64,
     /// Lo que la sala sabe: si se escribe, si se graba sola, la extrapolación, a mano y automática.
@@ -128,6 +133,8 @@ impl Playing {
             covered: 0.0,
             effects: Effects::default(),
             glide: Glide::default(),
+            encore: None,
+            reel: false,
             time: 0.0,
             told: (false, settings.record_matches, settings.extrapolation, false),
             pilot: Pilot::default(),
@@ -137,7 +144,8 @@ impl Playing {
     }
 
     /// Lo que hay que atender aunque la ventana esté minimizada.
-    pub fn update(&mut self, settings: &Settings, saving: &mut Saving, leaving: bool) {
+    pub fn update(&mut self, context: &egui::Context, settings: &Settings, saving: &mut Saving, leaving: bool) {
+        self.goals(context, settings, saving);
         for notice in self.session.take_notices() {
             self.note(&notice, settings);
         }
@@ -161,6 +169,33 @@ impl Playing {
                 Err(error) => {
                     self.chat.add(tr!("No se pudo guardar la grabación: {}", error), theme::BAD, Style::default());
                 }
+            }
+        }
+    }
+
+    /// Las repeticiones y los clips de los goles que acaba de haber.
+    fn goals(&mut self, context: &egui::Context, settings: &Settings, saving: &mut Saving) {
+        let wanted = settings.encore != Place::No || settings.clips != Keep::No;
+        if wanted != self.reel && self.session.snapshot().is_some() {
+            self.session.keep_reel(wanted);
+            self.reel = wanted;
+        }
+        for clip in self.session.take_clips() {
+            if clip.instant {
+                if settings.encore != Place::No {
+                    self.encore = Some(Encore::new(clip, settings.encore, context));
+                }
+                continue;
+            }
+            let me = self.session.snapshot().map_or(-1, |(me, _)| me);
+            let own = encore::is_own(clip.author.as_ref(), me, |name| settings.is_me(name));
+            if settings.clips == Keep::All || settings.clips == Keep::Own && own {
+                saving.clip(clip, &self.name);
+            }
+        }
+        for saved in saving.clips() {
+            if let Err(error) = saved {
+                self.chat.add(tr!("No se pudo guardar el clip: {}", error), theme::BAD, Style::default());
             }
         }
     }
@@ -439,7 +474,30 @@ impl Playing {
         let arena = mode == Mode::Experimental && settings.extra.stadium && !arena::broken();
         let whole = (arena && room.game.is_none()).then(|| arena::stroll(ui.input(|i| i.time)));
         let extra = arena.then_some(&settings.extra);
-        self.effects.show(&painter, room, me, &shot, &View { mode, look, wardrobe: &settings.wardrobe, extra, whole });
+        let style = View { mode, look, wardrobe: &settings.wardrobe, extra, whole };
+        self.encore.take_if(|encore| !encore.follow(room, seconds));
+        match &mut self.encore {
+            Some(encore) if encore.covers() => encore.draw_whole(&painter, clear, scale, me, seconds, &style),
+            _ => self.effects.show(&painter, room, me, &shot, &style),
+        }
+        if !veiled
+            && !self.menu
+            && self.encore.as_mut().is_some_and(|encore| {
+                // Si la jugada, o uno mismo, pasa por debajo, estorba.
+                let on_screen = |pos: Vec2| {
+                    let away = pos - shot.camera;
+                    clear.center() + size(away.x as f32, away.y as f32) * scale
+                };
+                let game = room.game.as_ref().filter(|game| game.phase < phase::AFTER_GOAL);
+                let ball = game.and_then(|game| game.discs.first());
+                let own = game.and_then(|game| game.discs.get(room.player(me)?.disc?));
+                let keep: Vec<_> = ball.into_iter().chain(own).map(|disc| on_screen(disc.pos)).collect();
+                !encore.covers()
+                    && encore.draw_corner(ui, clear.with_min_y(clear.top() + 34.0), me, seconds, &style, &keep)
+            })
+        {
+            self.encore = None;
+        }
         if let Some(quake) = &self.quake {
             quake.light(&painter);
         }

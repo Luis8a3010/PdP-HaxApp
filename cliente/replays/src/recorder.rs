@@ -5,6 +5,7 @@ use nucleo::{bytes::Writer, room::Room, stadium::Team};
 /// Muy por debajo de lo que se acepta al abrir. Una hora de partida ocupa unos pocos MB.
 const MAX_BYTES: usize = 64 << 20;
 
+#[derive(Clone)]
 pub struct Recorder {
     /// Fotograma de la sala en el que empezó.
     start: u32,

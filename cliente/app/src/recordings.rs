@@ -7,9 +7,9 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use red::sync::Recording;
+use red::{reel::Clip, sync::Recording};
 
-use crate::system;
+use crate::{encore, system};
 
 /// Una partida automática más corta suele ser un reinicio.
 const SHORTEST: u32 = 30;
@@ -34,11 +34,12 @@ pub fn show_folder(folder: &Path) {
 pub struct Saving {
     folder: PathBuf,
     threads: Vec<JoinHandle<io::Result<String>>>,
+    clips: Vec<JoinHandle<io::Result<String>>>,
 }
 
 impl Saving {
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder, threads: Vec::new() }
+        Self { folder, threads: Vec::new(), clips: Vec::new() }
     }
 
     pub fn folder(&self) -> &Path {
@@ -55,6 +56,17 @@ impl Saving {
         self.threads.push(thread::spawn(move || write(&folder, name.trim(), "hbr2", &recording.into_file())));
     }
 
+    /// Guarda la jugada de un gol.
+    pub fn clip(&mut self, clip: Clip, room: &str) {
+        self.clips.push(encore::save(clip, encore::folder(&self.folder), room));
+    }
+
+    /// Cuántos clips se han acabado de guardar, y si falló alguno.
+    pub fn clips(&mut self) -> Vec<io::Result<String>> {
+        let done = self.clips.extract_if(.., |thread| thread.is_finished());
+        done.map(|thread| thread.join().unwrap_or_else(|_| Err(io::Error::other("fallo al guardar")))).collect()
+    }
+
     /// Lo que ha terminado: el nombre del archivo, o el fallo.
     pub fn finished(&mut self) -> Vec<io::Result<String>> {
         let done = self.threads.extract_if(.., |thread| thread.is_finished());
@@ -63,7 +75,7 @@ impl Saving {
 
     /// Espera a que todo esté en el disco.
     pub fn wait(&mut self) {
-        self.threads.drain(..).for_each(|thread| drop(thread.join()));
+        self.threads.drain(..).chain(self.clips.drain(..)).for_each(|thread| drop(thread.join()));
     }
 }
 

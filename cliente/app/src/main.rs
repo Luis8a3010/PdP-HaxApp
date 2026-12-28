@@ -19,6 +19,7 @@ mod dates;
 mod discord;
 mod dresser;
 mod emoji;
+mod encore;
 mod field;
 mod film;
 mod flags;

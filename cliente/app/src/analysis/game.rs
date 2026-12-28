@@ -13,10 +13,7 @@ use egui::{
     Align, Align2, Button, Color32, ComboBox, CursorIcon, Key, Layout, Rect, RichText, Role, ScrollArea, Sense, Shape,
     Stroke, TextureHandle, Ui, UiBuilder, WidgetInfo, pos2, vec2 as size,
 };
-use nucleo::{
-    room::Observer,
-    stadium::{Team, vec2},
-};
+use nucleo::stadium::{Team, vec2};
 
 use super::{charts, map_name, percent};
 use crate::{
@@ -70,20 +67,6 @@ pub struct Viewer {
     width: Option<f32>,
     /// La repetición ocupa toda la ventana.
     big: bool,
-}
-
-/// Lo que pasa en la repetición y se dibuja con efectos.
-struct Watch<'a>(&'a mut Effects);
-impl Observer for Watch<'_> {
-    fn ball_kicked(&mut self, player: i32) {
-        self.0.kick(player);
-    }
-    fn faked(&mut self, player: i32) {
-        self.0.fake(player);
-    }
-    fn goal(&mut self, scorer: Team) {
-        self.0.goal(scorer);
-    }
 }
 
 fn team_name(team: Team) -> &'static str {
@@ -246,7 +229,7 @@ impl Viewer {
         }
         let seconds = f64::from(ui.input(|i| i.stable_dt.min(0.1)));
         if opened.film.playing {
-            opened.film.advance(seconds, &mut Watch(&mut self.effects));
+            opened.film.advance(seconds, &mut self.effects);
             ui.ctx().request_repaint();
         }
         let room = opened.film.room();

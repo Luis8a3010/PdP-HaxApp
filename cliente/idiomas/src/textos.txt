@@ -3045,3 +3045,45 @@ De quadrinhos
 A mano
 Handwritten
 À mão
+En una esquina
+In a corner
+Num canto
+En toda la pantalla
+Full screen
+Na tela toda
+Los míos
+Mine
+Os meus
+Quitar la repetición
+Close the replay
+Fechar a repetição
+Repetición: gol de {}
+Replay: goal by {}
+Repetição: gol de {}
+En toda la pantalla solo dura lo que la celebración
+Full screen lasts only as long as the celebration
+Na tela toda, dura só a comemoração
+Repetir los goles
+Goal replays
+Repetir os gols
+Los últimos segundos de cada gol, en Análisis, Clips. Se quedan los 200 más nuevos
+The last seconds of each goal, in Analysis, Clips. The newest 200 are kept
+Os últimos segundos de cada gol, em Análise, Clips. Ficam os 200 mais novos
+Guardar clips de los goles
+Save goal clips
+Salvar clipes dos gols
+No se pudo guardar el clip: {}
+Couldn't save the clip: {}
+Não foi possível salvar o clipe: {}
+Clips
+Clips
+Clipes
+Aún no hay clips
+No clips yet
+Ainda não há clipes
+Marca un gol en cualquier sala y saldrá aquí.
+Score a goal in any room and it will show up here.
+Faça um gol em qualquer sala e ele aparece aqui.
+¿Seguro?
+Sure?
+Tem certeza?

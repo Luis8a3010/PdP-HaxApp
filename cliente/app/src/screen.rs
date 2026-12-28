@@ -296,7 +296,7 @@ impl Screen {
                 self.menu.backdrop().set(scene);
             }
             self.menu.analysis.refresh();
-            game.update(&self.settings, &mut self.saving, true);
+            game.update(&egui::Context::default(), &self.settings, &mut self.saving, true);
         }
         self.shared.set_session(None);
         for busy in [&self.shared.typing, &self.shared.changing, &self.shared.capturing] {
@@ -402,7 +402,7 @@ impl Screen {
             }
         }
         if let Some(game) = &mut self.game {
-            game.update(&self.settings, &mut self.saving, false);
+            game.update(context, &self.settings, &mut self.saving, false);
             if std::mem::take(&mut game.admin.wants_token) && self.captcha.is_none() {
                 let site = self.shared.trial.as_ref().map_or_else(Servers::default, |trial| trial.servers()).origin;
                 self.captcha = Some((Captcha::open_for_host(&site), Target::Renew));

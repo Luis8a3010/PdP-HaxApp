@@ -26,9 +26,9 @@ use egui::{
 use crate::{
     chat::{plain, readable},
     clean::{self, BAD, DIM, GOOD, Plan, QUIET, clipped, strong, tapped, text, wide, word},
-    dates,
+    dates, encore,
     library::{Library, Sources, Tape},
-    options::action,
+    options::{self, action},
     recordings,
     settings::Settings,
     system,
@@ -37,7 +37,7 @@ use charts::Point;
 pub use game::TABS as GAME_TABS;
 use game::Viewer;
 
-pub const TABS: [&str; 4] = ["Partidas", "Evolución", "Consejos", "Abrir replay"];
+pub const TABS: [&str; 5] = ["Partidas", "Clips", "Evolución", "Consejos", "Abrir replay"];
 const ROW: f32 = 76.0;
 
 /// Lo que se puede seguir: las cuentas del análisis y el acierto de pases.
@@ -253,6 +253,37 @@ impl View {
     }
 }
 
+/// Un clip guardado.
+struct Short {
+    path: PathBuf,
+    title: String,
+    room: String,
+    date: i64,
+}
+
+/// Los clips de la carpeta, primero el más nuevo.
+fn shorts(folder: &Path) -> Vec<Short> {
+    let read = |path: PathBuf| {
+        let name = path.file_stem()?.to_str()?;
+        if path.extension()? != "hbr2" {
+            return None;
+        }
+        let Some((date, rest)) = dates::from_name(name) else {
+            // Se le ha cambiado el nombre.
+            let date = system::local(path.metadata().ok()?.modified().ok()?);
+            return Some(Short { title: readable(name), room: String::new(), date, path });
+        };
+        let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit()).trim();
+        let (who, room) = rest.split_once(" - ").unwrap_or((rest, ""));
+        let title = if who.is_empty() || who == t("Gol") { t("Gol").into() } else { tr!("Gol de {}", readable(who)) };
+        Some(Short { title, room: readable(room), date, path })
+    };
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut all: Vec<_> = files.filter_map(|file| read(file.path())).collect();
+    all.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| b.path.cmp(&a.path)));
+    all
+}
+
 /// Nicks que contienen uno del jugador, como "Luih Banned" para "Luih".
 fn alike(tapes: &[Tape], nicks: &[String]) -> Vec<String> {
     let small: Vec<_> =
@@ -295,6 +326,10 @@ pub struct Analysis {
     /// Lo último que se añadió: se elige solo cuando esté listo.
     wanted: Option<PathBuf>,
     viewer: Option<Viewer>,
+    /// Los clips que hay. Se miran al entrar en su apartado.
+    clips: Option<Vec<Short>>,
+    /// El que se ha pedido borrar, hasta que se confirme.
+    sure: Option<usize>,
 }
 
 /// Lo que se cuenta en el menú principal.
@@ -489,6 +524,7 @@ impl Analysis {
     }
 
     pub fn go(&mut self, tab: usize) {
+        self.clips = None;
         self.tab = tab;
         self.typed.clear();
     }
@@ -504,8 +540,9 @@ impl Analysis {
         }
         match self.tab {
             0 => self.games(ui, plan, keys),
-            1 => self.evolution(ui, plan),
-            2 => self.advice(ui, plan),
+            1 => save |= self.clips(ui, plan, settings, folder),
+            2 => self.evolution(ui, plan),
+            3 => self.advice(ui, plan),
             _ => {
                 let place = UiBuilder::new().max_rect(plan.main);
                 save |= ui.scope_builder(place, |ui| self.sources(ui, settings, folder)).inner;
@@ -533,7 +570,7 @@ impl Analysis {
             ui.label(t("Hace falta una partida donde hayas jugado al menos 3 minutos con uno de tus nicks."));
             ui.add_space(8.0);
             if clean::primary(ui, t("Decir mis nicks")).clicked() {
-                self.go(3);
+                self.go(4);
             }
         } else {
             ui.weak(t("Ninguna partida coincide con lo que buscas."));
@@ -612,6 +649,58 @@ impl Analysis {
         } else if let (true, Some(chosen)) = (open, self.chosen.clone()) {
             self.open(chosen, ui.ctx());
         }
+    }
+
+    // --- Clips --------------------------------------------------------------------------------
+
+    /// Los goles guardados solos. Devuelve si han cambiado los ajustes.
+    fn clips(&mut self, ui: &mut Ui, plan: &Plan, settings: &mut Settings, folder: &Path) -> bool {
+        let folder = encore::folder(folder);
+        let all = self.clips.get_or_insert_with(|| shorts(&folder));
+        let before = (settings.encore, settings.clips);
+        let (mut open, mut gone) = (None, None);
+        ui.scope_builder(UiBuilder::new().max_rect(plan.main), |ui| {
+            ScrollArea::vertical().id_salt("clips").auto_shrink(false).show(ui, |ui| {
+                ui.set_max_width(ui.available_width() - 14.0);
+                ui.spacing_mut().item_spacing.y = 6.0;
+                options::encore(ui, settings);
+                ui.add_space(10.0);
+                if all.is_empty() {
+                    clean::headline(ui, t("Aún no hay clips"), 21.0);
+                    ui.label(t("Marca un gol en cualquier sala y saldrá aquí."));
+                    return;
+                }
+                for (i, short) in all.iter().enumerate() {
+                    let minutes = short.date.rem_euclid(24 * 60 * 60_000) / 60_000;
+                    let day = dates::spoken(short.date, system::now());
+                    let when = format!("{day}, {:02}:{:02}", minutes / 60, minutes % 60);
+                    let help = if short.room.is_empty() { when } else { format!("{when}, {}", short.room) };
+                    clean::row(ui, &short.title, &help, 190.0, |ui| {
+                        if ui.button(t("Ver")).clicked() {
+                            open = Some(i);
+                        }
+                        let sure = self.sure == Some(i);
+                        let word_ = if sure { t("¿Seguro?") } else { t("Borrar") };
+                        if word(ui, word_, sure, strong(15.5)).clicked() {
+                            if sure { gone = Some(i) } else { self.sure = Some(i) }
+                        }
+                    });
+                }
+                ui.add_space(8.0);
+                if ui.button(t("Ver carpeta")).clicked() {
+                    recordings::show_folder(&folder);
+                }
+            });
+        });
+        if let Some(short) = open.and_then(|i| all.get(i)) {
+            self.viewer = Some(Viewer::new(short.path.clone(), 0, short.title.clone(), ui.ctx()));
+        }
+        if let Some(i) = gone {
+            // Si no se puede borrar, sigue en la lista.
+            let _ = std::fs::remove_file(&all[i].path);
+            (self.clips, self.sure) = (None, None);
+        }
+        before != (settings.encore, settings.clips)
     }
 
     // --- Evolución y consejos -----------------------------------------------------------------

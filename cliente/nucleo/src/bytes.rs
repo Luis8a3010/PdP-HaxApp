@@ -151,7 +151,7 @@ fn decode(bytes: &[u8]) -> Result<Text> {
     Ok(Text(units.into()))
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Writer {
     bytes: Vec<u8>,
 }

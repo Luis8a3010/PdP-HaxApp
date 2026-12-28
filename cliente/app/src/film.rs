@@ -33,10 +33,19 @@ pub struct Film {
 
 impl Film {
     pub fn open(file: &[u8], game: &Match) -> Result<Self, Error> {
-        let mut replay = Replay::open(file)?;
-        let mut end = game.end.min(replay.total_frames());
         // El saque entra al avanzar: en el primer fotograma todavía está lo de antes.
-        let start = (game.start + 1).min(end);
+        Self::between(file, game.start + 1, game.end)
+    }
+
+    /// Un replay corto entero, con la partida ya empezada.
+    pub fn whole(file: &[u8]) -> Result<Self, Error> {
+        Self::between(file, 1, u32::MAX)
+    }
+
+    fn between(file: &[u8], start: u32, end: u32) -> Result<Self, Error> {
+        let mut replay = Replay::open(file)?;
+        let mut end = end.min(replay.total_frames());
+        let start = start.min(end);
         while replay.frame() < start {
             replay.step(&mut ());
         }
@@ -61,6 +70,11 @@ impl Film {
 
     pub fn frame(&self) -> u32 {
         self.position as u32
+    }
+
+    /// El fotograma del último gol apuntado.
+    pub fn last_goal(&self) -> Option<u32> {
+        self.replay.goals().last().map(|(frame, _)| *frame)
     }
 
     /// Por dónde va, de 0 a 1.

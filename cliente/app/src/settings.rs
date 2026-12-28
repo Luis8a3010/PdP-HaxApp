@@ -11,6 +11,7 @@ use winit::keyboard::KeyCode;
 use crate::{
     arena::Extra,
     board::Board,
+    encore::{KEEPS, Keep, PLACES, Place},
     keys::{ACTIONS, Controls},
     lettering::Lettering,
     library::Sources,
@@ -140,6 +141,9 @@ pub struct Settings {
     pub automatic: bool,
     pub pilot: bool,
     pub record_matches: bool,
+    /// Dónde se repiten los goles, y cuáles se guardan.
+    pub encore: Place,
+    pub clips: Keep,
     /// Otros nicks con los que ha jugado, para encontrarle en los replays.
     pub nicks: Vec<String>,
     /// Dónde más hay replays, además de la carpeta de grabaciones.
@@ -191,6 +195,8 @@ impl Default for Settings {
             automatic: false,
             pilot: true,
             record_matches: false,
+            encore: Place::Corner,
+            clips: Keep::Own,
             nicks: Vec::new(),
             replays: Sources::default(),
             favorites: Vec::new(),
@@ -403,6 +409,12 @@ impl Settings {
             s.kit = *kit;
         }
         flag(&value["grabar_partidas"], &mut s.record_matches);
+        if let Some((place, ..)) = PLACES.iter().find(|(_, name, _)| value["repeticion_gol"] == *name) {
+            s.encore = *place;
+        }
+        if let Some((keep, ..)) = KEEPS.iter().find(|(_, name, _)| value["clips"] == *name) {
+            s.clips = *keep;
+        }
         flag(&value["extrapolacion_automatica"], &mut s.automatic);
         flag(&value["piloto_automatico"], &mut s.pilot);
         flag(&value["con_sitio"], &mut s.only_free);
@@ -501,6 +513,8 @@ impl Settings {
         put("pruebas", self.extra.write());
         put("sonidos", KITS[self.kit as usize].1.into());
         put("grabar_partidas", self.record_matches.into());
+        put("repeticion_gol", PLACES[self.encore as usize].1.into());
+        put("clips", KEEPS[self.clips as usize].1.into());
         put("otros_nicks", self.nicks.clone().into());
         // Una ruta con letras imposibles no se puede escribir aquí.
         let paths =
@@ -633,6 +647,8 @@ mod tests {
             automatic: true,
             pilot: false,
             record_matches: true,
+            encore: Place::Whole,
+            clips: Keep::All,
             nicks: vec!["Otro nick".into()],
             replays: Sources { folders: vec!["C:\\ñ".into()], files: vec![r"D:\a.hbr2".into()] },
             favorites: vec!["Real Soccer".into()],

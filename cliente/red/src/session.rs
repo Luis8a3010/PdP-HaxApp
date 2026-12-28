@@ -23,6 +23,7 @@ use crate::{
     hosting::{self, Hosted, Hosting, Notice as RoomNotice},
     identity::Identity,
     link::Monitor,
+    reel::Clip,
     rooms,
     signaling::{Offer, Reply, Signaling},
     sync::{self, Channel, Failure, Notice, Profile, Recording, Snapshot, Timeline, Welcome},
@@ -355,6 +356,15 @@ impl Session {
     /// Las grabaciones terminadas. Siguen aquí aunque se haya cortado la conexión.
     pub fn take_recordings(&self) -> Vec<Recording> {
         self.timeline(Timeline::take_recordings).unwrap_or_default()
+    }
+
+    /// Tener a mano los últimos segundos, para repetir los goles y guardar sus clips.
+    pub fn keep_reel(&self, wanted: bool) {
+        self.timeline(|t| t.keep_reel(wanted));
+    }
+
+    pub fn take_clips(&self) -> Vec<Clip> {
+        self.timeline(Timeline::take_clips).unwrap_or_default()
     }
 
     fn timeline<T>(&self, action: impl FnOnce(&mut Timeline) -> T) -> Option<T> {

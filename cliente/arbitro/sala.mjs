@@ -1,5 +1,5 @@
 // Una sala de verdad, con node-haxball de anfitrión, sin salir de este PC:
-//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n|archivo.hbs] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha] [--agitada carpeta [--trucos a,b]] [--cortes ms] [--saltos ms]
+//   node cliente/arbitro/sala.mjs [--clave x] [--mapa n|archivo.hbs] [--retraso ms] [--perdida 0..1] [--bots n] [--captcha] [--agitada carpeta [--trucos a,b]] [--cortes ms] [--saltos ms] [--goles ms]
 // Hace también de servidor de conexión. Con --retraso o --perdida, los paquetes pasan por un
 // intermediario que los atrasa y descarta. Con --captcha la sala pide un permiso, que da una
 // página local con la misma forma que la de HaxBall. Con --agitada pasa de todo a la vez, como en las
@@ -19,7 +19,7 @@ const { values: options } = parseArgs({
   options: {
     clave: { type: 'string' }, mapa: { type: 'string', default: '0' }, retraso: { type: 'string', default: '0' },
     perdida: { type: 'string', default: '0' }, cortes: { type: 'string', default: '0' }, saltos: { type: 'string', default: '0' }, puerto: { type: 'string', default: '0' }, bots: { type: 'string', default: '3' },
-    captcha: { type: 'boolean' }, agitada: { type: 'string' }, trucos: { type: 'string' }
+    captcha: { type: 'boolean' }, agitada: { type: 'string' }, trucos: { type: 'string' }, goles: { type: 'string', default: '0' }
   }
 })
 // --- Anfitrión.
@@ -70,6 +70,12 @@ Room.create({ name: 'Sala local ñ', password: options.clave ?? null, showInRoom
         room.fakeSendPlayerInput(input, player.id)
       }
     }, 100)
+    // Con --goles, cada tanto un bot tira desde lejos a la portería vacía.
+    if (Number(options.goles)) {
+      setInterval(() => {
+        if (room.gameState?.state === 1) room.setDiscProperties(0, { x: 200, y: -45, xspeed: 9, yspeed: 0.3 })
+      }, Number(options.goles))
+    }
     if (options.agitada) shake(room, bots, options.agitada, options.trucos?.split(','))
   },
   onClose: (error) => say({ cerrada: String(error) })

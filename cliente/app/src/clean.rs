@@ -3,7 +3,12 @@
 use egui::{
     Align, Align2, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Galley, Id, Key, Label, Layout, Margin,
     Painter, Popup, Rect, Response, RichText, Role, Sense, Shape, Slider, Stroke, Style, TextStyle, TextWrapMode, Ui,
-    UiBuilder, WidgetInfo, WidgetText, emath::TSTransform, pos2, style::HandleShape, vec2 as size,
+    UiBuilder, WidgetInfo, WidgetText,
+    emath::TSTransform,
+    pos2,
+    style::HandleShape,
+    text::{LayoutJob, TextWrapping},
+    vec2 as size,
 };
 use idiomas::{t, tr};
 use std::{ops::RangeInclusive, sync::Arc};
@@ -137,6 +142,13 @@ pub fn tapped(ui: &Ui, wanted: Key) -> bool {
 pub fn clipped(ui: &Ui, text: impl Into<String>, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
     let text = WidgetText::from(RichText::new(text).font(font.clone()).color(color));
     text.into_galley(ui, Some(TextWrapMode::Truncate), width.max(10.0), font)
+}
+
+/// Lo mismo, sin una interfaz donde apoyarse.
+pub fn shorten(painter: &Painter, text: String, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text, font, color);
+    job.wrap = TextWrapping::truncate_at_width(width.max(10.0));
+    painter.layout_job(job)
 }
 
 pub fn headline(ui: &mut Ui, text: &str, points: f32) -> Response {

@@ -20,6 +20,7 @@ use crate::{
     backdrop::Mask,
     checkup::{self, Checkup, Report},
     clean::{self, BAD, GOLD, GOOD, QUIET, choice, percent, row, slider, strong, text, toggle, word},
+    encore::{KEEPS, PLACES},
     field::{
         Shot,
         depth::{Effects, Style},
@@ -614,6 +615,7 @@ fn screen(ui: &mut Ui, settings: &mut Settings) {
 fn game(ui: &mut Ui, settings: &mut Settings) {
     let help = t("Sin pulsar F9. Las de menos de 30 segundos no se guardan");
     toggle(ui, &mut settings.record_matches, t("Grabar todas las partidas"), help);
+    encore(ui, settings);
     let help = t("La cámara tiembla un poco y los bordes se iluminan con el color del equipo");
     toggle(ui, &mut settings.goal_effect, t("Efecto al marcar"), help);
     let help = t("Tus amigos ven la sala, el mapa y el marcador. De una sala privada no se dice cuál es");
@@ -661,6 +663,16 @@ fn letters(ui: &mut Ui, settings: &mut Settings) {
         settings.set_letters(Lettering::default());
         settings.looks.iter_mut().for_each(|look| look.name_size = usual);
     }
+}
+
+/// Las repeticiones de los goles y sus clips.
+pub fn encore(ui: &mut Ui, settings: &mut Settings) {
+    let places = PLACES.map(|(place, _, name)| (place, t(name)));
+    let help = t("En toda la pantalla solo dura lo que la celebración");
+    choice(ui, &mut settings.encore, &places, t("Repetir los goles"), help);
+    let keeps = KEEPS.map(|(keep, _, name)| (keep, t(name)));
+    let help = t("Los últimos segundos de cada gol, en Análisis, Clips. Se quedan los 200 más nuevos");
+    choice(ui, &mut settings.clips, &keeps, t("Guardar clips de los goles"), help);
 }
 
 /// Los tres modos, cada uno con una muestra redonda.
