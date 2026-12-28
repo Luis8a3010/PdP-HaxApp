@@ -26,9 +26,10 @@ for (const p of packages.filter((p) => p.source && used.has(`${p.name} v${p.vers
     }
   }
 }
-const fonts = join(client, "app", "letras");
-for (const file of existsSync(fonts) ? readdirSync(fonts) : []) {
-  if (/\.(txt|md)$/i.test(file)) add(readFileSync(join(fonts, file), "utf8").replaceAll("\r\n", "\n").trim(), file);
+for (const folder of ["letras", "banderas"].map((name) => join(client, "app", name))) {
+  for (const file of readdirSync(folder).filter((name) => /-(OFL|MIT)\.txt$/.test(name))) {
+    add(readFileSync(join(folder, file), "utf8").replaceAll("\r\n", "\n").trim(), file);
+  }
 }
 const line = "=".repeat(80);
 const body = [...texts].map(([text, who]) => `${line}\n${who.join(", ")}\n${line}\n\n${text}`).join("\n\n");

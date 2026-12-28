@@ -44,6 +44,7 @@ pub fn install(context: &egui::Context) {
         if has_emoji_presentation(request.cluster) { rasterize(request) } else { None }
     };
     context.set_glyph_rasterizers(vec![
+        GlyphRasterizer::new("banderas", crate::flags::rasterize).with_priority(FontPriority::Highest),
         GlyphRasterizer::new("emoticonos", color).with_priority(FontPriority::Highest),
         GlyphRasterizer::new("alfabetos", rasterize),
     ]);

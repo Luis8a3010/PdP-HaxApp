@@ -3,7 +3,10 @@
 use idiomas::{t, tr};
 use std::path::PathBuf;
 
-use egui::{Button, ComboBox, Popup, Response, RichText, TextEdit, Ui};
+use egui::{
+    Align2, Button, Color32, ComboBox, Context, CursorIcon, DragAndDrop, Id, LayerId, Order, Popup, Rect, Response,
+    RichText, StrokeKind, TextEdit, Ui, Vec2, WidgetText, epaint::Shadow, pos2, vec2,
+};
 use nucleo::{
     event::{Action, MAX_REASON},
     room::{Player, Room},
@@ -14,6 +17,7 @@ use red::session::{Rejection, Session};
 use crate::{
     chat::readable,
     create::password_box,
+    flags,
     maps::{self, Maps, Picked},
     theme,
 };
@@ -43,7 +47,15 @@ pub struct Admin {
 }
 
 /// Un jugador que se está arrastrando a otro equipo.
-struct Dragged(i32);
+struct Dragged {
+    id: i32,
+    name: String,
+    flag: Option<String>,
+    color: Color32,
+    /// Lo que mide su fila, y por dónde se ha cogido.
+    row: Vec2,
+    grab: Vec2,
+}
 
 impl Admin {
     pub fn new(folder: PathBuf) -> Self {
@@ -102,8 +114,21 @@ impl Admin {
 
     /// Lo que se puede hacer con un jugador: arrastrarlo o abrir su menú.
     pub fn player(&mut self, response: &Response, player: &Player, me: i32) -> Option<Action> {
-        response.dnd_set_drag_payload(Dragged(player.id));
         let name = player.name.as_ref().map(ToString::to_string).unwrap_or_default();
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            let grabbed = response.ctx.input(|i| i.pointer.press_origin()).unwrap_or(response.rect.center());
+            response.dnd_set_drag_payload(Dragged {
+                id: player.id,
+                name: readable(&name),
+                flag: player.flag.as_ref().and_then(|flag| flags::text(&flag.to_string())),
+                color: if player.admin { theme::GOLD } else { theme::TEXT },
+                row: response.rect.size(),
+                grab: grabbed - response.rect.min,
+            });
+        }
+        if response.hovered() && !Self::is_dragging(&response.ctx) {
+            response.ctx.set_cursor_icon(CursorIcon::Grab);
+        }
         let mut order = None;
         let content = |ui: &mut Ui| {
             for (team, text) in
@@ -135,18 +160,56 @@ impl Admin {
         order
     }
 
-    /// Si se suelta a un jugador en esta columna, cambia de equipo.
-    pub fn drop_zone(ui: &Ui, column: egui::Rect, team: Team) -> Option<Action> {
-        let over = ui.input(|i| i.pointer.interact_pos().is_some_and(|p| column.contains(p)));
-        if !over || !egui::DragAndDrop::has_payload_of_type::<Dragged>(ui.ctx()) {
+    /// El jugador que se está arrastrando.
+    pub fn dragged(context: &Context) -> Option<i32> {
+        DragAndDrop::payload::<Dragged>(context).map(|dragged| dragged.id)
+    }
+
+    pub fn is_dragging(context: &Context) -> bool {
+        DragAndDrop::has_payload_of_type::<Dragged>(context)
+    }
+
+    /// Si se suelta a un jugador en esta columna, cambia de equipo. Mientras se arrastra, se ilumina.
+    pub fn drop_zone(ui: &Ui, column: Rect, team: Team) -> Option<Action> {
+        let dragging = Self::is_dragging(ui.ctx());
+        let over = dragging && ui.input(|i| i.pointer.interact_pos().is_some_and(|p| column.contains(p)));
+        let id = ui.scope_id().with(("destino", team as u8));
+        let ready = ui.ctx().animate_bool_with_time(id, dragging, 0.12);
+        let lit = ui.ctx().animate_bool_with_time(id.with("encima"), over, 0.1);
+        if ready > 0.0 {
+            let color = theme::team(team);
+            ui.painter().rect_filled(column, 6.0, color.gamma_multiply(0.04 * ready + 0.14 * lit));
+            let edge = (1.0 + lit, color.gamma_multiply(0.35 * ready + 0.65 * lit));
+            ui.painter().rect_stroke(column, 6.0, edge, StrokeKind::Outside);
+        }
+        if !over || !ui.input(|i| i.pointer.any_released()) {
             return None;
         }
-        ui.painter().rect_stroke(column, 6.0, (1.5, theme::HOVER), egui::StrokeKind::Outside);
-        if !ui.input(|i| i.pointer.any_released()) {
-            return None;
+        let dragged = DragAndDrop::take_payload::<Dragged>(ui.ctx())?;
+        Some(Action::SetTeam { player: dragged.id, team })
+    }
+
+    /// La ficha del jugador que se arrastra, pegada al ratón por donde se cogió.
+    pub fn show_dragged(ui: &Ui) {
+        let Some(dragged) = DragAndDrop::payload::<Dragged>(ui.ctx()) else { return };
+        let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) else { return };
+        ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        let painter = ui.ctx().layer_painter(LayerId::new(Order::Tooltip, Id::unique("arrastrado")));
+        let font = theme::bold(14.5);
+        let name = WidgetText::from(RichText::new(&dragged.name).font(font.clone()).color(dragged.color));
+        let name = name.into_galley(ui, Some(egui::TextWrapMode::Truncate), (dragged.row.x - 44.0).max(40.0), font);
+        let chip = vec2(name.size().x + 48.0, dragged.row.y + 6.0);
+        // La ficha es más corta que la fila: que el ratón no se quede fuera de ella.
+        let grab = vec2(dragged.grab.x.min(chip.x - 8.0), dragged.grab.y + 3.0);
+        let rect = Rect::from_min_size(pointer - grab, chip);
+        let shadow = Shadow { offset: [0, 5], blur: 14, spread: 0, color: Color32::from_black_alpha(130) };
+        painter.add(shadow.as_shape(rect, 8.0));
+        painter.rect(rect, 8.0, theme::RAISED, (1.0, theme::HOVER), StrokeKind::Inside);
+        if let Some(flag) = &dragged.flag {
+            let at = rect.left_center() + vec2(9.0, 0.0);
+            painter.text(at, Align2::LEFT_CENTER, flag, theme::flag(), Color32::WHITE);
         }
-        let dragged = egui::DragAndDrop::take_payload::<Dragged>(ui.ctx())?;
-        Some(Action::SetTeam { player: dragged.0, team })
+        painter.galley(pos2(rect.left() + 36.0, rect.center().y - name.size().y / 2.0), name, dragged.color);
     }
 
     /// Límites y estadio. Quien no administra solo los ve. Devuelve si quiere guardar el mapa.
@@ -387,7 +450,9 @@ mod tests {
         frame(vec![press(from, true)]);
         frame(vec![egui::Event::PointerMoved(target)]);
         frame(vec![]);
+        assert_eq!(Admin::dragged(&context), Some(3));
         frame(vec![press(target, false)]);
         assert!(matches!(orders[..], [Action::SetTeam { player: 3, team: Team::Blue }]), "{orders:?}");
+        assert!(!Admin::is_dragging(&context));
     }
 }

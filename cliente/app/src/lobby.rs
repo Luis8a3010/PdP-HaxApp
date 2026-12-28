@@ -21,6 +21,7 @@ use red::{
 
 use crate::{
     chat::{plain, readable},
+    flags,
     settings::{LastRoom, Order, Settings},
     theme,
 };
@@ -66,9 +67,8 @@ struct Row {
     title: String,
 }
 
-/// Sin banderas: Windows no trae su dibujo y saldrían cuadros vacíos. El país va aparte.
 fn title(name: &str) -> String {
-    let clean: String = readable(name).chars().filter(|c| !matches!(c, '\u{1F1E6}'..='\u{1F1FF}')).collect();
+    let clean = readable(name);
     if clean.trim().is_empty() { name.into() } else { clean.trim().into() }
 }
 
@@ -470,7 +470,15 @@ fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Cl
         (true, false) => t("No"),
     };
     cell(COLUMNS[1], Align2::LEFT_CENTER, access, theme::QUIET);
-    cell(COLUMNS[2], Align2::LEFT_CENTER, &room.flag.to_uppercase(), theme::QUIET);
+    match flags::text(&room.flag) {
+        Some(flag) => {
+            let drawn = painter.text(pos2(right - COLUMNS[2], y), Align2::LEFT_CENTER, flag, theme::flag(), strong);
+            if ui.rect_contains_pointer(drawn.expand(4.0)) {
+                response.show_tooltip_text(clean::country(&room.flag));
+            }
+        }
+        None => cell(COLUMNS[2], Align2::LEFT_CENTER, &room.flag.to_uppercase(), theme::QUIET),
+    }
     let distance = if row.distance.is_finite() { format!("{:.0} km", row.distance) } else { "—".into() };
     cell(COLUMNS[3], Align2::RIGHT_CENTER, &distance, theme::QUIET);
 
@@ -528,9 +536,9 @@ mod tests {
     }
 
     #[test]
-    fn el_nombre_se_ensena_sin_banderas() {
-        assert_eq!(title("🇪🇨\u{3164} Futsal ⚽"), "Futsal ⚽");
-        assert_eq!(title("🇪🇨"), "🇪🇨");
+    fn el_nombre_se_ensena_con_sus_banderas() {
+        assert_eq!(title("🇪🇨\u{3164} Futsal ⚽"), "🇪🇨  Futsal ⚽");
+        assert_eq!(title("  "), "  ");
     }
 
     #[test]

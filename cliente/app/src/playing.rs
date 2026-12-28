@@ -31,6 +31,7 @@ use crate::{
     clean,
     crowd::Crowd,
     field::{self, Shot, depth::Effects, team_color},
+    flags,
     hud::{self, Banner, Cheer, Quake},
     keys,
     look::Mode,
@@ -568,6 +569,9 @@ impl Playing {
                         view::strip(ui, song, &self.music);
                     }
                     self.teams(ui, room, me, admin, list);
+                    if admin {
+                        Admin::show_dragged(ui);
+                    }
                     ui.add_space(4.0);
                     let mut save = false;
                     centered(ui, 330.0, |ui| save = self.admin.limits(ui, room, &self.session, admin));
@@ -664,6 +668,7 @@ impl Playing {
         let admin = own.is_some_and(|p| p.admin);
         let free = admin || !room.teams_locked && room.game.is_none();
         let allowed = free && own.is_some_and(|p| p.team != team);
+        let top = ui.cursor().left_top();
         let button = Button::new(RichText::new(name).color(theme::team(team)));
         ui.vertical_centered(|ui| {
             if ui.add_enabled(allowed, button.min_size(size(110.0, 28.0))).clicked() {
@@ -684,7 +689,7 @@ impl Playing {
         });
         ui.expand_to_include_rect(list);
         if admin {
-            order = Admin::drop_zone(ui, list, team).or(order);
+            order = Admin::drop_zone(ui, Rect::from_min_max(top, list.max), team).or(order);
         }
         if let Some(order) = order {
             self.session.command(&order);
@@ -693,32 +698,39 @@ impl Playing {
 
     /// Un jugador de la lista: país, nombre y ping. Los administradores van en dorado.
     fn row(&mut self, ui: &mut Ui, player: &Player, me: i32, admin: bool) -> Option<Action> {
-        let mut order = None;
         let area = Rect::from_min_size(ui.cursor().left_top(), size(ui.available_width(), 26.0));
-        if ui.rect_contains_pointer(area) {
+        // Se coge por cualquier sitio de la fila.
+        let order = admin.then(|| {
+            let response = ui.interact(area, ui.scope_id().with(player.id), Sense::click_and_drag());
+            self.admin.player(&response, player, me)
+        });
+        if ui.rect_contains_pointer(area) && !Admin::is_dragging(ui.ctx()) {
             ui.painter().rect_filled(area, 0.0, theme::ROW_HOVER.gamma_multiply(0.6));
         }
         ui.allocate_ui_with_layout(area.size(), Layout::right_to_left(Align::Center), |ui| {
+            ui.style_mut().interaction.selectable_labels = !admin;
+            // El que se arrastra deja su hueco apagado.
+            if Admin::dragged(ui.ctx()) == Some(player.id) {
+                ui.set_opacity(0.3);
+            }
             ui.spacing_mut().item_spacing.x = 5.0;
             ui.add_space(3.0);
             ui.label(RichText::new(player.ping.to_string()).size(13.0));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.add_space(3.0);
-                let flag = player.flag.as_ref().map(|f| f.to_string().to_uppercase()).unwrap_or_default();
-                ui.add_sized([20.0, 20.0], Label::new(RichText::new(flag).size(11.0).color(theme::QUIET)));
+                let flag = player.flag.as_ref().map(ToString::to_string).unwrap_or_default();
+                let flag = match flags::text(&flag) {
+                    Some(flag) => RichText::new(flag).font(theme::flag()),
+                    None => RichText::new(flag.to_uppercase()).size(11.0).color(theme::QUIET),
+                };
+                ui.add_sized([22.0, 20.0], Label::new(flag));
                 let font = if player.id == me { theme::bold(14.5) } else { egui::FontId::proportional(14.5) };
                 let name = player.name.as_ref().map(|name| readable(&name.to_string())).unwrap_or_default();
                 let name = RichText::new(name).font(font).color(if player.admin { theme::GOLD } else { theme::TEXT });
-                let label = Label::new(name).truncate();
-                if !admin {
-                    ui.add(label);
-                    return;
-                }
-                let label = ui.add(label.selectable(false).sense(Sense::click_and_drag()));
-                order = self.admin.player(&label.on_hover_cursor(CursorIcon::PointingHand), player, me);
+                ui.add(Label::new(name).truncate());
             });
         });
-        order
+        order.flatten()
     }
 
     fn note(&mut self, notice: &Notice, settings: &Settings) {

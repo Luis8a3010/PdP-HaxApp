@@ -12,6 +12,7 @@ use red::{rooms::VERSION, session::RoomId};
 use super::{Choice, Click, Lobby, REFRESH, Row, link_box, star, title};
 use crate::{
     clean::{self, BAD, BLUE, DIM, GOLD, Plan, QUIET, RED, clipped, strong, tapped, text, word},
+    flags,
     settings::{Order, Settings},
 };
 
@@ -85,9 +86,15 @@ const COUNTRIES: [(&str, &str); 62] = [
     ("ve", "Venezuela"),
 ];
 
-fn country(flag: &str) -> String {
+pub fn country(flag: &str) -> String {
     let flag = flag.trim().to_lowercase();
     COUNTRIES.iter().find(|(code, _)| *code == flag).map_or_else(|| flag.to_uppercase(), |(_, name)| t(name).into())
+}
+
+/// El país con su bandera delante, si la hay.
+fn flagged(flag: &str) -> String {
+    let name = country(flag);
+    flags::text(flag).map_or_else(|| name.clone(), |picture| format!("{picture} {name}"))
 }
 
 fn kilometers(row: &Row) -> Option<String> {
@@ -96,7 +103,7 @@ fn kilometers(row: &Row) -> Option<String> {
 
 /// País y distancia, lo que se sepa.
 fn whereabouts(row: &Row) -> String {
-    match (country(&row.room.flag), kilometers(row)) {
+    match (flagged(&row.room.flag), kilometers(row)) {
         (country, None) => country,
         (country, Some(km)) if country.is_empty() => tr!("a {}", km),
         (country, Some(km)) => tr!("{}, a {}", country, km),
@@ -452,7 +459,7 @@ fn draw(ui: &mut Ui, row: &Row, chosen: bool, favorite: bool, alone: bool) -> Op
     let mut names = letters.iter().map(|&letter| clipped(ui, &row.title, strong(letter), color, right - left));
     let name =
         names.find(|name| !name.elided).unwrap_or_else(|| clipped(ui, &row.title, strong(18.0), color, right - left));
-    let mut about = country(&room.flag);
+    let mut about = flagged(&room.flag);
     for (when, what) in [(room.password, t("con contraseña")), (!compatible, t("otra versión de HaxBall"))] {
         if when {
             about = if about.is_empty() { what.into() } else { format!("{about}, {what}") };
@@ -495,5 +502,7 @@ mod tests {
     fn los_paises_salen_con_su_nombre() {
         assert_eq!((country("EC"), country("zz"), country("")), ("Ecuador".into(), "ZZ".into(), String::new()));
         assert!(COUNTRIES.is_sorted());
+        assert_eq!((flagged("EC"), flagged("zz")), ("🇪🇨 Ecuador".into(), "ZZ".into()));
+        assert!(COUNTRIES.iter().all(|(code, _)| flags::text(code).is_some()));
     }
 }

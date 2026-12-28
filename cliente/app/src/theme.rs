@@ -106,6 +106,11 @@ pub fn bold(points: f32) -> FontId {
     FontId::new(points, FontFamily::Name("negrita".into()))
 }
 
+/// El tamaño de las banderas de las listas.
+pub fn flag() -> FontId {
+    FontId::proportional(17.0)
+}
+
 pub fn apply(context: &egui::Context) {
     context.set_theme(egui::Theme::Dark);
     context.set_fonts(fonts());

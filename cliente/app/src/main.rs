@@ -19,6 +19,7 @@ mod dresser;
 mod emoji;
 mod field;
 mod film;
+mod flags;
 mod gl;
 mod hud;
 mod keys;
