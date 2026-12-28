@@ -60,7 +60,8 @@ You don't need to turn off your antivirus. If someone asks you to do that to ins
 | F5, F6, F7 | Previous song, pause or resume, next |
 | F9 | Record |
 | F11 | Full screen |
-| Mouse wheel | Zoom in or out |
+| 0 to 7, or the mouse wheel | Zoom the camera in or out |
+| Ctrl + C | Copy what you selected in the chat |
 
 You can change the move, kick and music keys in **Settings**. The language is in **Settings → Display**.
 

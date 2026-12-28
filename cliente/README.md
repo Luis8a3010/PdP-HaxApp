@@ -34,7 +34,8 @@ El programa queda en `cliente/target/release/pdp-haxapp.exe`. Solo funciona en W
 | F5, F6 y F7 | Canción anterior, pausar o seguir, y siguiente |
 | F9 | Empezar o terminar una grabación |
 | F11 | Pantalla completa |
-| Rueda del ratón | Acercar o alejar |
+| 0 a 7, o la rueda del ratón | Acercar o alejar la cámara |
+| Ctrl + C | Copiar lo marcado en el chat |
 
 Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cosa, deja de pausar. En el chat funcionan `/avatar`, `/clear_avatar`, `/extrapolation` y `/store`, que guarda el mapa de la sala. Los de administrar están más abajo. Cualquier otra cosa que empiece por `/` se queda en el PC.
 
@@ -44,8 +45,10 @@ Las teclas de moverse y patear se cambian en Ajustes. Si asignas la P a otra cos
 - **Registros:** en Ajustes → Conexión, «Ver registros» abre `%APPDATA%\haxball-cliente`.
 - **Si la partida deja de coincidir:** el programa compara la suya con la del anfitrión. Hay salas que alargan la celebración de algunos goles sin decirlo: eso lo corrige solo en la siguiente comprobación, sin salir. Si se separan por otra causa, avisa y ofrece volver a entrar, y apunta lo que pasó justo antes en `%APPDATA%\haxball-cliente\diagnostico.txt`. Ahí van también los fallos del propio programa. En la carpeta `separadas`, al lado, guarda la partida desde la última vez que coincidía hasta que vuelve a coincidir, sales de la sala o pasa alrededor de un minuto: `reproducir` la repite y dice en qué fotogramas falla. Lleva nombres y chat. Nada de esto sale de tu PC.
 - **Idioma:** en Ajustes → Pantalla, y la primera vez junto al nick. Empieza con el de Windows; si no es ninguno de los tres, en inglés. El chat y los nombres de las salas se ven como los escribió cada uno.
-- **Menú:** en Ajustes → Pantalla se elige entre Limpio, con los apartados como texto sobre una cancha difuminada, y Clásico, con la tabla de HaxBall. El limpio se maneja con las flechas, Enter y Esc, o con el ratón. Sus letras, Archivo y Schibsted Grotesk, van dentro del programa con [licencia libre](app/letras).
-- **Emoticonos:** se ven en color en las salas, nicks, avatares, chat y anuncios, con los dibujos del propio Windows. Para escribirlos, Win + punto con el chat abierto. Windows no trae banderas: enseña las letras del país.
+- **Menú:** en Ajustes → Pantalla se elige entre Moderno, con los apartados como texto sobre una cancha difuminada, y Clásico, con la tabla de HaxBall. El moderno se maneja con las flechas, Enter y Esc, o con el ratón. Sus letras, Archivo y Schibsted Grotesk, van dentro del programa con [licencia libre](app/letras).
+- **Emoticonos:** se ven en color en las salas, nicks, avatares, chat y anuncios, con los dibujos del propio Windows. Para escribirlos, Win + punto con el chat abierto. Las banderas, que Windows no trae, son de [flag-icons](https://github.com/lipis/flag-icons) y van dentro del programa con [licencia libre](app/banderas).
+- **Salas guardadas:** en Jugar → Guardadas se apunta el nombre y el enlace de una sala que no sale en la lista. Dentro de ella basta con pulsar «Guardar sala».
+- **Sonidos:** en Ajustes → Sonido se elige entre los modernos, hechos por el propio programa, y los originales de HaxBall. Estos no van incluidos: se descargan de haxball.com la primera vez.
 - **Extrapolación:** hasta 1000 ms, en Ajustes → Conexión o con `/extrapolation 1000`. La automática, apagada de serie, la sube hasta 200 ms solo cuando casi todas tus teclas llegan tarde, y la baja después. Escribir una cifra en el chat la apaga. No cambia lo que se manda a la sala.
 - **Piloto automático:** en Ajustes → Rendimiento. Si los FPS caen de forma sostenida, quita sombras, luces y resolución, por ese orden, y los devuelve después. No cambia lo elegido en Ajustes. Si no sirve de nada, lo devuelve todo.
 - **Revisión del PC:** en el mismo sitio, la tarjeta gráfica en uso, los FPS, el plan de energía y la conexión. El plan solo cambia al pulsar su botón, y vuelve al anterior al cerrar o, si el programa se cerró mal, al abrirlo.

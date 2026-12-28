@@ -60,7 +60,8 @@ No hace falta desactivar el antivirus. Si alguien te lo pide para instalar esto,
 | F5, F6, F7 | Canción anterior, pausar o seguir, siguiente |
 | F9 | Grabar |
 | F11 | Pantalla completa |
-| Rueda del ratón | Acercar o alejar |
+| 0 a 7, o la rueda del ratón | Acercar o alejar la cámara |
+| Ctrl + C | Copiar lo marcado en el chat |
 
 Las de moverte, patear y la música se cambian en **Ajustes**. El idioma está en **Ajustes → Pantalla**.
 

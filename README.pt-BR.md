@@ -60,7 +60,8 @@ Não é preciso desativar o antivírus. Se alguém pedir isso para instalar, nã
 | F5, F6, F7 | Música anterior, pausar ou continuar, próxima |
 | F9 | Gravar |
 | F11 | Tela cheia |
-| Roda do mouse | Aproximar ou afastar |
+| 0 a 7, ou a roda do mouse | Aproximar ou afastar a câmera |
+| Ctrl + C | Copiar o que você marcou no chat |
 
 As teclas de mover, chutar e da música podem ser trocadas em **Ajustes**. O idioma fica em **Ajustes → Tela**.
 
