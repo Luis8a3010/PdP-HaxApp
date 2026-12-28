@@ -16,6 +16,7 @@ use nucleo::{
     stadium::{Team, vec2},
 };
 use red::{
+    glide::Glide,
     link::Monitor,
     session::{RoomId, Session},
     sync::Notice,
@@ -76,10 +77,12 @@ pub struct Playing {
     /// Hasta dónde baja el marcador.
     covered: f32,
     effects: Effects,
+    glide: Glide,
     /// Segundos de partida en la imagen anterior.
     time: f64,
-    /// Lo que la sala sabe: si se escribe, si se graba sola y la extrapolación, a mano y automática.
-    told: (bool, bool, i32, bool),
+    /// Lo que la sala sabe: si se escribe, si se graba sola, la extrapolación, a mano y automática, y
+    /// si se alargan los toques.
+    told: (bool, bool, i32, bool, bool),
     /// Se cerró el aviso de que la partida no coincide.
     ignored: bool,
     /// Se quiere salir y volver a entrar.
@@ -120,8 +123,9 @@ impl Playing {
             toast: Toast::default(),
             covered: 0.0,
             effects: Effects::default(),
+            glide: Glide::default(),
             time: 0.0,
-            told: (false, settings.record_matches, settings.extrapolation, false),
+            told: (false, settings.record_matches, settings.extrapolation, false, false),
             pilot: Pilot::default(),
             ignored: false,
             again: false,
@@ -198,7 +202,12 @@ impl Playing {
         let was_typing = shared.typing.load(Ordering::Relaxed);
         shared.about_to_draw();
         let Some((me, snapshot)) = self.session.snapshot() else { return false };
-        let room = snapshot.simulate();
+        let room = if settings.smooth {
+            self.glide.show(snapshot, me, ui.input(|i| i.time) * 1000.0)
+        } else {
+            self.glide = Glide::default();
+            snapshot.simulate()
+        };
         if let Some(name) = &room.name {
             self.name = name.to_string();
         }
@@ -305,7 +314,7 @@ impl Playing {
 
     /// Cuenta a la sala lo que ha cambiado aquí.
     fn tell(&mut self, typing: bool, settings: &Settings) {
-        let now = (typing, settings.record_matches, settings.extrapolation, settings.automatic);
+        let now = (typing, settings.record_matches, settings.extrapolation, settings.automatic, settings.long_taps);
         if now.0 != self.told.0 {
             self.session.typing(now.0);
         }
@@ -317,6 +326,9 @@ impl Playing {
         }
         if now.3 != self.told.3 {
             self.session.set_automatic(now.3);
+        }
+        if now.4 != self.told.4 {
+            self.session.set_long_taps(now.4);
         }
         self.told = now;
     }

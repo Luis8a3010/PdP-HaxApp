@@ -340,6 +340,10 @@ impl Session {
         self.timeline(|t| t.set_automatic(wanted));
     }
 
+    pub fn set_long_taps(&self, wanted: bool) {
+        self.timeline(|t| t.set_long_taps(wanted));
+    }
+
     pub fn start_recording(&self) {
         self.timeline(Timeline::start_recording);
     }

@@ -370,6 +370,10 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let forward = match &event {
             WindowEvent::CloseRequested => return self.close(event_loop),
+            // Al volver con Alt+Tab, Windows da por pulsado el Tab: abriría el chat.
+            WindowEvent::KeyboardInput { event, is_synthetic: true, .. } if event.state == ElementState::Pressed => {
+                false
+            }
             WindowEvent::KeyboardInput { event, .. } => self.key(event.physical_key, event.state, event.repeat),
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.ctrl = modifiers.state().control_key();

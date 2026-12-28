@@ -1623,6 +1623,18 @@ Ouvir
 Efecto al marcar
 Goal effect
 Efeito ao marcar
+Suavizar los saltos
+Smooth out jumps
+Suavizar os saltos
+Los demás y la pelota se deslizan a su sitio en vez de saltar. Solo cambia lo que ves
+Other players and the ball glide into place instead of jumping. It only changes what you see
+Os outros e a bola deslizam até o lugar em vez de saltar. Só muda o que você vê
+Alargar el toque de patear
+Lengthen kick taps
+Alongar o toque de chute
+Un toque corto siempre cuenta. Con extrapolación, la tecla se suelta más tarde: lo que se adelanta la imagen
+A short tap always counts. With extrapolation, the key is released later, by as much as the picture is ahead
+Um toque curto sempre conta. Com extrapolação, a tecla é solta mais tarde, o mesmo que a imagem se adianta
 La cámara tiembla un poco y los bordes se iluminan con el color del equipo
 The camera shakes a little and the edges light up in the team's color
 A câmera treme um pouco e as bordas se iluminam com a cor do time

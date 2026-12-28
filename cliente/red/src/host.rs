@@ -515,7 +515,11 @@ fn join(id: i32, profile: &Profile) -> Action {
 
 #[cfg(test)]
 mod tests {
-    use nucleo::stadium::{Stadium, Team};
+    use nucleo::{
+        event::DiscChange,
+        room::input,
+        stadium::{Stadium, Team},
+    };
 
     use super::*;
     use crate::{
@@ -674,6 +678,52 @@ mod tests {
 
         fn player(&self, id: i32) -> &nucleo::room::Player {
             self.host.room.player(id).unwrap()
+        }
+    }
+
+    /// Una pelota rueda hacia un jugador quieto, que toca la tecla cuando la ve en el pie. Devuelve si sale.
+    fn first_touch(extrapolation: i32, long_taps: bool, held: f64) -> bool {
+        let mut world = World::new(60.0);
+        world.enter(1);
+        world.command(OWN, &Action::SetTeam { player: 1, team: Team::Red });
+        world.command(OWN, &Action::StartGame);
+        world.run(1000.0);
+        let place = |id, of_player, values: [f32; 4]| {
+            let mut change = DiscChange { id, of_player, values: [None; 10], flags: [None; 3] };
+            change.values[..4].copy_from_slice(&values.map(Some));
+            Action::SetDisc(Box::new(change))
+        };
+        world.host.command(&place(1, true, [-200.0, 0.0, 0.0, 0.0]));
+        world.host.command(&place(0, false, [0.0, 0.0, -4.0, 0.0]));
+        world.timeline(1).set_extrapolation(extrapolation);
+        world.timeline(1).set_long_taps(long_taps);
+        // Más separada, la patada no llega.
+        let gap = |room: &Room| {
+            let discs = &room.game.as_ref().unwrap().discs;
+            let me = &discs[room.player(1).unwrap().disc.unwrap()];
+            discs[0].pos.x - me.pos.x - me.radius - discs[0].radius
+        };
+        world.run(200.0);
+        while {
+            let now = world.now;
+            gap(&world.timeline(1).snapshot(now).simulate()) > 3.0
+        } {
+            world.run(5.0);
+        }
+        world.command(1, &Action::Input(input::KICK));
+        world.run(held);
+        world.command(1, &Action::Input(0));
+        world.run(800.0);
+        world.host.room.game.as_ref().unwrap().discs[0].speed.x > 1.0
+    }
+
+    #[test]
+    fn el_pase_que_se_ve_salir_sale() {
+        assert!(first_touch(0, false, 60.0));
+        // Adelantada la imagen, un toque normal acaba antes de que llegue la pelota.
+        for extrapolation in [100, 200] {
+            assert!(!first_touch(extrapolation, false, 60.0), "{extrapolation} ms");
+            assert!(first_touch(extrapolation, true, 60.0), "{extrapolation} ms");
         }
     }
 

@@ -18,7 +18,7 @@ use nucleo::{
     bytes::{Malformed, Reader, Text, Writer},
     event::{Action, Event},
     physics::Touch,
-    room::{Observer, Room, phase},
+    room::{Observer, Room, input, phase},
     stadium::Team,
 };
 use replays::recorder::Recorder;
@@ -379,6 +379,66 @@ impl Lateness {
     }
 }
 
+/// La tecla de patear, soltada cuando toca.
+///
+/// Con extrapolación se ve la pelota en el pie antes de que llegue. Quien toca la tecla en ese momento
+/// ya la ha soltado cuando llega de verdad, y el pase que vio salir se deshace. Por eso se suelta
+/// más tarde, justo lo que se adelanta la imagen. No mira la pelota ni decide cuándo patear.
+#[derive(Default)]
+struct Tap {
+    active: bool,
+    /// Lo último que se ha mandado.
+    sent: i32,
+    pressed: f64,
+    /// Cuándo hay que soltarla, y las teclas que quedarán.
+    waiting: Option<(f64, i32)>,
+}
+
+impl Tap {
+    /// Un toque más corto puede llegar a la sala pulsado y soltado a la vez, y no cuenta.
+    const SHORTEST: f64 = 50.0;
+
+    /// Lo que hay que mandar cuando el jugador cambia las teclas.
+    fn change(&mut self, keys: i32, now: f64, ahead: i32) -> Vec<i32> {
+        let (kick, was) = (keys & input::KICK != 0, self.sent & input::KICK != 0);
+        let mut send = Vec::new();
+        if kick {
+            // Otro toque sin haber soltado el anterior.
+            if self.waiting.take().is_some() {
+                send.push(keys & !input::KICK);
+            }
+            if !was || !send.is_empty() {
+                self.pressed = now;
+            }
+            send.push(keys);
+        } else if was {
+            let at = match self.waiting {
+                Some((at, _)) => at,
+                None if self.active => (now + f64::from(ahead.max(0))).max(self.pressed + Self::SHORTEST),
+                None => now,
+            };
+            if at > now {
+                self.waiting = Some((at, keys));
+                send.push(keys | input::KICK);
+            } else {
+                self.waiting = None;
+                send.push(keys);
+            }
+        } else {
+            send.push(keys);
+        }
+        send.retain(|&keys| std::mem::replace(&mut self.sent, keys) != keys);
+        send
+    }
+
+    /// Si ya toca soltarla, las teclas que quedan.
+    fn due(&mut self, now: f64) -> Option<i32> {
+        let (_, keys) = self.waiting.take_if(|(at, _)| *at <= now)?;
+        self.sent = keys;
+        Some(keys)
+    }
+}
+
 pub struct Timeline {
     room: Room,
     me: i32,
@@ -408,6 +468,7 @@ pub struct Timeline {
     /// Milisegundos que el jugador quiere adelantar, además del retraso medido.
     extrapolation: i32,
     lateness: Lateness,
+    tap: Tap,
     recorder: Option<(Recorder, bool)>,
     record_matches: bool,
     recordings: Vec<Recording>,
@@ -447,6 +508,7 @@ impl Timeline {
             link: Link::default(),
             extrapolation: 0,
             lateness: Lateness::default(),
+            tap: Tap::default(),
             recorder: None,
             record_matches: false,
             recordings: Vec::new(),
@@ -659,6 +721,11 @@ impl Timeline {
         self.lateness.active = wanted;
     }
 
+    /// Que un toque corto de la tecla de patear no se pierda.
+    pub fn set_long_taps(&mut self, wanted: bool) {
+        self.tap.active = wanted;
+    }
+
     /// Lo que se está adelantando sola y lo que han fallado las últimas teclas, en milisegundos.
     pub fn lateness(&self) -> (f64, f64) {
         (self.lateness.shift / FRAMES_PER_MS, self.lateness.missed() / FRAMES_PER_MS)
@@ -740,13 +807,24 @@ impl Timeline {
         let Action::Input(input) = command else {
             return self.send(command, 0);
         };
+        for input in self.tap.change(*input, now, self.chosen()) {
+            self.send_input(input, now);
+        }
+    }
+
+    /// Lo que se adelanta la imagen a mano, en milisegundos. Con la automática no cuenta.
+    fn chosen(&self) -> i32 {
+        if self.lateness.active { 0 } else { self.extrapolation }
+    }
+
+    fn send_input(&mut self, input: i32, now: f64) {
         let ahead = self.ahead(now);
         let (frame, shown) = (self.frame + ahead as u32, self.frame + (ahead + self.lateness.shift) as u32);
-        let event = Event { by: self.me, action: Action::Input(*input) };
+        let event = Event { by: self.me, action: Action::Input(input) };
         let sequence = self.next_sequence;
         self.predicted.insert(Scheduled { frame: shown, order: 0, sequence, event, bytes: Box::default() });
         self.lateness.sent(sequence, frame, shown);
-        self.send(command, frame);
+        self.send(&Action::Input(input), frame);
     }
 
     fn send(&mut self, command: &Action, frame: u32) {
@@ -767,6 +845,9 @@ impl Timeline {
     /// Mensajes por enviar, incluido el que mide el retraso cada segundo.
     pub fn take_outgoing(&mut self, now: f64) -> Vec<(Channel, Vec<u8>)> {
         self.lateness.update(now);
+        if let Some(input) = self.tap.due(now) {
+            self.send_input(input, now);
+        }
         if now - self.last_ping > PING_EVERY_MS {
             self.last_ping = now;
             self.link.sent(now);
@@ -796,10 +877,14 @@ impl Timeline {
             .filter(|e| matches!(e.event.action, Action::Input(_) | Action::Pause(_)))
             .map(|e| (e.frame, e.event.clone()))
             .collect();
+        if let Some((at, input)) = self.tap.waiting {
+            // Que se vea ya soltada cuando le toca.
+            let frame = self.frame + (self.ahead(at) + self.lateness.shift) as u32;
+            inputs.push((frame, Event { by: self.me, action: Action::Input(input) }));
+        }
         inputs.sort_by_key(|(frame, _)| *frame);
-        // Con la automática no cuenta lo elegido a mano. Mientras cambia de una a otra se suman, sin saltos.
-        let chosen = if self.lateness.active { 0 } else { self.extrapolation };
-        let ahead = (self.ahead(now + f64::from(chosen)) + self.lateness.shift).min(MAX_AHEAD);
+        // Mientras cambia entre la automática y la elegida se suman, sin saltos.
+        let ahead = (self.ahead(now + f64::from(self.chosen())) + self.lateness.shift).min(MAX_AHEAD);
         Snapshot { room: self.room.clone(), frame: self.frame, ahead, inputs }
     }
 
@@ -961,21 +1046,43 @@ impl Snapshot {
         self.frame
     }
 
+    /// El instante que enseña, en fotogramas.
+    pub fn at(&self) -> f64 {
+        f64::from(self.frame) + self.ahead
+    }
+
     /// Adelanta la copia hasta el presente.
     pub fn simulate(self) -> Room {
+        self.simulate_with(None).0
+    }
+
+    /// Además, cómo estaba en otro instante cercano, si no es anterior a lo confirmado.
+    pub fn simulate_with(self, other: Option<f64>) -> (Room, Option<Room>) {
         let Self { mut room, frame, ahead, inputs } = self;
         let mut inputs = inputs.into_iter().peekable();
-        let whole = ahead as u32;
-        for step in 0..=whole {
+        let split = |ahead: f64| (ahead as u32, ahead - f64::from(ahead as u32));
+        let (whole, fraction) = split(ahead);
+        let other = other.map(|at| at - f64::from(frame)).filter(|ahead| (0.0..=MAX_AHEAD).contains(ahead)).map(split);
+        let (mut shown, mut before) = (None, None);
+        for step in 0..=other.map_or(whole, |(other, _)| other.max(whole)) {
             while let Some(input) = inputs.next_if(|(at, _)| *at <= frame + step) {
                 room.apply(input.1, &mut ());
             }
-            if step < whole {
-                room.step(&mut ());
+            if let Some((other, fraction)) = other
+                && step == other
+            {
+                let mut room = room.clone();
+                room.step_fraction(fraction, &mut ());
+                before = Some(room);
             }
+            if step == whole {
+                let mut room = room.clone();
+                room.step_fraction(fraction, &mut ());
+                shown = Some(room);
+            }
+            room.step(&mut ());
         }
-        room.step_fraction(ahead - f64::from(whole), &mut ());
-        room
+        (shown.unwrap_or(room), before)
     }
 }
 
@@ -1016,10 +1123,10 @@ impl Observer for Noted<'_> {
 
 #[cfg(test)]
 mod tests {
-    use nucleo::{room::input, stadium::Stadium};
+    use nucleo::{event::DiscChange, stadium::Stadium};
 
     use super::*;
-    use crate::link::Probe;
+    use crate::{glide::Glide, link::Probe};
 
     /// Un anfitrión de mentira: numera los mensajes y lleva la partida de referencia.
     struct Host {
@@ -1477,6 +1584,65 @@ mod tests {
         say(&mut client, 7);
         say(&mut client, 8);
         assert!(client.recording() && client.take_recordings().is_empty());
+    }
+
+    #[test]
+    fn un_toque_corto_de_patear_se_alarga_lo_justo() {
+        let (kick, up) = (input::KICK, input::UP);
+        let mut tap = Tap { active: true, ..Tap::default() };
+        assert_eq!(tap.change(kick, 1000.0, 0), [kick]);
+        assert!(tap.change(0, 1010.0, 0).is_empty());
+        assert_eq!((tap.due(1049.0), tap.due(1050.0), tap.due(1100.0)), (None, Some(0), None));
+        // Con la imagen adelantada, lo mismo de más. Moverse mientras tanto no se retrasa.
+        assert_eq!(tap.change(kick, 2000.0, 200), [kick]);
+        assert!(tap.change(0, 2060.0, 200).is_empty());
+        assert_eq!(tap.change(up, 2100.0, 200), [up | kick]);
+        assert_eq!((tap.due(2259.0), tap.due(2260.0)), (None, Some(up)));
+        // Dos toques seguidos siguen siendo dos.
+        assert_eq!(tap.change(kick, 3000.0, 200), [kick]);
+        assert!(tap.change(0, 3060.0, 200).is_empty());
+        assert_eq!(tap.change(kick, 3100.0, 200), [0, kick]);
+        // Con la extrapolación negativa no se adelanta nada, y apagado se manda tal cual.
+        assert_eq!(tap.change(0, 3200.0, -200), [0]);
+        tap.active = false;
+        assert_eq!(tap.change(kick, 4000.0, 200), [kick]);
+        assert_eq!(tap.change(0, 4001.0, 200), [0]);
+    }
+
+    #[test]
+    fn las_correcciones_se_recorren_poco_a_poco() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        client.receive(&host.pong(500.0, 0.0), 0.0).unwrap();
+        client.set_extrapolation(200);
+        let mut glide = Glide::default();
+        let plain = position(&client.snapshot(0.0).simulate(), 2);
+        // La primera imagen no tiene de dónde venir.
+        assert_eq!(position(&glide.show(client.snapshot(0.0), 1, 0.0), 2), plain);
+        // Se sabe ahora que el otro ya corría: su sitio de verdad es otro.
+        client.receive(&host.command(2, 1, &Action::Input(input::LEFT)), 0.0).unwrap();
+        let real = position(&client.snapshot(0.0).simulate(), 2);
+        assert!(plain - real > 2.0, "{plain} {real}");
+        let shown = position(&glide.show(client.snapshot(0.0), 1, 16.0), 2);
+        assert!(plain - shown > 0.0 && plain - shown < (plain - real) * 0.4, "{plain} {shown} {real}");
+        let shown = position(&glide.show(client.snapshot(0.0), 1, 1000.0), 2);
+        assert!((shown - real).abs() < 0.03, "{shown} {real}");
+        // La partida de verdad no se ha tocado.
+        assert_eq!(client.room().checksum(), host.room.checksum());
+    }
+
+    #[test]
+    fn un_saque_no_se_recorre() {
+        let mut host = Host::new();
+        let mut client = host.join(1);
+        client.receive(&host.pong(500.0, 0.0), 0.0).unwrap();
+        let mut glide = Glide::default();
+        glide.show(client.snapshot(0.0), 1, 0.0);
+        let values = [Some(300.0), Some(50.0), None, None, None, None, None, None, None, None];
+        let change = DiscChange { id: 0, of_player: false, values, flags: [None; 3] };
+        client.receive(&host.command(0, 0, &Action::SetDisc(Box::new(change))), 0.0).unwrap();
+        let room = glide.show(client.snapshot(0.0), 1, 5.0);
+        assert_eq!(room.game.unwrap().discs[0].pos.x, 300.0);
     }
 
     #[test]

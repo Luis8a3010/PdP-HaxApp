@@ -565,6 +565,12 @@ fn link(ui: &mut Ui, settings: &mut Settings) {
     ui.add_enabled_ui(!settings.automatic, |ui| slider(ui, bar, t("Extrapolación"), help));
     let help = t("Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba");
     toggle(ui, &mut settings.automatic, t("Extrapolación automática"), help);
+    let help = t("Los demás y la pelota se deslizan a su sitio en vez de saltar. Solo cambia lo que ves");
+    toggle(ui, &mut settings.smooth, t("Suavizar los saltos"), help);
+    let help = t(
+        "Un toque corto siempre cuenta. Con extrapolación, la tecla se suelta más tarde: lo que se adelanta la imagen",
+    );
+    toggle(ui, &mut settings.long_taps, t("Alargar el toque de patear"), help);
     let help = t("Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping");
     toggle(ui, &mut settings.monitor, t("Monitor de conexión"), help);
     if action(ui, t("Registros"), t("Si algo falla, queda apuntado en tu PC"), t("Ver registros"))
