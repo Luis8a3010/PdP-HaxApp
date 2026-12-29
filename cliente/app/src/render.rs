@@ -43,7 +43,7 @@ pub fn run(
     messages: &Receiver<Message>,
 ) -> Result<(), String> {
     let size = window.inner_size();
-    let mut gl = Gl::new(target, size.into()).map_err(|e| tr!("No se pudo abrir OpenGL: {}", e))?;
+    let mut gl = Gl::new(target, size.into()).map_err(|e| tr!("Tu tarjeta gráfica o su controlador no tienen OpenGL 2.1. Instala el controlador del fabricante y vuelve a abrir la app. ({})", e))?;
     lock(&shared.drawing).card = gl.card();
     let mut painter = egui_glow::Painter::new(Arc::clone(&gl.api), "", None, false).map_err(|e| e.to_string())?;
     let context = egui::Context::default();

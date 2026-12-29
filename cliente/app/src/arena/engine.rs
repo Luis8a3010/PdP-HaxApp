@@ -116,19 +116,50 @@ struct Engine {
 
 type Failure = String;
 
+/// Los atributos de `scene.vert` y las salidas de los demás, por su número.
+const INPUTS: [&str; 6] = ["at", "normal", "color", "extra", "seat", "dress"];
+
+/// El mismo código para OpenGL 3.1: los números se dan aparte y no hay imágenes de varias muestras.
+fn older(text: &str) -> (String, Vec<(u32, &str)>) {
+    let mut outputs = Vec::new();
+    let mut whole = String::new();
+    for line in text.lines() {
+        let numbered = line.strip_prefix("layout(location = ").and_then(|rest| rest.split_once(") "));
+        let line = numbered.map_or(line, |(_, rest)| rest);
+        if let Some((number, rest)) = numbered
+            && rest.starts_with("out ")
+            && let Some(name) = rest.trim_end_matches(';').split(' ').next_back()
+        {
+            outputs.push((number.parse().unwrap_or(0), name));
+        }
+        whole.push_str(&line.replace("sampler2DMS", "sampler2D"));
+        whole.push('\n');
+    }
+    (whole, outputs)
+}
+
 unsafe fn compile(gl: &glow::Context, vertex: &str, fragment: &str) -> Result<Program, Failure> {
     // SAFETY: quien llama responde del contexto.
     unsafe {
         let program = gl.create_program()?;
         for (kind, text) in [(glow::VERTEX_SHADER, vertex), (glow::FRAGMENT_SHADER, fragment)] {
             let shader = gl.create_shader(kind)?;
-            gl.shader_source(shader, &format!("#version 330 core\n{text}"));
+            if old() {
+                let (text, outputs) = older(text);
+                gl.shader_source(shader, &format!("#version 140\n{text}"));
+                outputs.into_iter().for_each(|(i, name)| gl.bind_frag_data_location(program, i, name));
+            } else {
+                gl.shader_source(shader, &format!("#version 330 core\n{text}"));
+            }
             gl.compile_shader(shader);
             if !gl.get_shader_compile_status(shader) {
                 return Err(gl.get_shader_info_log(shader));
             }
             gl.attach_shader(program, shader);
             gl.delete_shader(shader);
+        }
+        if old() {
+            (0..).zip(INPUTS).for_each(|(i, name)| gl.bind_attrib_location(program, i, name));
         }
         gl.link_program(program);
         if !gl.get_program_link_status(program) {
@@ -276,7 +307,14 @@ impl Targets {
         let Shot { size: [w, h], samples: count, whole } = shot;
         // SAFETY: quien llama responde del contexto.
         unsafe {
+            let target = many();
             let sampled = |format: u32| -> Result<glow::Texture, Failure> {
+                if old() {
+                    let made = texture(gl, target, [glow::NEAREST; 2])?;
+                    let none = glow::PixelUnpackData::Slice(None);
+                    gl.tex_image_2d(target, 0, format as i32, w, h, 0, glow::RGBA, glow::HALF_FLOAT, none);
+                    return Ok(made);
+                }
                 let made = texture(gl, glow::TEXTURE_2D_MULTISAMPLE, [0; 2])?;
                 gl.tex_image_2d_multisample(glow::TEXTURE_2D_MULTISAMPLE, count, format as i32, w, h, true);
                 Ok(made)
@@ -285,11 +323,15 @@ impl Targets {
             if whole {
                 samples.extend([sampled(glow::RG16F)?, sampled(glow::R32F)?]);
             }
-            let colors: Vec<_> = samples.iter().map(|texture| (glow::TEXTURE_2D_MULTISAMPLE, *texture)).collect();
+            let colors: Vec<_> = samples.iter().map(|texture| (target, *texture)).collect();
             let rough = buffer(gl, &colors)?;
             let deep = gl.create_renderbuffer()?;
             gl.bind_renderbuffer(glow::RENDERBUFFER, Some(deep));
-            gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, count, glow::DEPTH_COMPONENT32F, w, h);
+            if old() {
+                gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT24, w, h);
+            } else {
+                gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, count, glow::DEPTH_COMPONENT32F, w, h);
+            }
             gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, Some(deep));
             if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
                 return Err("sin imagen de varias muestras".into());
@@ -409,7 +451,9 @@ impl Engine {
             for (i, from) in [(4, offset_of!(Fan, at)), (5, offset_of!(Fan, dress))] {
                 gl.enable_vertex_attrib_array(i);
                 gl.vertex_attrib_pointer_f32(i, 4, glow::FLOAT, false, size_of::<Fan>() as i32, from as i32);
-                gl.vertex_attrib_divisor(i, 1);
+                if CROWDED.load(Ordering::Relaxed) {
+                    gl.vertex_attrib_divisor(i, 1);
+                }
             }
             crowd.buffers.push(seats);
             let (width, dots) = sign("PDP HAXAPP   LUIH   ");
@@ -431,7 +475,11 @@ impl Engine {
                 let (solid, ends) = figure::mesh(fine);
                 Ok(Doll { shape: shape(gl, &solid.0, glow::STATIC_DRAW)?, ends })
             };
-            let most = [glow::MAX_COLOR_TEXTURE_SAMPLES, glow::MAX_SAMPLES].map(|name| gl.get_parameter_i32(name));
+            let most = if old() {
+                [1; 2]
+            } else {
+                [glow::MAX_COLOR_TEXTURE_SAMPLES, glow::MAX_SAMPLES].map(|name| gl.get_parameter_i32(name))
+            };
             Ok(Self {
                 scene: compile(gl, scene, include_str!("scene.frag"))?,
                 shadow: compile(gl, scene, "void main() {}")?,
@@ -752,7 +800,9 @@ impl Engine {
             // De lejos una cabeza son cuatro puntos: no hace falta que sea redonda.
             let near = frame.low() && frame.quality != Quality::Low;
             let (from, to) = if near { (self.simple, self.crowd.count) } else { (0, self.simple) };
-            gl.draw_arrays_instanced(glow::TRIANGLES, from, to - from, fans);
+            if CROWDED.load(Ordering::Relaxed) {
+                gl.draw_arrays_instanced(glow::TRIANGLES, from, to - from, fans);
+            }
             program.whole(gl, "crowd", 0);
             // Lo que brilla se suma al color y no cambia lo lejos que está nada.
             gl.enable(glow::BLEND);
@@ -796,6 +846,7 @@ impl Engine {
         }
         // DLSS 5 trabaja con la imagen entera.
         let share = if frame.neural.is_some() { 1.0 } else { frame.quality.share() };
+        let share = if old() { share * 0.75 } else { share };
         let size = full.map(|side| ((side as f32 * share).round() as i32).max(64));
         let shot = Shot { size, samples: frame.quality.samples().min(self.most), whole: frame.neural.is_some() };
         let screen = info.viewport;
@@ -874,7 +925,7 @@ impl Engine {
                 gl.framebuffer_texture_2d(glow::FRAMEBUFFER, *slot, glow::TEXTURE_2D, texture, 0);
             }
             gl.draw_buffers(if extra.is_some() { &slots } else { &slots[..1] });
-            let many = glow::TEXTURE_2D_MULTISAMPLE;
+            let many = many();
             let inputs: Vec<_> = ["color", "motion", "depth"].into_iter().zip(&targets.samples).collect();
             let inputs: Vec<_> = inputs.into_iter().map(|(name, texture)| (name, many, *texture)).collect();
             self.pass(gl, &self.resolve, &inputs);
@@ -930,6 +981,25 @@ fn around(frame: &Frame, set: &Set) -> bool {
 }
 
 static BROKEN: AtomicBool = AtomicBool::new(false);
+static OLD: AtomicBool = AtomicBool::new(false);
+/// Si la tarjeta puede repetir a la gente de la grada. Las más antiguas la dejan vacía.
+static CROWDED: AtomicBool = AtomicBool::new(true);
+
+/// Lo que da de sí el OpenGL que se ha abierto.
+pub fn fit(version: (u32, u32), many: bool) {
+    OLD.store(version < (3, 3), Ordering::Relaxed);
+    CROWDED.store(many, Ordering::Relaxed);
+    BROKEN.store(version < (3, 1), Ordering::Relaxed);
+}
+
+/// Una gráfica de hace años: el estadio va con lo justo.
+pub fn old() -> bool {
+    OLD.load(Ordering::Relaxed)
+}
+
+fn many() -> u32 {
+    if old() { glow::TEXTURE_2D } else { glow::TEXTURE_2D_MULTISAMPLE }
+}
 
 /// Esta tarjeta no puede con el estadio: se juega con la vista de siempre.
 pub fn broken() -> bool {
@@ -972,5 +1042,22 @@ pub fn tidy(gl: &glow::Context, now: bool) {
     {
         // SAFETY: lo llama el hilo de dibujo con el contexto abierto.
         unsafe { engine.drop(gl) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_codigo_para_graficas_antiguas_no_lleva_nada_nuevo() {
+        let (text, outputs) = older(include_str!("resolve.frag"));
+        assert_eq!(outputs, [(0, "light"), (1, "moved"), (2, "far")]);
+        assert!(text.contains("uniform sampler2D color") && text.contains("\nout vec4 light;"));
+        let (text, outputs) = older(include_str!("scene.vert"));
+        assert!(outputs.is_empty() && INPUTS.iter().all(|name| text.contains(&format!(" {name};"))));
+        for file in [include_str!("scene.vert"), include_str!("scene.frag"), include_str!("sky.frag")] {
+            assert!(!older(file).0.contains("layout"));
+        }
     }
 }

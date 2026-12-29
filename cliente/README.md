@@ -138,7 +138,7 @@ Hacen falta Node.js y [NSIS 3](https://nsis.sourceforge.io):
 powershell -ExecutionPolicy Bypass -File cliente/empaquetar/empaquetar.ps1
 ```
 
-Deja en `cliente/salida` el instalador, el ZIP y `SHA256SUMS.txt`. Para publicar una versión se cambia el número en `cliente/Cargo.toml` y se sube una etiqueta como `v1.0.0`: [GitHub](../.github/workflows/publicar.yml) hace las pruebas, crea los archivos, firma de dónde salieron y deja la versión en borrador.
+Deja en `cliente/salida` el instalador, el ZIP y `SHA256SUMS.txt`. Cada cambio en `main` pasa las pruebas en [GitHub](../.github/workflows/comprobar.yml). Las descargas oficiales se crean aparte, porque llevan además el Fútbol 3D, que es de código cerrado.
 
 ## Probar la conexión sin salir de este PC
 

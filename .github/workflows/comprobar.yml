@@ -1,0 +1,34 @@
+# Con cada cambio en main: prueba el código y busca fallos de seguridad conocidos en las bibliotecas.
+# Las descargas oficiales no salen de aquí: llevan además el Fútbol 3D, que es de código cerrado.
+name: Comprobar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  RUST: 1.100.0
+
+jobs:
+  comprobar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST --profile minimal
+          rustup default $env:RUST
+
+      - name: Probar
+        run: cargo test --workspace --locked --manifest-path cliente/Cargo.toml
+
+      - name: Buscar fallos de seguridad conocidos
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --file cliente/Cargo.lock

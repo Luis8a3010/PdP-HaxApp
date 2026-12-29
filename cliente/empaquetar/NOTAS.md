@@ -1,16 +1,34 @@
-**Español.** Descarga `setup.exe` para instalarlo o `portable.zip` para usarlo sin instalar. Si ya lo tenías, instálalo encima: tus ajustes se quedan. No está firmado con un certificado de pago, así que Windows puede avisar la primera vez: el [README](../../blob/main/README.md) explica por qué y cómo comprobar la descarga.
+**Español**
 
-- **Jugabilidad Clásica:** tu ficha responde en el acto, sin suavizado, y la patada dura exactamente lo que pulsas. Se elige en Ajustes → Conexión. La de siempre sigue ahí, como PdP.
-- **Se actualiza desde dentro:** avisa cuando sale una versión, cuenta qué trae y la instala con un botón. Nunca durante una partida ni sin que lo elijas. Se apaga en Ajustes → Partida.
+- **Fútbol 3D:** partidos de 4 contra 4 con altura en Real Soccer ONE. Carrera, salto, centros, remates de cabeza, entradas y saques de banda con la mano, con árbitro, tarjetas y portero.
+- **Contra el programa o con amigos:** tres niveles de dificultad, entrenamiento y salas con enlace. Está en Jugar → Fútbol 3D; todos los jugadores necesitan la 1.3.0.
+- **Más tarjetas gráficas compatibles:** la aplicación ya abre en equipos sin OpenGL 3.3, con la calidad 3D reducida.
 
-**English.** Download `setup.exe` to install it, or `portable.zip` to use it without installing. If you already have it, install it on top: your settings stay. It isn't signed with a paid certificate, so Windows may warn you the first time: the [README](../../blob/main/README.en.md) explains why and how to check the download.
+**English**
 
-- **Classic gameplay:** your disc responds instantly, with no smoothing, and a kick lasts exactly as long as you hold the key. Choose it in Settings → Connection. The usual one is still there, as PdP.
-- **Updates from inside:** it tells you when a version comes out and what's in it, and installs it with one button. Never during a match or without you choosing to. Turn it off in Settings → Match.
+- **3D football:** 4 on 4 matches with height in Real Soccer ONE. Sprints, jumps, crosses, headers, tackles and throw-ins taken by hand, with a referee, cards and goalkeepers.
+- **Against the computer or with friends:** three difficulty levels, training and rooms with a link. Find it in Play → 3D football; every player needs 1.3.0.
+- **More graphics cards supported:** the app now opens on computers without OpenGL 3.3, with reduced 3D quality.
 
-**Português (Brasil).** Baixe `setup.exe` para instalar ou `portable.zip` para usar sem instalar. Se você já tem, instale por cima: seus ajustes ficam. Não tem um certificado pago, então o Windows pode avisar na primeira vez: o [README](../../blob/main/README.pt-BR.md) explica por quê e como conferir o download.
+**Português (Brasil)**
 
-- **Jogabilidade Clássica:** sua ficha responde na hora, sem suavização, e o chute dura exatamente o tempo que você aperta. Escolha em Ajustes → Conexão. A de sempre continua lá, como PdP.
-- **Atualiza por dentro:** avisa quando sai uma versão, conta o que ela traz e a instala com um botão. Nunca durante uma partida nem sem você escolher. Desligue em Ajustes → Partida.
+- **Futebol 3D:** partidas de 4 contra 4 com altura no Real Soccer ONE. Corrida, salto, cruzamentos, cabeceios, botes e laterais com as mãos, com árbitro, cartões e goleiro.
+- **Contra o programa ou com amigos:** três níveis de dificuldade, treino e salas com link. Fica em Jogar → Futebol 3D; todos os jogadores precisam da 1.3.0.
+- **Mais placas de vídeo compatíveis:** o aplicativo agora abre em computadores sem OpenGL 3.3, com a qualidade 3D reduzida.
+
+### Requisitos · Requirements
+
+| Windows 10 / 11, 64 bits | HaxBall | Fútbol 3D · mín. | Fútbol 3D · rec. |
+|---|---|---|---|
+| CPU | 2 núcleos / cores | 4 hilos / threads, 2.5 GHz | 4 núcleos / cores, 3 GHz |
+| RAM | 4 GB | 4 GB | 8 GB |
+| GPU | OpenGL 2.1 | OpenGL 3.3: GT 1030, Radeon Vega 8, Iris Xe | GTX 1650, RX 570 |
+| 60 FPS | — | 720p, Ligera / Light / Leve | 1080p, Media / Medium / Média |
+
+### Instalación · Installation · Instalação
+
+`setup.exe`: instalador / installer / instalador · `portable.zip`: sin instalar / no installation / sem instalar
+
+Windows SmartScreen: [ES](../../blob/main/README.md#aviso-de-windows-smartscreen) · [EN](../../blob/main/README.en.md#windows-smartscreen-notice) · [PT](../../blob/main/README.pt-BR.md#aviso-do-windows-smartscreen)
 
 PdP HaxApp no es oficial · is unofficial · não é oficial.

@@ -12,7 +12,7 @@ use std::{
 use glow::HasContext;
 use glutin::{
     config::ConfigTemplateBuilder,
-    context::{ContextAttributesBuilder, PossiblyCurrentContext},
+    context::{ContextApi, ContextAttributesBuilder, PossiblyCurrentContext, Version},
     display::{Display, DisplayApiPreference},
     prelude::*,
     surface::{Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface},
@@ -21,6 +21,9 @@ use winit::{
     raw_window_handle::{HasWindowHandle, RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle},
     window::Window,
 };
+
+/// Las versiones de OpenGL que valen, de mejor a peor. Las gráficas de hace años se quedan en las de abajo.
+const VERSIONS: [(u8, u8); 5] = [(3, 3), (3, 2), (3, 1), (3, 0), (2, 1)];
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
@@ -80,18 +83,30 @@ impl Gl {
                 .find_configs(template)?
                 .min_by_key(|c| (c.num_samples(), c.depth_size(), c.stencil_size()))
                 .ok_or(t("sin OpenGL"))?;
-            let context = display.create_context(&config, &ContextAttributesBuilder::new().build(Some(window)))?;
+            let create = |(major, minor)| {
+                let api = ContextApi::OpenGl(Some(Version::new(major, minor)));
+                display
+                    .create_context(&config, &ContextAttributesBuilder::new().with_context_api(api).build(Some(window)))
+            };
+            // Si no vale ninguna, se cuenta por qué no valió la primera.
+            let context = create(VERSIONS[0])
+                .or_else(|why| VERSIONS[1..].iter().find_map(|version| create(*version).ok()).ok_or(why))?;
             let attributes = SurfaceAttributesBuilder::<WindowSurface>::new().build(window, width, height);
             let surface = display.create_window_surface(&config, &attributes)?;
             let context = context.make_current(&surface)?;
             // Sin sincronía vertical se vería cortada, pero se puede jugar.
             let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::MIN));
-            let api = glow::Context::from_loader_function(|name| {
-                CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name))
+            let find = |name: &str| CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name));
+            // Antes de la 3.3, esta función se llamaba de otra manera.
+            let divisor = "glVertexAttribDivisor";
+            let api = glow::Context::from_loader_function(|name| match find(name) {
+                none if none.is_null() && name == divisor => find("glVertexAttribDivisorARB"),
+                found => found,
             });
-            crate::arena::ready(&|name| {
-                CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name))
-            });
+            let version = (api.version().major, api.version().minor);
+            let many = !find(divisor).is_null() || !find("glVertexAttribDivisorARB").is_null();
+            crate::arena::fit(version, many);
+            crate::arena::ready(&find);
             Ok(Self { api: Arc::new(api), surface, context, small: None, beat: Beat::default() })
         }
     }

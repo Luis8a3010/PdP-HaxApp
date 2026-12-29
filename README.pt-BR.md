@@ -1,140 +1,115 @@
 <div align="center">
 
-<img src="cliente/app/icono/logo.png" alt="Logo do PdP HaxApp" width="220">
+<img src="cliente/app/icono/logo.png" alt="Logo do PdP HaxApp" width="180">
 
 # PdP HaxApp
 
-**Jogue HaxBall em um programa leve para Windows e veja o que dá para melhorar nas suas partidas.**
+**Cliente de HaxBall para Windows: leve, com estádio em 3D, Futebol 3D e análise de partidas.**
 
 [Español](README.md) · [English](README.en.md) · **Português (Brasil)**
 
-### [Baixar a última versão](../../releases/latest)
-
-[![Trailer do PdP HaxApp](docs/imagenes/video.jpg)](../../releases/download/v1.1.0/PdP-HaxApp-trailer.mp4)
-
-**[Trailer, 45 segundos](../../releases/download/v1.1.0/PdP-HaxApp-trailer.mp4)** · **[Tour completo, 3:12](../../releases/download/v1.1.0/PdP-HaxApp-tutorial.mp4)** (textos em espanhol)
+**[Baixar](../../releases/latest)** · **[Trailer](../../releases/download/v1.1.0/PdP-HaxApp-trailer.mp4)** · **[Trailer do Futebol 3D](../../releases/download/v1.3.0/RSx3D-trailer.mp4)** · **[Tutorial](../../releases/download/v1.1.0/PdP-HaxApp-tutorial.mp4)** (textos em espanhol)
 
 </div>
 
 ![Menu principal](docs/imagenes/menu-pt.jpg)
 
-> O PdP HaxApp **não é oficial**: não tem relação com o HaxBall nem com seu autor. Não tem trapaças nem vantagens sobre outros jogadores.
+> Projeto **não oficial**, sem relação com o HaxBall nem com seu autor. Não tem trapaças nem vantagens sobre outros jogadores.
 
-## O que você pode fazer
+## Recursos
 
-- **Jogar** nas mesmas salas do site, com seu nick e seu avatar.
-- **Criar salas** e administrá-las, com mapas `.hbs`.
-- **Gravar partidas** e assistir de novo.
-- **Analisar suas partidas:** estatísticas, mapa de calor, evolução e dicas.
-- **Escolher o visual:** três modos gráficos, 18 placares, estádios em 3D no estilo de dez famosos, skins que só você vê e as letras do seu jeito.
-- **Jogar em 3D:** bonecos com sua camisa e seu número em vez de fichas, cinco câmeras, até em primeira pessoa, e qualidade Leve, Média ou Máxima.
-- **Ver os gols de novo:** replay quando sai um gol e clipes que se salvam sozinhos.
-- **Controlar sua música** do Spotify, do navegador ou de uma pasta sua, sem sair do jogo.
-- **Escolher como responde:** jogabilidade PdP, com os movimentos suavizados e ajuda nos passes, ou Clássica, que responde na hora. Mude em **Ajustes → Conexão**.
-- **Ficar em dia:** avisa quando há uma versão nova, conta o que ela traz e atualiza com um botão, se você quiser.
-- **Usar no seu idioma:** espanhol, inglês ou português do Brasil.
+- **Salas:** entre nas mesmas salas do site ou crie a sua, com mapas `.hbs`, senha e administração.
+- **Futebol 3D:** partidas de 4 contra 4 com altura, contra o programa ou com amigos por link.
+- **Estádio em 3D:** dez estádios, bonecos com número, cinco câmeras e três níveis de qualidade.
+- **Análise:** estatísticas, mapa de calor, evolução e dicas a partir das suas gravações.
+- **Gravação:** partidas completas, replay dos gols e clipes automáticos.
+- **Jogabilidade:** PdP, com movimento suavizado, ou Clássica, de resposta imediata.
+- **Personalização:** três modos gráficos, 18 placares, skins, teclas e controle da música.
+- **Idiomas:** espanhol, inglês e português do Brasil.
 
 ![Uma partida](docs/imagenes/partida-pt.jpg)
 
-### O estádio em 3D
+## Futebol 3D
 
-![O estádio em 3D com bonecos](docs/imagenes/estadio.jpg)
+![Futebol 3D](docs/imagenes/futbol3d.jpg)
 
-Vá em **Ajustes → Gráficos → Experimental** e ligue **Estádio 3D**. Na partida, **B** troca as fichas por bonecos e **V** passa de uma câmera para outra: Clássica, Televisão, À beira do campo, Atrás do seu jogador e Primeira pessoa. Se o PC não der conta, baixe a qualidade para Leve ou fique no Clássico, que é como começa.
+Real Soccer com altura: corrida, salto, cruzamentos, cabeceios, botes e laterais cobrados com as mãos. Inclui árbitro, cartões, goleiro, treino e três níveis de dificuldade.
 
-## Instalar
+Fica em **Jogar → Futebol 3D**. Para jogar com amigos, todos precisam da mesma versão do aplicativo.
 
-Você precisa do Windows 10 ou 11 de 64 bits. Na [página de downloads](../../releases/latest) há duas opções:
+## Requisitos
 
-| Arquivo | Para quem |
+| | HaxBall | Futebol 3D, mínimo | Futebol 3D, recomendado |
+|---|---|---|---|
+| **Sistema** | Windows 10 ou 11, 64 bits | Windows 10 ou 11, 64 bits | Windows 10 ou 11, 64 bits |
+| **Processador** | 2 núcleos | 4 threads, 2,5 GHz | 4 núcleos, 3 GHz |
+| **Memória** | 4 GB | 4 GB | 8 GB |
+| **Placa de vídeo** | OpenGL 2.1 | OpenGL 3.3: GeForce GT 1030, Radeon Vega 8 ou Intel Iris Xe | GeForce GTX 1650, Radeon RX 570 ou superior |
+| **Disco** | 100 MB | 100 MB | 100 MB |
+| **Qualidade esperada** | — | Leve, 720p, 60 FPS | Média, 1080p, 60 FPS |
+
+Os requisitos do Futebol 3D são estimativas a partir de medições próprias. Em placas com OpenGL 3.1 ou 3.2 ele também abre, com qualidade reduzida e sem garantia de fluidez.
+
+## Instalação
+
+| Arquivo | Uso |
 |---|---|
-| `PdP-HaxApp-…-setup.exe` | **Instalador.** O mais prático: cria o atalho e pode ser desinstalado pelo Windows. Não pede permissão de administrador. |
-| `PdP-HaxApp-…-portable.zip` | **Portátil.** Descompacte onde quiser e abra `PdP HaxApp.exe`. |
+| `PdP-HaxApp-…-setup.exe` | Instalador. Não pede permissão de administrador. |
+| `PdP-HaxApp-…-portable.zip` | Portátil: descompacte e abra `PdP HaxApp.exe`. |
 
-Na primeira vez ele pede um nick. Depois, **Jogar**, escolha uma sala e pronto.
+Os dois estão na [página de downloads](../../releases/latest). O aplicativo avisa das versões novas e atualiza com um botão.
 
-### O Windows diz que protegeu meu PC
+### Aviso do Windows SmartScreen
 
-É normal. Esse aviso azul aparece em programas sem uma assinatura digital paga, e este não tem. Não quer dizer que encontrou um vírus.
+O programa não tem assinatura digital, então o Windows pode mostrar "O Windows protegeu o computador". Confira se o download veio deste repositório e clique em **Mais informações → Executar assim mesmo**. Não é preciso desativar o antivírus.
 
-1. Confira se você baixou desta página do GitHub. Para ter certeza total, veja [como conferir](#conferir-se-é-o-original).
-2. Clique em **Mais informações**.
-3. Clique em **Executar assim mesmo**.
+## Controles
 
-Não é preciso desativar o antivírus. Se alguém pedir isso para instalar, não é este programa.
+| Tecla | HaxBall | Futebol 3D |
+|---|---|---|
+| WASD ou setas | Mover | Mover |
+| X | Chutar | Chutar a gol |
+| C | — | Passar; segurando, pelo alto |
+| Z | — | Passe em profundidade; sem a bola, bote |
+| Espaço | Chutar | Pular |
+| Shift | Chutar | Correr |
+| Enter ou Tab | Chat | Chat |
+| V / B | Câmera / bonecos (estádio 3D) | Câmera |
+| F9 / F11 | Gravar / tela cheia | Gravar / tela cheia |
+| Esc | Menu | Menu |
 
-## Teclas
+Mude em **Ajustes → Teclas**.
 
-| Tecla | O que faz |
-|---|---|
-| WASD ou setas | Mover |
-| X, espaço, Ctrl ou Shift | Chutar |
-| Enter ou Tab | Escrever no chat |
-| Esc | Times, ajustes e sair |
-| F5, F6, F7 | Música anterior, pausar ou continuar, próxima |
-| F9 | Gravar |
-| F11 | Tela cheia |
-| 0 a 7, ou a roda do mouse | Aproximar ou afastar a câmera |
-| V | Trocar de câmera, com o estádio 3D |
-| B | Fichas ou bonecos, com o estádio 3D |
-| Ctrl + C | Copiar o que você marcou no chat |
+## Privacidade e segurança
 
-As teclas de mover, chutar, da música e do estádio podem ser trocadas em **Ajustes**. O idioma fica em **Ajustes → Tela**.
+- Sem anúncios nem estatísticas de uso. Suas gravações e análises não saem do seu PC.
+- Conecta-se aos servidores do HaxBall, ao anfitrião da sala, a `stun.l.google.com` para ligar os dois computadores e ao GitHub para procurar versões novas (dá para desativar).
+- Como no site do HaxBall, o anfitrião da sala pode ver seu endereço IP.
+- Os ajustes ficam em `%APPDATA%\haxball-cliente`, as gravações em `Documentos\HaxBall` e as chaves no Gerenciador de Credenciais do Windows. Ao desinstalar, não são apagados.
 
-## É seguro?
+### Verificar um download
 
-Todo o código está aqui, para qualquer pessoa ler. Isto é o que ele faz e o que não faz:
-
-- **Não pede permissão de administrador** e não abre sozinho com o Windows.
-- **Não tem anúncios** nem envia estatísticas de uso a ninguém.
-- **Seus replays, gravações e análises não saem do seu PC.**
-- **Ele se conecta** aos servidores do HaxBall, ao PC de quem criou a sala e a um servidor público do Google (`stun.l.google.com`), que serve para os dois PCs se encontrarem. Se uma sala pedir captcha, a página oficial do HaxBall se abre e você resolve.
-- **Pergunta ao GitHub se há uma versão nova** ao abrir, sem enviar nada seu. Não instala nada até você apertar o botão, e antes confere se o download é o publicado. Desligue em Ajustes → Partida.
-- **Como no site do HaxBall**, a conexão é direta entre jogadores: o PC de quem criou a sala pode ver seu endereço IP.
-
-| O que ele guarda | Onde |
-|---|---|
-| Ajustes, análises e registros de falhas | `%APPDATA%\haxball-cliente` |
-| As chaves dos seus perfis, criptografadas | Gerenciador de Credenciais do Windows |
-| Gravações e mapas | `Documentos\HaxBall` |
-
-A versão portátil usa as mesmas pastas. Ao desinstalar, nada disso é apagado, caso você volte. Se não quiser, pode apagar essas pastas por conta própria.
-
-### Conferir se é o original
-
-Cada versão traz um arquivo `SHA256SUMS.txt` com a impressão digital de cada download. Abra o PowerShell na pasta onde você baixou e digite:
+Compare a impressão do arquivo com a de `SHA256SUMS.txt`, na página de downloads:
 
 ```powershell
 Get-FileHash .\PdP-HaxApp-*
 ```
 
-Se aparecer o mesmo código do `SHA256SUMS.txt`, o arquivo é idêntico ao publicado. Tanto faz se as letras aparecem em maiúsculas.
+## Ajuda
 
-Os downloads são feitos pelo GitHub a partir deste código, não no PC de alguém, e o GitHub deixa assinado de qual versão do código saiu cada um. Com o programa [`gh`](https://cli.github.com) dá para conferir assim, com o nome do seu arquivo e o deste repositório:
+- **A janela do captcha não abre:** instale o [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
+- **Erro de OpenGL ao abrir:** instale o driver do fabricante da sua placa de vídeo.
+- **Outro problema:** abra uma [Issue](../../issues) com o que aparece em **Ajustes → Conexão → Ver registros**. Não envie os arquivos da pasta `separadas`: eles têm nomes e chat de outras pessoas.
 
-```powershell
-gh attestation verify ARQUIVO --repo USUARIO/REPOSITORIO
-```
+## Desenvolvimento
 
-## Perguntas frequentes
-
-**Posso ser banido por usar?** Cada sala decide quem entra. O programa envia à sala o mesmo que o site: movimentos, chutes e chat.
-
-**Os outros veem minhas skins ou meu placar?** Não. Só mudam o que você vê.
-
-**A janela do captcha não abre.** Instale o [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), que é gratuito. O Windows 11 já traz.
-
-**Algo falhou.** Em **Ajustes → Conexão → Ver registros** está o que aconteceu. Conte em [Issues](../../issues), mas não envie os arquivos da pasta `separadas`: eles têm nomes e chat de outras pessoas.
-
-## Para programadores
-
-É escrito em [Rust](https://rustup.rs). Para compilar e abrir:
+Escrito em [Rust](https://rustup.rs). Este repositório contém o código do aplicativo. O **Futebol 3D** é de código fechado e só vem nos downloads oficiais: compilando daqui, o aplicativo funciona completo, menos esse modo.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp
 ```
 
-- [Como é feito e como testar](cliente/README.md) (em espanhol)
-- [O analisador anterior](docs/analizador.md), feito com Electron (em espanhol)
+- [Arquitetura e testes](cliente/README.md) (em espanhol)
+- [Analisador anterior](docs/analizador.md) (Electron, em espanhol)
 
-As licenças das bibliotecas usadas estão em `LICENSES.txt`, dentro de cada download.
+As licenças de terceiros vão em `LICENSES.txt`, dentro de cada download.

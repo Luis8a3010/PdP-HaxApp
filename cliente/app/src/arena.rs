@@ -24,7 +24,7 @@ use sha2::{Digest, Sha256};
 use crate::settings::{flag, number};
 
 pub use camera::{Director, Shoot, VIEWS, View};
-pub use engine::{broken, ready, tidy};
+pub use engine::{broken, fit, old, ready, tidy};
 pub use figure::{Bone, Dress, Figure, HEAD, Pose, bones, person_of};
 pub use neural::{State, state};
 pub use venue::{VENUES, Venue};

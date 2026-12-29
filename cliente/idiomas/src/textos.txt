@@ -2011,9 +2011,9 @@ Your game matches the host's again
 Sua partida voltou a bater com a do anfitrião
 
 # Entrar
-No se pudo abrir OpenGL: {}
-OpenGL couldn't be opened: {}
-Não foi possível abrir o OpenGL: {}
+Tu tarjeta gráfica o su controlador no tienen OpenGL 2.1. Instala el controlador del fabricante y vuelve a abrir la app. ({})
+Your graphics card or its driver doesn't have OpenGL 2.1. Install the manufacturer's driver and open the app again. ({})
+Sua placa de vídeo ou o driver dela não têm OpenGL 2.1. Instale o driver do fabricante e abra o app de novo. ({})
 Windows no dejó leer tu clave: entras con una temporal y la sala no te reconocerá
 Windows didn't allow reading your key: you're joining with a temporary one and the room won't recognize you
 O Windows não deixou ler sua chave: você entra com uma temporária e a sala não vai reconhecer você

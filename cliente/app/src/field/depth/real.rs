@@ -312,9 +312,10 @@ impl Effects {
             time,
             cheer: self.goal.as_ref().map_or([99.0, 0.0], |goal| [(now - goal.at).as_secs_f32(), goal.side]),
             night: f32::from(u8::from(depth.light > 0.3)),
-            shadows: depth.shadows,
-            neural: (extra.neural && whole.is_none() && extra.unlocked()).then_some((extra.style, extra.force)),
-            quality: extra.quality,
+            shadows: if arena::old() { 0.0 } else { depth.shadows },
+            neural: (extra.neural && !arena::old() && whole.is_none() && extra.unlocked())
+                .then_some((extra.style, extra.force)),
+            quality: if arena::old() { arena::Quality::Low } else { extra.quality },
         };
         arena::show(painter, frame);
         let scene = Seen { eye, from, people, window };
