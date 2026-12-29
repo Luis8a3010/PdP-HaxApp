@@ -20,11 +20,11 @@
 
 - **Salas:** entre nas mesmas salas do site ou crie a sua, com mapas `.hbs`, senha e administração.
 - **Futebol 3D:** partidas de 4 contra 4 com altura, contra o programa ou com amigos por link.
-- **Estádio em 3D:** dez estádios, bonecos com número, cinco câmeras e três níveis de qualidade.
+- **Estádio em 3D:** dez estádios, bonecos com número, cinco câmeras, torcida com som e quatro níveis de qualidade.
 - **Análise:** estatísticas, mapa de calor, evolução e dicas a partir das suas gravações.
 - **Gravação:** partidas completas, replay dos gols e clipes automáticos.
 - **Jogabilidade:** PdP, com movimento suavizado, ou Clássica, de resposta imediata.
-- **Personalização:** três modos gráficos, 18 placares, skins, teclas e controle da música.
+- **Personalização:** três modos gráficos, 18 placares, skins, 41 comemorações, teclas e controle da música.
 - **Idiomas:** espanhol, inglês e português do Brasil.
 
 ![Uma partida](docs/imagenes/partida-pt.jpg)
@@ -33,7 +33,7 @@
 
 ![Futebol 3D](docs/imagenes/futbol3d.jpg)
 
-Real Soccer com altura: corrida, salto, cruzamentos, cabeceios, botes e laterais cobrados com as mãos. Inclui árbitro, cartões, goleiro, treino e três níveis de dificuldade.
+Real Soccer com altura: corrida, salto, cruzamentos, cabeceios, botes e laterais cobrados com as mãos. Inclui árbitro, cartões, goleiro, animações realistas, comemorações, treino e três níveis de dificuldade.
 
 Fica em **Jogar → Futebol 3D**. Para jogar com amigos, todos precisam da mesma versão do aplicativo.
 
@@ -44,11 +44,11 @@ Fica em **Jogar → Futebol 3D**. Para jogar com amigos, todos precisam da mesma
 | **Sistema** | Windows 10 ou 11, 64 bits | Windows 10 ou 11, 64 bits | Windows 10 ou 11, 64 bits |
 | **Processador** | 2 núcleos | 4 threads, 2,5 GHz | 4 núcleos, 3 GHz |
 | **Memória** | 4 GB | 4 GB | 8 GB |
-| **Placa de vídeo** | OpenGL 2.1 | OpenGL 3.3: GeForce GT 1030, Radeon Vega 8 ou Intel Iris Xe | GeForce GTX 1650, Radeon RX 570 ou superior |
+| **Placa de vídeo** | DirectX 11 ou OpenGL 2.1 | DirectX 11 ou OpenGL 3.3: GeForce GT 1030, Radeon Vega 8 ou Intel Iris Xe | GeForce GTX 1650, Radeon RX 570 ou superior |
 | **Disco** | 100 MB | 100 MB | 100 MB |
 | **Qualidade esperada** | — | Leve, 720p, 60 FPS | Média, 1080p, 60 FPS |
 
-Os requisitos do Futebol 3D são estimativas a partir de medições próprias. Em placas com OpenGL 3.1 ou 3.2 ele também abre, com qualidade reduzida e sem garantia de fluidez.
+Os requisitos do Futebol 3D são estimativas a partir de medições próprias. **Ajustes → Imagem → Medir agora** escolhe a melhor configuração para o seu PC. Em placas com OpenGL 3.1 ou 3.2 ele também abre, com qualidade reduzida e sem garantia de fluidez.
 
 ## Instalação
 
@@ -77,6 +77,7 @@ O programa não tem assinatura digital, então o Windows pode mostrar "O Windows
 | V / B | Câmera / bonecos (estádio 3D) | Câmera |
 | F9 / F11 | Gravar / tela cheia | Gravar / tela cheia |
 | Esc | Menu | Menu |
+| Ctrl + K | Buscar, no menu principal | Buscar, no menu principal |
 
 Mude em **Ajustes → Teclas**.
 
@@ -103,7 +104,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Desenvolvimento
 
-Escrito em [Rust](https://rustup.rs). Este repositório contém o código do aplicativo. O **Futebol 3D** é de código fechado e só vem nos downloads oficiais: compilando daqui, o aplicativo funciona completo, menos esse modo.
+Escrito em [Rust](https://rustup.rs). Este repositório contém o código aberto do aplicativo, na versão 1.3.0. O **Futebol 3D** e as novidades da 1.4.0 (menu, motor gráfico e estádios) são de código fechado e só vêm nos downloads oficiais.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp

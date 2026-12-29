@@ -20,11 +20,11 @@
 
 - **Rooms:** join the same rooms as the website or create your own, with `.hbs` maps, password and admin tools.
 - **3D football:** 4 on 4 matches with height, against the computer or with friends through a link.
-- **3D stadium:** ten grounds, figures with shirt numbers, five cameras and three quality levels.
+- **3D stadium:** ten grounds, figures with shirt numbers, five cameras, a crowd with sound and four quality levels.
 - **Analysis:** stats, heatmap, progress and tips from your recordings.
 - **Recording:** full matches, goal replays and automatic clips.
 - **Gameplay:** PdP, with smoothed movement, or Classic, with instant response.
-- **Customization:** three graphics modes, 18 scoreboards, skins, keys and music control.
+- **Customization:** three graphics modes, 18 scoreboards, skins, 41 celebrations, keys and music control.
 - **Languages:** Spanish, English and Brazilian Portuguese.
 
 ![A match](docs/imagenes/partida-en.jpg)
@@ -33,7 +33,7 @@
 
 ![3D football](docs/imagenes/futbol3d.jpg)
 
-Real Soccer with height: sprints, jumps, crosses, headers, tackles and throw-ins taken by hand. Includes a referee, cards, goalkeepers, training and three difficulty levels.
+Real Soccer with height: sprints, jumps, crosses, headers, tackles and throw-ins taken by hand. Includes a referee, cards, goalkeepers, lifelike animations, celebrations, training and three difficulty levels.
 
 Find it in **Play → 3D football**. To play with friends, everyone needs the same version of the app.
 
@@ -44,11 +44,11 @@ Find it in **Play → 3D football**. To play with friends, everyone needs the sa
 | **System** | Windows 10 or 11, 64-bit | Windows 10 or 11, 64-bit | Windows 10 or 11, 64-bit |
 | **Processor** | 2 cores | 4 threads, 2.5 GHz | 4 cores, 3 GHz |
 | **Memory** | 4 GB | 4 GB | 8 GB |
-| **Graphics** | OpenGL 2.1 | OpenGL 3.3: GeForce GT 1030, Radeon Vega 8 or Intel Iris Xe | GeForce GTX 1650, Radeon RX 570 or better |
+| **Graphics** | DirectX 11 or OpenGL 2.1 | DirectX 11 or OpenGL 3.3: GeForce GT 1030, Radeon Vega 8 or Intel Iris Xe | GeForce GTX 1650, Radeon RX 570 or better |
 | **Disk** | 100 MB | 100 MB | 100 MB |
 | **Expected quality** | — | Light, 720p, 60 FPS | Medium, 1080p, 60 FPS |
 
-The 3D football requirements are estimates based on our own measurements. It also opens on OpenGL 3.1 or 3.2 graphics, at reduced quality and with no guarantee of smoothness.
+The 3D football requirements are estimates based on our own measurements. **Settings → Picture → Measure now** picks the best settings for your PC. It also opens on OpenGL 3.1 or 3.2 graphics, at reduced quality and with no guarantee of smoothness.
 
 ## Installation
 
@@ -77,6 +77,7 @@ The program isn't digitally signed, so Windows may show "Windows protected your 
 | V / B | Camera / figures (3D stadium) | Camera |
 | F9 / F11 | Record / full screen | Record / full screen |
 | Esc | Menu | Menu |
+| Ctrl + K | Search, in the main menu | Search, in the main menu |
 
 Change them in **Settings → Keys**.
 
@@ -103,7 +104,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Development
 
-Written in [Rust](https://rustup.rs). This repository contains the application's code. **3D football** is closed source and only comes in the official downloads: built from here, the app works in full except for that mode.
+Written in [Rust](https://rustup.rs). This repository contains the application's open source code, at version 1.3.0. **3D football** and what is new in 1.4.0 (menu, graphics engine and stadiums) are closed source and only come in the official downloads.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp
