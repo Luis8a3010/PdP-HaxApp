@@ -1,44 +1,35 @@
 **Español**
 
-- **Menú moderno rediseñado:** más espacio entre elementos, textos mejor proporcionados y una distribución que se adapta desde 640×420 hasta pantallas grandes.
-- **Menú clásico renovado:** pestañas, lista de salas y panel de sala alineados y con un estilo uniforme, también durante la partida.
-- **Barra de partida:** grabar, chat, sonido, ajustes y menú en una sola barra, con el diseño del menú elegido. El sonido abre controles separados para partida, público y música.
-- **Skins:** la galería muestra cada diseño puesto en el jugador antes de usarlo.
-- **Taller de skins:** creación por capas con colores, franjas, dorsal y vista previa inmediata.
-- **Avatar:** editor propio con números, iniciales y emojis.
-- **Caras del Fútbol 3D:** 32 retratos para elegir y un editor para retocar los rasgos.
-- **Motor Unreal desde la aplicación:** se descarga, se comprueba y se instala en Ajustes → Más opciones → Rendimiento, sin volver a GitHub. La descarga (unos 890 MB) se reanuda si se corta.
-- **Análisis del equipo:** antes de instalar Unreal se revisan la tarjeta gráfica, la memoria y el disco, y se indica si conviene o si es mejor seguir con el motor normal.
-- **Actualización desde versiones anteriores:** primero se instala la 1.5.2; después, si el equipo es adecuado, se ofrece Unreal una sola vez.
-- **Compatible con la 1.4.0 y posteriores:** se juega en las mismas salas.
+- **Ratón y teclado en el Fútbol 3D:** se apunta con el cursor; el clic derecho tira y el izquierdo pasa. También se puede jugar solo con el teclado.
+- **Mando:** compatible con los mandos que Windows reconoce como de Xbox. La palanca derecha apunta de forma independiente al movimiento.
+- **Teclas independientes:** el Fútbol 3D tiene su propia configuración en Ajustes → Teclas. Los controles de HaxBall no cambian.
+- **Entradas:** la entrada de pie y la barrida tienen cada una su botón, sin depender de la carrera.
+- **Guía de dirección:** una flecha indica hacia dónde se apunta y crece con la carga; un aro señala al compañero que recibiría el pase.
+- **Remate de cabeza:** se ejecuta con el botón de tiro o de pase y la potencia depende del tiempo de pulsación. Con ayuda, el jugador se coloca y salta para llegar al balón.
+- **Voleas y chilenas:** cerca de la portería pueden surgir de forma automática, según la altura del balón y la posición del jugador. En apuntado Manual quedan desactivadas.
+- **Salas de Fútbol 3D:** todos los participantes necesitan la 1.5.3. Las salas de HaxBall no cambian.
 
 **English**
 
-- **Redesigned modern menu:** more room between elements, better proportioned text and a layout that adapts from 640×420 to large screens.
-- **Renewed classic menu:** aligned tabs, room list and room panel in a consistent style, also during a match.
-- **Match bar:** record, chat, sound, settings and menu in a single bar that follows the selected menu design. Sound opens separate controls for match, crowd and music.
-- **Skins:** the gallery shows each design on the player before it is applied.
-- **Skin workshop:** layered creation with colours, stripes, number and instant preview.
-- **Avatar:** a dedicated editor with numbers, initials and emojis.
-- **3D Football faces:** 32 portraits to choose from and an editor to adjust the features.
-- **Unreal engine from the app:** it is downloaded, verified and installed in Settings → More options → Performance, with no need to return to GitHub. The download (about 890 MB) resumes if interrupted.
-- **System analysis:** before installing Unreal, the graphics card, memory and disk are checked, and the app states whether it is advisable or the standard engine is the better choice.
-- **Updating from earlier versions:** 1.5.2 is installed first; afterwards, if the system is suitable, Unreal is offered once.
-- **Compatible with 1.4.0 and later:** play in the same rooms.
+- **Mouse and keyboard in 3D Football:** aim with the cursor; right click shoots and left click passes. Keyboard-only play is also available.
+- **Gamepad:** works with controllers that Windows recognises as Xbox controllers. The right stick aims independently of movement.
+- **Separate key bindings:** 3D Football has its own configuration in Settings → Keys. HaxBall controls are unchanged.
+- **Tackles:** the standing tackle and the slide tackle each have their own button and no longer depend on sprinting.
+- **Direction guide:** an arrow shows where you are aiming and grows with the charge; a ring marks the teammate who would receive the pass.
+- **Headers:** performed with the shoot or pass button, with power based on how long it is held. With assistance, the player moves into position and jumps to reach the ball.
+- **Volleys and bicycle kicks:** near the goal they can occur automatically, depending on the height of the ball and the position of the player. They are disabled with Manual aiming.
+- **3D Football rooms:** every participant needs 1.5.3. HaxBall rooms are unchanged.
 
 **Português (Brasil)**
 
-- **Menu moderno redesenhado:** mais espaço entre os elementos, textos mais bem proporcionados e um layout que se adapta de 640×420 a telas grandes.
-- **Menu clássico renovado:** abas, lista de salas e painel da sala alinhados e com estilo uniforme, também durante a partida.
-- **Barra da partida:** gravar, chat, som, ajustes e menu em uma única barra, com o visual do menu escolhido. O som abre controles separados para partida, torcida e música.
-- **Skins:** a galeria mostra cada modelo vestido no jogador antes de usá-lo.
-- **Oficina de skins:** criação por camadas com cores, faixas, número e prévia imediata.
-- **Avatar:** editor próprio com números, iniciais e emojis.
-- **Rostos do Futebol 3D:** 32 retratos para escolher e um editor para ajustar os traços.
-- **Motor Unreal pelo aplicativo:** é baixado, verificado e instalado em Ajustes → Mais opções → Desempenho, sem voltar ao GitHub. O download (cerca de 890 MB) é retomado se for interrompido.
-- **Análise do computador:** antes de instalar o Unreal, são verificados a placa de vídeo, a memória e o disco, e o aplicativo indica se vale a pena ou se é melhor continuar com o motor normal.
-- **Atualização a partir de versões anteriores:** primeiro a 1.5.2 é instalada; depois, se o computador for adequado, o Unreal é oferecido uma única vez.
-- **Compatível com a 1.4.0 e posteriores:** joga-se nas mesmas salas.
+- **Mouse e teclado no Futebol 3D:** mira-se com o cursor; o clique direito chuta e o esquerdo passa. Também é possível jogar só com o teclado.
+- **Controle:** compatível com os controles que o Windows reconhece como de Xbox. O analógico direito mira de forma independente do movimento.
+- **Teclas independentes:** o Futebol 3D tem configuração própria em Ajustes → Teclas. Os controles do HaxBall não mudam.
+- **Desarmes:** o desarme em pé e o carrinho têm cada um o seu botão, sem depender da corrida.
+- **Guia de direção:** uma seta indica para onde se mira e cresce com a carga; um anel marca o companheiro que receberia o passe.
+- **Cabeceio:** é feito com o botão de chute ou de passe, e a força depende do tempo pressionado. Com ajuda, o jogador se posiciona e pula para alcançar a bola.
+- **Voleios e bicicletas:** perto do gol podem acontecer de forma automática, conforme a altura da bola e a posição do jogador. Com a mira Manual ficam desativados.
+- **Salas de Futebol 3D:** todos os participantes precisam da 1.5.3. As salas do HaxBall não mudam.
 
 ### Requisitos · Requirements
 

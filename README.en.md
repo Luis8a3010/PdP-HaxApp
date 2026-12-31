@@ -43,7 +43,7 @@
 
 Real Soccer with height: sprints, jumps, crosses, headers, tackles and throw-ins taken by hand. Includes a referee, cards, goalkeepers, lifelike animations, celebrations, training and three difficulty levels.
 
-Find it in **Play → 3D football**. To play with friends, everyone needs 1.4.0 or later.
+Find it in **Play → 3D football**. It is played with mouse and keyboard, keyboard only or a gamepad. To play with friends, everyone needs 1.5.3 or later.
 
 ### With Unreal Engine
 
@@ -94,21 +94,42 @@ The program isn't digitally signed, so Windows may show "Windows protected your 
 
 ## Controls
 
-| Key | HaxBall | 3D football |
-|---|---|---|
-| WASD or arrows | Move | Move |
-| X | Kick | Shoot |
-| C | — | Pass; hold for a lofted pass |
-| Z | — | Through ball; without the ball, tackle |
-| Space | Kick | Jump |
-| Shift | Kick | Sprint |
-| Enter or Tab | Chat | Chat |
-| V / B | Camera / figures (3D stadium) | Camera |
-| F9 / F11 | Record / full screen | Record / full screen |
-| Esc | Menu | Menu |
-| Ctrl + K | Search, in the main menu | Search, in the main menu |
+### HaxBall
 
-Change them in **Settings → Keys**.
+| Key | Action |
+|---|---|
+| WASD or arrows | Move |
+| X, Space, Ctrl or Shift | Kick |
+| V / B | Camera / figures (3D stadium) |
+
+### 3D football
+
+| Action | Mouse and keyboard | Keyboard only | Gamepad |
+|---|---|---|---|
+| Move | WASD | WASD or arrows | Left stick |
+| Aim | Cursor | Movement direction | Right stick |
+| Shoot; hold for more power | Right click | K or X | B |
+| Ground pass | Left click | J or C | A |
+| Lofted pass; hold for more distance | E | L | X |
+| Through ball | Q | Z | Y |
+| Standing tackle, without the ball | Left click | J or C | B |
+| Slide tackle, without the ball | Right click | K or X | X |
+| Header, with a high ball | Right or left click | K or J | B or A |
+| Sprint | Shift | Shift | RT |
+| Jump | Space | Space | RB |
+| Shield the ball | Ctrl | Ctrl | LT |
+| Camera | V | V | View |
+
+### In both
+
+| Key | Action |
+|---|---|
+| Enter or Tab | Chat |
+| F9 / F11 | Record / full screen |
+| Esc | Menu |
+| Ctrl + K | Search, in the main menu |
+
+They can be changed in **Settings → Keys**. The gamepad must be XInput compatible, such as Xbox controllers.
 
 ## Privacy and security
 
@@ -133,7 +154,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Development
 
-Written in [Rust](https://rustup.rs). This repository contains the open source code of the HaxBall client, updated to version 1.5.2. **3D football**, the menu, and the graphics engines and stadiums added since 1.4.0 are closed source and are distributed only in the official downloads.
+Written in [Rust](https://rustup.rs). This repository contains the open source code of the HaxBall client, updated to version 1.5.3. **3D football**, the menu, and the graphics engines and stadiums added since 1.4.0 are closed source and are distributed only in the official downloads.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp

@@ -43,7 +43,7 @@
 
 Real Soccer com altura: corrida, salto, cruzamentos, cabeceios, botes e laterais cobrados com as mãos. Inclui árbitro, cartões, goleiro, animações realistas, comemorações, treino e três níveis de dificuldade.
 
-Fica em **Jogar → Futebol 3D**. Para jogar com amigos é preciso a 1.4.0 ou posterior.
+Fica em **Jogar → Futebol 3D**. Joga-se com mouse e teclado, só com teclado ou com controle. Para jogar com amigos, todos precisam da 1.5.3 ou posterior.
 
 ### Com Unreal Engine
 
@@ -94,21 +94,42 @@ O programa não tem assinatura digital, então o Windows pode mostrar "O Windows
 
 ## Controles
 
-| Tecla | HaxBall | Futebol 3D |
-|---|---|---|
-| WASD ou setas | Mover | Mover |
-| X | Chutar | Chutar a gol |
-| C | — | Passar; segurando, pelo alto |
-| Z | — | Passe em profundidade; sem a bola, bote |
-| Espaço | Chutar | Pular |
-| Shift | Chutar | Correr |
-| Enter ou Tab | Chat | Chat |
-| V / B | Câmera / bonecos (estádio 3D) | Câmera |
-| F9 / F11 | Gravar / tela cheia | Gravar / tela cheia |
-| Esc | Menu | Menu |
-| Ctrl + K | Buscar, no menu principal | Buscar, no menu principal |
+### HaxBall
 
-Mude em **Ajustes → Teclas**.
+| Tecla | Ação |
+|---|---|
+| WASD ou setas | Mover-se |
+| X, Espaço, Ctrl ou Shift | Chutar |
+| V / B | Câmera / bonecos (estádio 3D) |
+
+### Futebol 3D
+
+| Ação | Mouse e teclado | Só teclado | Controle |
+|---|---|---|---|
+| Mover-se | WASD | WASD ou setas | Analógico esquerdo |
+| Mirar | Cursor | Direção do movimento | Analógico direito |
+| Chutar; segurando, mais forte | Clique direito | K ou X | B |
+| Passe rasteiro | Clique esquerdo | J ou C | A |
+| Passe pelo alto; segurando, mais longe | E | L | X |
+| Passe em profundidade | Q | Z | Y |
+| Desarme em pé, sem a bola | Clique esquerdo | J ou C | B |
+| Carrinho, sem a bola | Clique direito | K ou X | X |
+| Cabeceio, com bola alta | Clique direito ou esquerdo | K ou J | B ou A |
+| Correr | Shift | Shift | RT |
+| Pular | Espaço | Espaço | RB |
+| Proteger a bola | Ctrl | Ctrl | LT |
+| Câmera | V | V | View |
+
+### Em ambos
+
+| Tecla | Ação |
+|---|---|
+| Enter ou Tab | Chat |
+| F9 / F11 | Gravar / tela cheia |
+| Esc | Menu |
+| Ctrl + K | Buscar, no menu principal |
+
+Podem ser trocadas em **Ajustes → Teclas**. O controle precisa ser compatível com XInput, como os de Xbox.
 
 ## Privacidade e segurança
 
@@ -133,7 +154,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Desenvolvimento
 
-Escrito em [Rust](https://rustup.rs). Este repositório contém o código aberto do cliente de HaxBall, atualizado para a versão 1.5.2. O **Futebol 3D**, o menu e os motores gráficos e estádios incorporados desde a 1.4.0 são de código fechado e são distribuídos somente nos downloads oficiais.
+Escrito em [Rust](https://rustup.rs). Este repositório contém o código aberto do cliente de HaxBall, atualizado para a versão 1.5.3. O **Futebol 3D**, o menu e os motores gráficos e estádios incorporados desde a 1.4.0 são de código fechado e são distribuídos somente nos downloads oficiais.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp
