@@ -51,10 +51,10 @@ Find it in **Play → 3D football**. To play with friends, everyone needs 1.4.0 
 
 There are two ways to install it:
 
-- **From the app:** **Settings → Performance → Unreal engine**. The graphics card, memory and disk are checked, the app states whether installing it is advisable and which quality to start with, and the download is verified. If it is interrupted, it continues where it stopped.
+- **From the app:** **Settings → More options → Performance → Unreal engine** (in the classic menu, **Settings → Performance**). The graphics card, memory and disk are checked, the app states whether installing it is advisable and which quality to start with, and the download is verified. If it is interrupted, it continues where it stopped.
 - **Manually:** download `PdP-HaxApp-…-Unreal.zip` and unzip the whole folder.
 
-The engine is selected in **Settings → Performance**. Only the drawing changes: you play in the same rooms with the same settings. If the engine cannot open, the usual one keeps working.
+The engine is selected in that same section. Only the drawing changes: you play in the same rooms with the same settings. If the engine cannot open, the usual one keeps working.
 
 | Quality | Graphics memory |
 |---|---|

@@ -7,7 +7,7 @@
 - **Taller de skins:** creación por capas con colores, franjas, dorsal y vista previa inmediata.
 - **Avatar:** editor propio con números, iniciales y emojis.
 - **Caras del Fútbol 3D:** 32 retratos para elegir y un editor para retocar los rasgos.
-- **Motor Unreal desde la aplicación:** se descarga, se comprueba y se instala en Ajustes → Rendimiento, sin volver a GitHub. La descarga (unos 890 MB) se reanuda si se corta.
+- **Motor Unreal desde la aplicación:** se descarga, se comprueba y se instala en Ajustes → Más opciones → Rendimiento, sin volver a GitHub. La descarga (unos 890 MB) se reanuda si se corta.
 - **Análisis del equipo:** antes de instalar Unreal se revisan la tarjeta gráfica, la memoria y el disco, y se indica si conviene o si es mejor seguir con el motor normal.
 - **Actualización desde versiones anteriores:** primero se instala la 1.5.2; después, si el equipo es adecuado, se ofrece Unreal una sola vez.
 - **Compatible con la 1.4.0 y posteriores:** se juega en las mismas salas.
@@ -21,7 +21,7 @@
 - **Skin workshop:** layered creation with colours, stripes, number and instant preview.
 - **Avatar:** a dedicated editor with numbers, initials and emojis.
 - **3D Football faces:** 32 portraits to choose from and an editor to adjust the features.
-- **Unreal engine from the app:** it is downloaded, verified and installed in Settings → Performance, with no need to return to GitHub. The download (about 890 MB) resumes if interrupted.
+- **Unreal engine from the app:** it is downloaded, verified and installed in Settings → More options → Performance, with no need to return to GitHub. The download (about 890 MB) resumes if interrupted.
 - **System analysis:** before installing Unreal, the graphics card, memory and disk are checked, and the app states whether it is advisable or the standard engine is the better choice.
 - **Updating from earlier versions:** 1.5.2 is installed first; afterwards, if the system is suitable, Unreal is offered once.
 - **Compatible with 1.4.0 and later:** play in the same rooms.
@@ -35,7 +35,7 @@
 - **Oficina de skins:** criação por camadas com cores, faixas, número e prévia imediata.
 - **Avatar:** editor próprio com números, iniciais e emojis.
 - **Rostos do Futebol 3D:** 32 retratos para escolher e um editor para ajustar os traços.
-- **Motor Unreal pelo aplicativo:** é baixado, verificado e instalado em Ajustes → Desempenho, sem voltar ao GitHub. O download (cerca de 890 MB) é retomado se for interrompido.
+- **Motor Unreal pelo aplicativo:** é baixado, verificado e instalado em Ajustes → Mais opções → Desempenho, sem voltar ao GitHub. O download (cerca de 890 MB) é retomado se for interrompido.
 - **Análise do computador:** antes de instalar o Unreal, são verificados a placa de vídeo, a memória e o disco, e o aplicativo indica se vale a pena ou se é melhor continuar com o motor normal.
 - **Atualização a partir de versões anteriores:** primeiro a 1.5.2 é instalada; depois, se o computador for adequado, o Unreal é oferecido uma única vez.
 - **Compatível com a 1.4.0 e posteriores:** joga-se nas mesmas salas.

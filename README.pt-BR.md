@@ -51,10 +51,10 @@ Fica em **Jogar → Futebol 3D**. Para jogar com amigos é preciso a 1.4.0 ou po
 
 Há duas formas de instalar:
 
-- **Pelo aplicativo:** **Ajustes → Desempenho → Motor Unreal**. São analisados a placa de vídeo, a memória e o disco, o aplicativo indica se vale a pena instalar e em qual qualidade começar, e o download é verificado. Se for interrompido, continua de onde parou.
+- **Pelo aplicativo:** **Ajustes → Mais opções → Desempenho → Motor Unreal** (no menu clássico, **Ajustes → Desempenho**). São analisados a placa de vídeo, a memória e o disco, o aplicativo indica se vale a pena instalar e em qual qualidade começar, e o download é verificado. Se for interrompido, continua de onde parou.
 - **Manualmente:** baixe `PdP-HaxApp-…-Unreal.zip` e descompacte a pasta inteira.
 
-O motor é escolhido em **Ajustes → Desempenho**. Só muda o desenho: joga-se nas mesmas salas e com os mesmos ajustes. Se o motor não puder abrir, continua o de sempre.
+O motor é escolhido nessa mesma seção. Só muda o desenho: joga-se nas mesmas salas e com os mesmos ajustes. Se o motor não puder abrir, continua o de sempre.
 
 | Qualidade | Memória da placa de vídeo |
 |---|---|
