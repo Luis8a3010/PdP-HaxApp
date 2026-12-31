@@ -1,23 +1,26 @@
 **Español**
 
-- **Menú nuevo:** cuatro apartados con un partido en 3D de fondo, un buscador para todo (Ctrl + K) y tu jugador en «Mi estilo». Durante la partida, Esc abre el mismo menú.
-- **Fútbol 3D más real:** cuerpos con peso y choques, animaciones nuevas, volea y chilena, entrada de los equipos al campo y 41 celebraciones para elegir. Todos los jugadores de la sala necesitan la 1.4.0.
-- **Estadios con vida:** público que se mueve y se oye, jueces, marcador, césped con huellas y calidad Ultra.
-- **Más compatible:** DirectX 11 u OpenGL, menos memoria y una medición que elige la mejor configuración para tu PC.
+- **Unreal Engine, opcional:** el Fútbol 3D puede dibujarse con Unreal: jugadores, césped, público y luces más reales, de Mínima a Ultra. Va en una descarga aparte y se elige en Opciones → Rendimiento → Motor gráfico.
+- **Movimiento nuevo:** los jugadores corren, arrancan, frenan y conducen la pelota con una postura más natural.
+- **Tu jugador:** 38 diseños de camiseta con `/camiseta`, los colores de cada equipo con `/colors` y el texto de `/avatar` en la espalda.
+- **Salas propias:** entrar en una sala creada con esta versión es casi inmediato. Antes podía tardar varios segundos o fallar.
+- **Compatible con la 1.4.0:** se juega en las mismas salas, con o sin Unreal.
 
 **English**
 
-- **New menu:** four sections with a 3D match in the background, a search for everything (Ctrl + K) and your player in «My style». During a match, Esc opens the same menu.
-- **More realistic 3D football:** bodies with weight and collisions, new animations, volleys and bicycle kicks, teams walking out and 41 celebrations to choose from. Every player in the room needs 1.4.0.
-- **Livelier stadiums:** a crowd you can see and hear, assistant referees, a scoreboard, footprints on the grass and Ultra quality.
-- **More compatible:** DirectX 11 or OpenGL, less memory and a test that picks the best settings for your PC.
+- **Unreal Engine, optional:** 3D football can be drawn with Unreal: more realistic players, grass, crowd and lights, from Minimum to Ultra. It is a separate download, selected in Options → Performance → Graphics engine.
+- **New movement:** players run, start, stop and dribble with a more natural posture.
+- **Your player:** 38 shirt designs with `/camiseta`, team colours with `/colors` and your `/avatar` text on the back.
+- **Your own rooms:** joining a room created with this version is almost instant. Before, it could take several seconds or fail.
+- **Compatible with 1.4.0:** play in the same rooms, with or without Unreal.
 
 **Português (Brasil)**
 
-- **Menu novo:** quatro seções com uma partida em 3D ao fundo, uma busca para tudo (Ctrl + K) e o seu jogador em «Meu estilo». Durante a partida, Esc abre o mesmo menu.
-- **Futebol 3D mais real:** corpos com peso e choques, animações novas, voleio e bicicleta, entrada dos times em campo e 41 comemorações para escolher. Todos os jogadores da sala precisam da 1.4.0.
-- **Estádios com vida:** torcida que se mexe e se ouve, assistentes, placar, gramado com pegadas e qualidade Ultra.
-- **Mais compatível:** DirectX 11 ou OpenGL, menos memória e uma medição que escolhe a melhor configuração para o seu PC.
+- **Unreal Engine, opcional:** o Futebol 3D pode ser desenhado com o Unreal: jogadores, gramado, torcida e luzes mais reais, de Mínima a Ultra. É um download à parte e se escolhe em Opções → Desempenho → Motor gráfico.
+- **Movimento novo:** os jogadores correm, arrancam, freiam e conduzem a bola com uma postura mais natural.
+- **Seu jogador:** 38 modelos de camisa com `/camiseta`, as cores de cada time com `/colors` e o texto de `/avatar` nas costas.
+- **Salas próprias:** entrar em uma sala criada com esta versão é quase imediato. Antes podia demorar vários segundos ou falhar.
+- **Compatível com a 1.4.0:** joga-se nas mesmas salas, com ou sem Unreal.
 
 ### Requisitos · Requirements
 
@@ -28,9 +31,11 @@
 | GPU | DirectX 11 / OpenGL 2.1 | DirectX 11 / OpenGL 3.3: GT 1030, Radeon Vega 8, Iris Xe | GTX 1650, RX 570 |
 | 60 FPS | — | 720p, Ligera / Light / Leve | 1080p, Media / Medium / Média |
 
+Unreal (opcional / optional): 8 GB RAM, 1.5 GB en disco / on disk / em disco. DirectX 11, 2 GB VRAM: Mínima / Minimum · 4 GB: Ligera / Light / Leve · 6 GB: Media / Medium / Média · 8 GB: Alta, Ultra / High, Ultra. Estimado desde una / Estimated from an / Estimado a partir de uma RTX 5060.
+
 ### Instalación · Installation · Instalação
 
-`setup.exe`: instalador / installer / instalador · `portable.zip`: sin instalar / no installation / sem instalar
+`setup.exe`: instalador / installer / instalador · `portable.zip`: sin instalar / no installation / sem instalar · `Unreal.zip`: portable con el motor Unreal / portable with the Unreal engine / portátil com o motor Unreal
 
 Windows SmartScreen: [ES](../../blob/main/README.md#aviso-de-windows-smartscreen) · [EN](../../blob/main/README.en.md#windows-smartscreen-notice) · [PT](../../blob/main/README.pt-BR.md#aviso-do-windows-smartscreen)
 

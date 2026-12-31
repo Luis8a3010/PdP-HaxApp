@@ -20,7 +20,8 @@
 
 - **Salas:** entra en las mismas salas que la web o crea la tuya, con mapas `.hbs`, contraseña y administración.
 - **Fútbol 3D:** partidos de 4 contra 4 con altura, contra el programa o con amigos por enlace.
-- **Estadio en 3D:** diez estadios, muñecos con dorsal, cinco cámaras, público con sonido y cuatro niveles de calidad.
+- **Estadio en 3D:** diez estadios, muñecos con dorsal, cinco cámaras, público con sonido y cinco niveles de calidad.
+- **Unreal Engine (opcional):** el Fútbol 3D con jugadores, césped, público y luces más reales.
 - **Análisis:** estadísticas, mapa de calor, evolución y consejos a partir de tus grabaciones.
 - **Grabación:** partidas completas, repetición de goles y clips automáticos.
 - **Jugabilidad:** PdP, con movimiento suavizado, o Clásica, de respuesta inmediata.
@@ -35,7 +36,22 @@
 
 Real Soccer con altura: carrera, salto, centros, remates de cabeza, entradas y saques de banda con la mano. Incluye árbitro, tarjetas, portero, animaciones de persona, celebraciones, entrenamiento y tres niveles de dificultad.
 
-Está en **Jugar → Fútbol 3D**. Para jugar con amigos, todos necesitan la misma versión de la aplicación.
+Está en **Jugar → Fútbol 3D**. Para jugar con amigos hace falta la 1.4.0 o posterior.
+
+### Con Unreal Engine
+
+![Fútbol 3D con Unreal](docs/imagenes/unreal.jpg)
+
+Descarga `PdP-HaxApp-…-Unreal.zip`, descomprímelo entero y elige Unreal en **Opciones → Rendimiento → Motor gráfico**. Solo cambia cómo se dibuja: se juega en las mismas salas y con los mismos ajustes. Si el motor no puede abrirse, sigue el de siempre.
+
+| Calidad | Memoria de la gráfica |
+|---|---|
+| Mínima | 2 GB, DirectX 11 |
+| Ligera | 4 GB |
+| Media | 6 GB |
+| Alta y Ultra | 8 GB |
+
+Pide 8 GB de memoria y 1,5 GB de disco. Son estimaciones a partir de una GeForce RTX 5060, la única gráfica probada hasta ahora.
 
 ## Requisitos
 
@@ -56,8 +72,9 @@ Los requisitos del Fútbol 3D son estimaciones a partir de mediciones propias. *
 |---|---|
 | `PdP-HaxApp-…-setup.exe` | Instalador. No pide permisos de administrador. |
 | `PdP-HaxApp-…-portable.zip` | Portable: descomprime y abre `PdP HaxApp.exe`. |
+| `PdP-HaxApp-…-Unreal.zip` | Portable con el motor Unreal. Unos 890 MB. |
 
-Los dos están en la [página de descargas](../../releases/latest). La aplicación avisa de las versiones nuevas y se actualiza con un botón.
+Todos están en la [página de descargas](../../releases/latest). La aplicación avisa de las versiones nuevas y se actualiza con un botón.
 
 ### Aviso de Windows SmartScreen
 
@@ -104,7 +121,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Desarrollo
 
-Escrito en [Rust](https://rustup.rs). Este repositorio contiene el código abierto de la aplicación, en su versión 1.3.0. El **Fútbol 3D** y las novedades de la 1.4.0 (menú, motor gráfico y estadios) son de código cerrado y solo están en las descargas oficiales.
+Escrito en [Rust](https://rustup.rs). Este repositorio contiene el código abierto de la aplicación, en su versión 1.3.0. El **Fútbol 3D** y las novedades posteriores (menú, motores gráficos y estadios) son de código cerrado y solo están en las descargas oficiales.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp
@@ -113,4 +130,4 @@ cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp
 - [Arquitectura y pruebas](cliente/README.md)
 - [Analizador anterior](docs/analizador.md) (Electron)
 
-Las licencias de terceros van en `LICENSES.txt`, dentro de cada descarga.
+Unreal® Engine es una marca de Epic Games, Inc. en Estados Unidos y otros países. Las licencias de terceros van en `LICENSES.txt`, dentro de cada descarga.
