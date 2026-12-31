@@ -8,7 +8,7 @@ use std::{
 };
 
 use egui::{
-    Align, Align2, Button, Color32, CornerRadius, CursorIcon, Id, Key, Label, Layout, Rect, RichText, ScrollArea,
+    Align, Align2, Color32, CornerRadius, CursorIcon, Id, Key, Label, Layout, Rect, RichText, ScrollArea,
     Sense, Ui, UiBuilder, pos2, vec2 as size,
 };
 use nucleo::{
@@ -28,10 +28,11 @@ use crate::{
     admin::Admin,
     arena,
     backdrop::Mask,
+    bar::{self, Pressed},
     board::Style as BoardStyle,
     camera::Camera,
     chat::{Chat, Entry, Style, mentions, readable},
-    classic::{self, Pressed},
+    classic,
     clean,
     crowd::Crowd,
     encore::{self, Encore, Keep, Place},
@@ -53,7 +54,7 @@ use crate::{
     options::Options,
     pilot::Pilot,
     recordings::{self, Saving},
-    settings::{self, CHAT_HEIGHT, Settings, ZOOM},
+    settings::{self, CHAT_HEIGHT, Menu, Settings, ZOOM},
     sound::{Audio, Sound},
     theme,
 };
@@ -76,8 +77,9 @@ pub struct Playing {
     quake: Option<Quake>,
     menu: bool,
     options: Option<Options>,
-    /// El volumen que había antes de silenciar con el botón.
-    loud: Option<f32>,
+    /// Están abiertos los niveles de sonido, y dónde está su botón.
+    levels: bool,
+    speaker: Rect,
     confirm_exit: bool,
     banner: Option<Banner>,
     /// El gol que anuncia el marcador.
@@ -130,7 +132,8 @@ impl Playing {
             quake: None,
             menu: false,
             options: None,
-            loud: None,
+            levels: false,
+            speaker: Rect::NOTHING,
             confirm_exit: false,
             banner: None,
             cheer: None,
@@ -263,7 +266,7 @@ impl Playing {
             self.name = name.to_string();
         }
         let crowd = self.crowd.follow(&room, f64::from(ui.input(|i| i.stable_dt.min(0.1))));
-        let crowd = if settings.crowd_sound { crowd } else { 0.0 };
+        let crowd = if settings.crowd_sound { crowd * settings.crowd_volume } else { 0.0 };
         self.audio.set(settings.volume, crowd, shared.originals.kit(settings.kit));
 
         let full = ui.max_rect();
@@ -293,20 +296,15 @@ impl Playing {
             monitor::show(ui, pos2(full.left() + 4.0, bottom), &link, self.session.health().ping, own);
         }
         self.offer_return(ui, clear);
-        if !veiled && self.classic(settings) {
-            match classic::buttons(ui, settings.volume <= 0.0) {
-                Some(Pressed::Menu) => (self.menu, self.confirm_exit) = (!self.menu, false),
-                Some(Pressed::Options) => self.options = Some(Options::default()),
-                Some(Pressed::Sound) => {
-                    // Vuelve al volumen que tenía.
-                    let back = self.loud.take().unwrap_or(0.6);
-                    self.loud = (settings.volume > 0.0).then_some(settings.volume);
-                    settings.volume = if self.loud.is_some() { 0.0 } else { back };
+        if !veiled {
+            self.show_bar(ui, full, &mut typing, settings);
+            // Lo que se cambie en los niveles se guarda al cerrarlos.
+            if self.levels && !self.menu && self.options.is_none() {
+                self.levels = !self.show_levels(ui, settings);
+                if !self.levels && shared.trial.is_none() {
+                    settings.save();
                 }
-                None => {}
             }
-        } else if !veiled && self.menu_button(ui, full) {
-            (self.menu, self.confirm_exit) = (!self.menu, false);
         }
 
         let names: Vec<_> = room
@@ -629,10 +627,50 @@ impl Playing {
         settings.mode == Mode::Classic
     }
 
-    fn menu_button(&self, ui: &mut Ui, full: Rect) -> bool {
-        let rect = Rect::from_min_size(full.right_top() - size(78.0, 0.0), size(78.0, hud::BAR));
-        ui.painter().rect_filled(rect, CornerRadius { sw: 5, ..CornerRadius::ZERO }, theme::BACKGROUND);
-        ui.put(rect.shrink2(size(6.0, 4.0)), Button::new(t("Menú"))).on_hover_text("Esc").clicked()
+    /// Los botones de arriba a la derecha.
+    fn show_bar(&mut self, ui: &mut Ui, full: Rect, typing: &mut bool, settings: &Settings) {
+        let state = bar::State {
+            modern: settings.menu == Menu::Clean,
+            recording: self.session.health().recording,
+            muted: settings.volume <= 0.0,
+            open: self.levels,
+            menu: self.menu,
+        };
+        let (speaker, pressed) = bar::show(ui, full, state);
+        self.speaker = speaker;
+        match pressed {
+            Some(Pressed::Record) => self.toggle_recording(),
+            Some(Pressed::Chat) => *typing = !*typing,
+            Some(Pressed::Sound) => self.levels = !self.levels,
+            Some(Pressed::Options) => self.options = Some(Options::default()),
+            Some(Pressed::Menu) => (self.menu, self.confirm_exit) = (!self.menu, false),
+            None => {}
+        }
+    }
+
+    /// Partida, público y música. Devuelve si se han cerrado.
+    fn show_levels(&self, ui: &Ui, settings: &mut Settings) -> bool {
+        let song = self.music.now().song.clone();
+        let mut music = song.as_ref().and_then(|song| song.volume).unwrap_or(settings.music.volume);
+        let mut crowd = if settings.crowd_sound { settings.crowd_volume } else { 0.0 };
+        let before = (music, crowd);
+        let levels = &mut [(t("Partida"), &mut settings.volume), (t("Público"), &mut crowd), (t("Música"), &mut music)];
+        let close = bar::sounds(ui, self.speaker, settings.menu == Menu::Clean, levels);
+        if (crowd - before.1).abs() > 0.001 {
+            // Al mínimo se apaga, y se vuelve a encender con el nivel que se ponga.
+            settings.crowd_sound = crowd > 0.0;
+            if crowd > 0.0 {
+                settings.crowd_volume = crowd;
+            }
+        }
+        if (music - before.0).abs() > 0.001 {
+            self.music.volume(music);
+            // El de otro programa no es el de la carpeta propia.
+            if song.is_none_or(|song| song.own) {
+                settings.music.volume = music;
+            }
+        }
+        close || ui.input(|i| i.key_pressed(Key::Escape))
     }
 
     fn show_options(&mut self, ui: &mut Ui, shared: &Shared, settings: &mut Settings) -> bool {

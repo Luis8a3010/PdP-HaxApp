@@ -581,9 +581,10 @@ impl Screen {
     fn show_classic(&mut self, ui: &mut Ui) -> Option<Choice> {
         theme::stripes(ui.painter());
         let full = ui.max_rect();
-        let area = Rect::from_center_size(full.center(), size(880.0, 700.0).min(full.size() - size(20.0, 20.0)));
-        ui.painter().rect_filled(area, 5.0, theme::BACKGROUND);
-        ui.scope_builder(UiBuilder::new().max_rect(area.shrink2(size(14.0, 10.0))), |ui| {
+        let area = Rect::from_center_size(full.center(), size(960.0, 640.0).min(full.size() - size(20.0, 20.0)));
+        theme::panel(ui.painter(), area);
+        let inside = area.shrink2(size(22.0, 0.0)).with_max_y(area.bottom() - 18.0);
+        ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
             self.show_problem(ui);
             self.lobby.show(ui, &mut self.settings)
         })

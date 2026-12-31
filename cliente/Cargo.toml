@@ -3,7 +3,7 @@ resolver = "3"
 members = ["idiomas", "nucleo", "replays", "analisis", "red", "app"]
 
 [workspace.package]
-version = "1.5.1"
+version = "1.5.2"
 edition = "2024"
 publish = false
 

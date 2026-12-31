@@ -5,7 +5,7 @@ use std::sync::Arc;
 use egui::epaint::text::VariationCoords;
 use egui::{
     Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Id, Key, Label, Margin, Painter,
-    Response, RichText, Sense, Shape, Stroke, TextStyle, Ui, pos2, vec2,
+    Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind, TextStyle, Ui, WidgetInfo, pos2, vec2,
 };
 use nucleo::stadium::Team;
 
@@ -19,8 +19,14 @@ pub const HOVER: Color32 = Color32::from_rgb(0x2f, 0x5e, 0x85);
 pub const PRESSED: Color32 = Color32::from_rgb(0x19, 0x34, 0x49);
 /// Filas de una lista, al pasar por encima y elegidas.
 pub const ROW_HOVER: Color32 = Color32::from_rgb(0x2f, 0x3c, 0x43);
-pub const SELECTED: Color32 = Color32::from_rgb(0x3a, 0x49, 0x52);
+pub const SELECTED: Color32 = Color32::from_rgb(0x2c, 0x4a, 0x60);
 pub const LINE: Color32 = Color32::from_rgb(0xc1, 0x35, 0x35);
+/// El borde de los cuadros, la acción principal de una pantalla y la de salir.
+pub const EDGE: Color32 = Color32::from_rgb(0x33, 0x42, 0x4b);
+pub const MAIN: Color32 = Color32::from_rgb(0x2f, 0x6b, 0x9a);
+pub const LEAVE: Color32 = Color32::from_rgb(0x7d, 0x2b, 0x2b);
+/// Las filas de una lista, una de cada.
+pub const STRIPES: [Color32; 2] = [Color32::from_rgb(0x1d, 0x26, 0x2b), Color32::from_rgb(0x18, 0x20, 0x24)];
 pub const TEXT: Color32 = Color32::WHITE;
 pub const QUIET: Color32 = Color32::from_rgb(0xa9, 0xb6, 0xbf);
 pub const BAD: Color32 = Color32::from_rgb(255, 150, 130);
@@ -40,6 +46,34 @@ pub fn team(team: Team) -> Color32 {
 /// La letra de los marcadores y los avatares.
 pub fn heavy(points: f32) -> FontId {
     FontId::new(points, FontFamily::Name("gruesa".into()))
+}
+
+/// El cuadro del menú clásico.
+pub fn panel(painter: &Painter, rect: Rect) {
+    painter.rect(rect, 8.0, BACKGROUND, (1.0, EDGE), StrokeKind::Outside);
+}
+
+/// Lo que mide de ancho un botón con ese texto.
+pub fn button_width(ui: &Ui, text: &str) -> f32 {
+    ui.painter().layout_no_wrap(text.into(), bold(14.0), TEXT).size().x + 26.0
+}
+
+/// Un botón del menú clásico en su sitio exacto.
+pub fn button(ui: &mut Ui, rect: Rect, text: &str, fill: Color32, enabled: bool) -> Response {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let response = ui.interact(rect, ui.scope_id().with(("boton", text)), sense);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, text));
+    let share = if enabled { 1.0 } else { 0.45 };
+    let fill = match () {
+        () if response.is_pointer_button_down_on() => fill.lerp_to_gamma(Color32::BLACK, 0.28),
+        () if enabled && (response.hovered() || response.has_focus()) => fill.lerp_to_gamma(Color32::WHITE, 0.12),
+        () => fill.gamma_multiply(share),
+    };
+    ui.painter().rect_filled(rect, 5.0, fill);
+    let color = TEXT.gamma_multiply(share);
+    let words = clean::clipped(ui, text, bold(14.0), color, rect.width() - 10.0);
+    ui.painter().galley(rect.center() - words.size() / 2.0, words, color);
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
 
 /// Un título con su raya roja debajo.

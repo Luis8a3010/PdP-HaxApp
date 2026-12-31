@@ -5,11 +5,10 @@
 use std::sync::Arc;
 
 use egui::{
-    Align2, Color32, ColorImage, Context, CornerRadius, Id, Painter, Pos2, Rect, Sense, Shape, Stroke, TextureHandle,
-    TextureOptions, TextureWrapMode, Ui, Vec2 as Size, epaint::RectShape, pos2, vec2 as size,
+    Align2, Color32, ColorImage, Context, CornerRadius, Id, Painter, Pos2, Rect, TextureHandle,
+    TextureOptions, TextureWrapMode, Vec2 as Size, epaint::RectShape, pos2, vec2 as size,
 };
 
-use idiomas::t;
 use red::link::{Monitor, Probe};
 
 use crate::{
@@ -191,93 +190,6 @@ pub fn stats(painter: &Painter, corner: Pos2, lines: &[(String, Color32)], monit
         painter.rect_filled(Rect::from_min_max(pos2(right - wide, graph.bottom() - tall), pos2(right, graph.bottom())), 0.0, color);
     }
     rect
-}
-
-/// Los dibujos de los botones, en blanco. Un emoticono saldría de colores.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Icon {
-    Sound(bool),
-    Menu,
-    Gear,
-}
-
-impl Icon {
-    fn draw(self, painter: &Painter, center: Pos2) {
-        let at = |x: f32, y: f32| center + size(x, y);
-        let line = |from: Pos2, to: Pos2, wide: f32| painter.line_segment([from, to], Stroke::new(wide, Color32::WHITE));
-        match self {
-            Self::Sound(muted) => {
-                painter.rect_filled(Rect::from_min_max(at(-6.5, -2.5), at(-3.5, 2.5)), 0.0, Color32::WHITE);
-                let cone = vec![at(-4.0, -2.5), at(0.0, -6.0), at(0.0, 6.0), at(-4.0, 2.5)];
-                painter.add(Shape::convex_polygon(cone, Color32::WHITE, Stroke::NONE));
-                if muted {
-                    line(at(2.5, -2.5), at(7.0, 2.5), 1.6);
-                    line(at(7.0, -2.5), at(2.5, 2.5), 1.6);
-                    return;
-                }
-                for radius in [3.0, 6.0] {
-                    let arc = (-4..=4).map(|i| at(0.8, 0.0) + Size::angled(i as f32 * 0.2) * radius).collect();
-                    painter.add(Shape::line(arc, Stroke::new(1.5, Color32::WHITE)));
-                }
-            }
-            Self::Menu => {
-                for y in [-4.0, 0.0, 4.0] {
-                    line(at(-6.0, y), at(6.0, y), 2.0);
-                }
-            }
-            Self::Gear => {
-                painter.circle_stroke(center, 2.4, Stroke::new(2.6, Color32::WHITE));
-                for i in 0..8 {
-                    let way = Size::angled(i as f32 * std::f32::consts::FRAC_PI_4);
-                    line(center + way * 4.0, center + way * 6.6, 2.4);
-                }
-            }
-        }
-    }
-}
-
-/// Un botón de la barra de arriba, con su borde derecho en `right`. Devuelve dónde empieza y si se ha pulsado.
-fn button(ui: &mut Ui, right: f32, icon: Icon, text: &str, help: &str) -> (f32, bool) {
-    let galley = ui.painter().layout_no_wrap(text.into(), theme::plain_bold(15.0), Color32::WHITE);
-    let wide = if text.is_empty() { 37.0 } else { galley.size().x + 36.0 };
-    let rect = Rect::from_min_size(pos2(right - wide, ui.max_rect().top() + 4.0), size(wide, 27.0));
-    let response = ui.interact(rect, ui.scope_id().with(help), Sense::click()).on_hover_text(help);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, help));
-    let fill = match () {
-        () if response.is_pointer_button_down_on() => theme::PRESSED,
-        () if response.hovered() || response.has_focus() => theme::HOVER,
-        () => theme::RAISED,
-    };
-    ui.painter().rect_filled(rect, 5.0, fill);
-    let middle = if text.is_empty() { rect.center().x } else { rect.left() + 16.0 };
-    icon.draw(ui.painter(), pos2(middle, rect.center().y));
-    ui.painter().galley(pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
-    (rect.left() - 4.0, response.clicked())
-}
-
-/// Lo que se puede pulsar arriba a la derecha.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Pressed {
-    Sound,
-    Menu,
-    Options,
-}
-
-/// La barra de los botones: sonido, menú y ajustes.
-pub fn buttons(ui: &mut Ui, muted: bool) -> Option<Pressed> {
-    let corner = ui.max_rect().right_top();
-    let under = ui.painter().add(Shape::Noop);
-    let (left, options) = button(ui, corner.x - 6.0, Icon::Gear, "", t("Ajustes"));
-    let (left, menu) = button(ui, left, Icon::Menu, t("Menú"), "Esc");
-    let (left, sound) = button(ui, left, Icon::Sound(muted), "", t("Volumen"));
-    let bar = Rect::from_min_max(pos2(left - 2.0, corner.y), pos2(corner.x, corner.y + 35.0));
-    ui.painter().set(under, RectShape::filled(bar, CornerRadius { sw: 5, ..CornerRadius::ZERO }, theme::BACKGROUND));
-    match (sound, menu, options) {
-        (true, ..) => Some(Pressed::Sound),
-        (_, true, _) => Some(Pressed::Menu),
-        (.., true) => Some(Pressed::Options),
-        _ => None,
-    }
 }
 
 /// Segundos que tarda en pasar un rótulo, y lo que se retrasa su segunda línea.

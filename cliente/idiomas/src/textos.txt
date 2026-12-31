@@ -821,9 +821,6 @@ Em uso
 Usar tu imagen
 Use your image
 Usar sua imagem
-Usar {}
-Use {}
-Usar {}
 Solo la ves tú.
 Only you can see it.
 Só você vê.
@@ -1001,18 +998,9 @@ Análise
 Ajustes
 Settings
 Ajustes
-Lista de salas
-Room list
-Lista de salas
-{} jugadores en {} salas
-{} players in {} rooms
-{} jogadores em {} salas
 , hace {}
 , {} ago
 , há {}
-Consejo: entra en salas cercanas para jugar con menos retraso.
-Tip: join nearby rooms to play with less lag.
-Dica: entre em salas próximas para jogar com menos atraso.
 Con sitio
 Not full
 Com vaga
@@ -2854,9 +2842,6 @@ Sala salva. Está com as suas salas salvas
 Unirme
 Join
 Entrar
-Volver al juego
-Back to the game
-Voltar ao jogo
 Empezar partida
 Start game
 Começar partida
@@ -2869,12 +2854,6 @@ Abrir times
 Cerrar equipos
 Lock teams
 Fechar times
-Jugadores: {}
-Players: {}
-Jogadores: {}
-Jugadores: {}, rojo {} - {} azul
-Players: {}, red {} - {} blue
-Jogadores: {}, vermelho {} - {} azul
 
 # Estadios
 Estadios
@@ -3006,12 +2985,6 @@ Fonte do chat
 Tamaño del chat
 Chat size
 Tamanho do chat
-Si no, se escribe como en Ajustes, Letras
-Otherwise it follows Settings, Lettering
-Se não, usa o de Ajustes, Letras
-Letra propia en esta skin
-Own lettering for this skin
-Letra própria nesta skin
 De siempre
 Usual
 De sempre
@@ -3212,3 +3185,69 @@ Versão {}
 Buscar ahora
 Check now
 Buscar agora
+Actualizando…
+Refreshing…
+Atualizando…
+Clic derecho para borrarla
+Right-click to delete it
+Clique com o botão direito para apagá-la
+Color del número
+Number color
+Cor do número
+Dibujo
+Pattern
+Desenho
+Emojis
+Emojis
+Emojis
+Escribir en el chat
+Write in the chat
+Escrever no chat
+Guardar y usar
+Save and use
+Salvar e usar
+La de siempre
+The usual one
+A de sempre
+Letra del número
+Number font
+Letra do número
+Lo que se ve en tu disco
+What your disc shows
+O que aparece no seu disco
+Los demás ven este avatar en la sala. La skin solo la ves tú.
+Others see this avatar in the room. Only you see the skin.
+Os outros veem este avatar na sala. A skin só você vê.
+Números
+Numbers
+Números
+Quitar skin
+Remove skin
+Tirar skin
+Si vas azul
+If you are blue
+Se for azul
+Skin {}
+Skin {}
+Skin {}
+Tus skins
+Your skins
+Suas skins
+{} salas
+{} rooms
+{} salas
+Crear skin
+Create skin
+Criar skin
+Iniciales
+Initials
+Iniciais
+Dejar de grabar
+Stop recording
+Parar de gravar
+Grabar
+Record
+Gravar
+Volver al partido
+Back to the match
+Voltar à partida

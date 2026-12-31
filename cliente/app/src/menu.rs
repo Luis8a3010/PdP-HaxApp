@@ -14,7 +14,7 @@ use crate::{
     board::Style,
     clean::{self, Plan, QUIET, row, slider, strong, tapped, text, toggle},
     create::MAX_PASSWORD,
-    dresser::{self, Dresser},
+    dresser::{self, CREATE, Dresser, PICTURE, TEAMS},
     grounds::{self, Grounds},
     keys::label,
     lobby::{Choice, Lobby},
@@ -481,10 +481,12 @@ impl Menu {
             (plan, back)
         };
         let mut foot = vec![("Enter", t("Usar")), ("Esc", t("Volver"))];
-        let nothing = self.dresser.skin_tab == 3 && !skin::has_picture(ui.ctx());
-        if skins && (self.dresser.skin_tab == 4 || nothing) {
+        let nothing = self.dresser.skin_tab == PICTURE && !skin::has_picture(ui.ctx());
+        if skins && (self.dresser.skin_tab == TEAMS || nothing) {
             foot.remove(0);
-        } else if skins {
+        } else if skins && self.dresser.skin_tab == CREATE {
+            foot[0] = ("Enter", t("Guardar y usar"));
+        } else if skins && self.dresser.skin_tab < PICTURE {
             foot.insert(1, ("N", t("Cambiar el número")));
         }
         clean::foot(ui, plan.foot, &foot);

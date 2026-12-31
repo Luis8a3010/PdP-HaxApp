@@ -12,7 +12,7 @@ use std::{
 };
 
 use egui::{
-    Align, Align2, Button, Color32, FontId, Key, Layout, Rect, RichText, Role, ScrollArea, Sense, TextEdit, Ui,
+    Align, Align2, Color32, FontId, Key, Layout, Rect, RichText, Role, ScrollArea, Sense, TextEdit, Ui,
     UiBuilder, WidgetInfo, WidgetText, pos2, vec2 as size,
 };
 use red::{
@@ -29,10 +29,9 @@ use crate::{
     theme,
 };
 
-const ROW: f32 = 26.0;
+const ROW: f32 = 30.0;
 /// El ancho de la columna de botones.
-const SIDE: f32 = 150.0;
-const BUTTONS: f32 = 12.0;
+const SIDE: f32 = 170.0;
 /// HaxBall no renueva la lista más a menudo.
 const REFRESH: Duration = Duration::from_secs(10);
 
@@ -226,66 +225,54 @@ impl Lobby {
     pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings) -> Option<Choice> {
         self.receive();
         self.only_favorites = false;
-        let mut choice = None;
-        let shown = self.visible(settings).len();
-        self.heading(ui, settings, shown);
-        ui.add_space(4.0);
-        let area = ui.available_rect_before_wrap();
-        let split = area.right() - SIDE - 10.0;
-        let left = area.with_max_x(split);
+        let mut choice = heading(ui, settings);
+        ui.add_space(10.0);
+        let mut area = ui.available_rect_before_wrap();
+        if let (Some(problem), false) = (&self.problem, self.rows.is_empty()) {
+            ui.colored_label(theme::BAD, problem);
+            area.min.y += 26.0;
+        }
+        let left = area.with_max_x(area.right() - SIDE - 20.0);
         let mut opened = ui.scope_builder(UiBuilder::new().max_rect(left), |ui| self.table(ui, settings)).inner;
-        let right = area.with_min_x(split + 10.0);
+        let side = area.with_min_x(area.right() - SIDE);
+        let mut top = side.top();
         // En ventanas bajas se encogen, para que quepan todos.
-        let height = (right.height() / (BUTTONS * 1.2)).min(30.0);
-        ui.scope_builder(UiBuilder::new().max_rect(right), |ui| {
-            let button = |ui: &mut Ui, enabled: bool, text: &str| {
-                ui.add_enabled_ui(enabled, |ui| ui.add_sized([SIDE, height], Button::new(text))).inner.clicked()
-            };
-            ui.spacing_mut().item_spacing.y = height / 5.0;
-            (ui.spacing_mut().button_padding.y, ui.spacing_mut().interact_size.y) = (0.0, height);
-            let old = self.updated.is_none_or(|at| at.elapsed() >= REFRESH);
-            if button(ui, self.loading.is_none() && old, t("Actualizar")) {
-                self.refresh(ui.ctx());
-            }
-            let enter_key = self.enter_pressed(ui);
-            let chosen = self.rows.iter().find(|r| Some(&r.room.id) == self.selected.as_ref());
-            let usable = chosen.is_some_and(|r| r.room.version == VERSION);
-            if button(ui, usable, t("Entrar")) || enter_key && usable {
-                opened = self.selected.clone();
-            }
-            if button(ui, true, t("Crear sala")) {
-                choice = Some(Choice::Create);
-            }
-            if button(ui, true, t("Entrar por enlace")) {
-                self.link = Some((String::new(), false));
-            }
-            if button(ui, true, t("Salas guardadas")) {
-                self.saved.open = true;
-            }
-            ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                if button(ui, true, t("Cambiar nick")) {
-                    choice = Some(Choice::Nick);
-                }
-                if button(ui, true, t("Música")) {
-                    choice = Some(Choice::Music);
-                }
-                if button(ui, true, t("Estadios")) {
-                    choice = Some(Choice::Grounds);
-                }
-                if button(ui, true, t("Marcador")) {
-                    choice = Some(Choice::Board);
-                }
-                if button(ui, true, t("Skins")) {
-                    choice = Some(Choice::Skins);
-                }
-                if button(ui, true, t("Análisis")) {
-                    choice = Some(Choice::Analysis);
-                }
-                if button(ui, true, t("Ajustes")) {
-                    choice = Some(Choice::Options);
-                }
-            });
-        });
+        let share = (side.height() / 290.0).min(1.0);
+        let mut place = |tall: f32, gap: f32| {
+            let rect = Rect::from_min_size(pos2(side.left(), top), size(SIDE, tall * share));
+            top += (tall + gap) * share;
+            rect
+        };
+        let chosen = self.rows.iter().find(|r| Some(&r.room.id) == self.selected.as_ref());
+        let usable = chosen.is_some_and(|r| r.room.version == VERSION);
+        if theme::button(ui, place(44.0, 8.0), t("Entrar"), theme::MAIN, usable).clicked()
+            || self.enter_pressed(ui) && usable
+        {
+            opened = self.selected.clone();
+        }
+        let old = self.updated.is_none_or(|at| at.elapsed() >= REFRESH);
+        let ready = self.loading.is_none() && old;
+        if theme::button(ui, place(32.0, 22.0), t("Actualizar"), theme::RAISED, ready).clicked() {
+            self.refresh(ui.ctx());
+        }
+        if theme::button(ui, place(32.0, 8.0), t("Crear sala"), theme::RAISED, true).clicked() {
+            choice = Some(Choice::Create);
+        }
+        if theme::button(ui, place(32.0, 8.0), t("Entrar por enlace"), theme::RAISED, true).clicked() {
+            self.link = Some((String::new(), false));
+        }
+        if theme::button(ui, place(32.0, 8.0), t("Salas guardadas"), theme::RAISED, true).clicked() {
+            self.saved.open = true;
+        }
+        let state = if self.loading.is_some() {
+            t("Actualizando…").into()
+        } else {
+            ui.ctx().request_repaint_after(Duration::from_secs(1));
+            let ago = self.ago().map(|ago| tr!(", hace {}", ago)).unwrap_or_default();
+            tr!("{} salas", self.visible(settings).len()) + &ago
+        };
+        let font = FontId::proportional(13.0);
+        ui.painter().text(side.right_bottom(), Align2::RIGHT_BOTTOM, state, font, theme::QUIET);
         self.writing = ui.memory(|m| m.focused().is_some());
         choice = opened.and_then(|id| self.enter(&id)).or(choice);
         choice = self.ask_link(ui).or(choice);
@@ -293,46 +280,34 @@ impl Lobby {
         if self.ask_saved(ui, settings) { choice.or(Some(Choice::Keep)) } else { choice }
     }
 
-    fn heading(&self, ui: &mut Ui, settings: &Settings, shown: usize) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(t("Lista de salas")).font(theme::bold(19.0)));
+    /// Los filtros y la tabla. Devuelve la sala que se abre con doble clic.
+    fn table(&mut self, ui: &mut Ui, settings: &mut Settings) -> Option<RoomId> {
+        let filters = ui.max_rect().with_max_y(ui.max_rect().top() + 32.0);
+        ui.scope_builder(UiBuilder::new().max_rect(filters), |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let players: u32 = self.visible(settings).iter().map(|r| u32::from(r.room.players)).sum();
-                let mut text = tr!("{} jugadores en {} salas", players, shown);
-                if let Some(ago) = self.ago() {
-                    text += &tr!(", hace {}", ago);
-                    ui.ctx().request_repaint_after(Duration::from_secs(1));
-                }
-                if self.loading.is_some() {
-                    ui.spinner();
-                } else {
-                    ui.weak(text);
-                }
+                ui.checkbox(&mut settings.only_open, t("Sin contraseña"));
+                ui.checkbox(&mut settings.only_free, t("Con sitio"));
+                ui.add_space(4.0);
+                let search = TextEdit::singleline(&mut self.search).hint_text(t("Buscar por nombre"));
+                let search = search.align(Align2::LEFT_CENTER).margin(egui::Margin::symmetric(12, 6));
+                ui.add_sized([ui.available_width(), 32.0], search);
             });
         });
-        theme::line(ui);
-        match (&self.problem, self.rows.is_empty()) {
-            (Some(problem), false) => ui.colored_label(theme::BAD, problem),
-            _ => ui.label(t("Consejo: entra en salas cercanas para jugar con menos retraso.")),
-        };
-    }
-
-    /// La tabla y sus filtros. Devuelve la sala que se abre con doble clic.
-    fn table(&mut self, ui: &mut Ui, settings: &mut Settings) -> Option<RoomId> {
-        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DARK);
         ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add_space(8.0);
         header(ui, settings);
-        let below = 38.0;
-        let table = (ui.available_height() - below).max(ROW * 2.0);
+        let table = ui.available_height().max(ROW * 2.0);
+        let area = ui.available_rect_before_wrap();
+        ui.painter().rect_filled(area, 5.0, theme::DARK);
         // Las órdenes de cada fila se aplican al final, cuando ya no se está recorriendo la lista.
         let (mut clicked, mut opened, mut starred) = (None, None, None);
         let rows = self.visible(settings);
         let area = ScrollArea::vertical().auto_shrink(false).max_height(table).min_scrolled_height(table);
         area.show_rows(ui, ROW, rows.len(), |ui, range| {
-            for row in &rows[range] {
+            for (i, row) in rows.iter().enumerate().take(range.end).skip(range.start) {
                 let favorite = settings.favorites.contains(&row.room.name);
                 let selected = self.selected.as_ref() == Some(&row.room.id);
-                match draw_row(ui, row, selected, favorite) {
+                match draw_row(ui, row, theme::STRIPES[i % 2], selected, favorite) {
                     Some(Click::Star) => starred = Some(row.room.name.clone()),
                     Some(Click::Select) => clicked = Some(row.room.id.clone()),
                     Some(Click::Open) => opened = Some(row.room.id.clone()),
@@ -348,18 +323,6 @@ impl Lobby {
         if let Some(name) = starred {
             star(settings, name);
         }
-        let filters = Rect::from_min_max(ui.max_rect().left_bottom() - size(0.0, below), ui.max_rect().max);
-        ui.painter().hline(filters.x_range(), filters.top(), (1.0, theme::RAISED));
-        ui.scope_builder(UiBuilder::new().max_rect(filters.shrink2(size(10.0, 5.0))), |ui| {
-            ui.horizontal_centered(|ui| {
-                let width = (ui.available_width() - 250.0).clamp(80.0, 220.0);
-                let search = TextEdit::singleline(&mut self.search).hint_text(t("Buscar"));
-                let search = search.background_color(theme::BACKGROUND).desired_width(width);
-                ui.add(search);
-                ui.checkbox(&mut settings.only_free, t("Con sitio"));
-                ui.checkbox(&mut settings.only_open, t("Sin contraseña"));
-            });
-        });
         opened
     }
 
@@ -423,18 +386,84 @@ enum Click {
     Star,
 }
 
-/// Dónde empieza cada columna por la derecha: jugadores, clave, país y distancia.
-const COLUMNS: [f32; 4] = [296.0, 216.0, 150.0, 12.0];
+/// Los apartados del menú clásico, y quién juega.
+fn heading(ui: &mut Ui, settings: &Settings) -> Option<Choice> {
+    let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 58.0), Sense::hover());
+    ui.painter().hline(rect.x_range(), rect.bottom(), (1.0, theme::EDGE));
+    let mut choice = None;
+
+    let profile = settings.profile();
+    let nick = crate::clean::clipped(ui, &profile.nick, theme::bold(14.5), theme::TEXT, 130.0);
+    let own = Rect::from_min_max(pos2(rect.right() - nick.size().x - 40.0, rect.top() + 12.0), rect.max - size(0.0, 10.0));
+    let response = ui.interact(own, ui.scope_id().with("nick"), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, tr!("Cambiar nick: {}", profile.nick)));
+    let color = if response.hovered() { theme::GOLD } else { theme::TEXT };
+    let at = pos2(own.left(), own.center().y - nick.size().y / 2.0);
+    ui.painter().galley_with_override_text_color(at, nick, color);
+    let letters = crate::clean::avatar(&profile.nick, &profile.avatar);
+    crate::clean::disc(ui.painter(), pos2(own.right() - 14.0, own.center().y), 14.0, crate::clean::RED, letters);
+    let hand = egui::CursorIcon::PointingHand;
+    if response.on_hover_cursor(hand).on_hover_text(t("Cambiar nick")).clicked() {
+        choice = Some(Choice::Nick);
+    }
+
+    let tabs = [
+        (t("Salas"), None),
+        (t("Ajustes"), Some(Choice::Options)),
+        (t("Skins"), Some(Choice::Skins)),
+        (t("Marcador"), Some(Choice::Board)),
+        (t("Estadios"), Some(Choice::Grounds)),
+        (t("Música"), Some(Choice::Music)),
+        (t("Análisis"), Some(Choice::Analysis)),
+    ];
+    let free = own.left() - rect.left() - 12.0;
+    let widths = |ui: &Ui, points: f32| {
+        let each = |(name, _): &(&str, _)| {
+            ui.painter().layout_no_wrap((*name).into(), theme::bold(points), theme::TEXT).size().x
+        };
+        tabs.iter().map(each).collect::<Vec<_>>()
+    };
+    // En ventanas estrechas se juntan, y si aún no caben, con la letra menor.
+    let points = [14.5, 13.0, 11.5].into_iter().find(|points| widths(ui, *points).iter().sum::<f32>() + 56.0 < free);
+    let points = points.unwrap_or(10.5);
+    let widths = widths(ui, points);
+    let gap = ((free - widths.iter().sum::<f32>()) / tabs.len() as f32).clamp(4.0, 28.0);
+    let mut left = rect.left();
+    for ((name, go), wide) in tabs.into_iter().zip(widths) {
+        let tab = Rect::from_x_y_ranges(left..=left + wide + gap, rect.bottom() - 38.0..=rect.bottom());
+        left = tab.right();
+        let here = go.is_none();
+        let response = ui.interact(tab, ui.scope_id().with(name), Sense::click());
+        response.widget_info(|| WidgetInfo::selected(Role::Button, true, here, name));
+        let lit = here || response.hovered() || response.has_focus();
+        let color = if lit { theme::TEXT } else { Color32::from_rgb(0xb7, 0xc3, 0xcb) };
+        ui.painter().text(tab.center() - size(0.0, 1.0), Align2::CENTER_CENTER, name, theme::bold(points), color);
+        if lit {
+            let line = tab.with_min_y(tab.bottom() - 3.0);
+            ui.painter().rect_filled(line, 0.0, if here { theme::LINE } else { theme::HOVER });
+        }
+        if response.on_hover_cursor(hand).clicked() {
+            choice = go.or(choice);
+        }
+    }
+    choice
+}
+
+/// Dónde está cada columna por la derecha: jugadores, clave, país y distancia. Las tres primeras, por su centro.
+/// En una tabla estrecha el país no sale, para que quepa el nombre.
+fn columns(width: f32) -> [f32; 4] {
+    if width < 500.0 { [178.0, 118.0, f32::NAN, 16.0] } else { [262.0, 192.0, 133.0, 16.0] }
+}
 
 fn header(ui: &mut Ui, settings: &mut Settings) {
-    let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 28.0), Sense::hover());
-    ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, (2.0, theme::RAISED));
+    let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 30.0), Sense::hover());
     let y = rect.center().y;
+    let places = columns(rect.width());
     let mut column = |x: f32, align: Align2, text: &str, order: Option<Order>| {
         let sorted = order == Some(settings.order);
         let color = if sorted { theme::TEXT } else { theme::QUIET };
         let text = if sorted { format!("{text} ▾") } else { text.to_owned() };
-        let drawn = ui.painter().text(pos2(x, y), align, &text, theme::bold(13.5), color);
+        let drawn = ui.painter().text(pos2(x, y), align, &text, theme::bold(13.0), color);
         if let Some(order) = order {
             let response = ui.interact(drawn.expand2(size(6.0, 5.0)), ui.scope_id().with(&text), Sense::click());
             response.widget_info(|| WidgetInfo::labeled(Role::Button, true, tr!("Ordenar por {}", text)));
@@ -444,14 +473,16 @@ fn header(ui: &mut Ui, settings: &mut Settings) {
         }
     };
     let right = rect.right();
-    column(rect.left() + 34.0, Align2::LEFT_CENTER, t("Nombre"), Some(Order::Name));
-    column(right - COLUMNS[0], Align2::LEFT_CENTER, t("Jugadores"), Some(Order::Players));
-    column(right - COLUMNS[1], Align2::LEFT_CENTER, t("Clave"), None);
-    column(right - COLUMNS[2], Align2::LEFT_CENTER, t("País"), None);
-    column(right - COLUMNS[3], Align2::RIGHT_CENTER, t("Distancia"), Some(Order::Distance));
+    column(rect.left() + 40.0, Align2::LEFT_CENTER, t("Nombre"), Some(Order::Name));
+    column(right - places[0], Align2::CENTER_CENTER, t("Jugadores"), Some(Order::Players));
+    column(right - places[1], Align2::CENTER_CENTER, t("Clave"), None);
+    if places[2].is_finite() {
+        column(right - places[2], Align2::CENTER_CENTER, t("País"), None);
+    }
+    column(right - places[3], Align2::RIGHT_CENTER, t("Distancia"), Some(Order::Distance));
 }
 
-fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Click> {
+fn draw_row(ui: &mut Ui, row: &Row, back: Color32, selected: bool, favorite: bool) -> Option<Click> {
     let room = &row.room;
     let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), ROW), Sense::hover());
     let response = ui.interact(rect, ui.scope_id().with(room.id.as_str()), Sense::click());
@@ -465,48 +496,50 @@ fn draw_row(ui: &mut Ui, row: &Row, selected: bool, favorite: bool) -> Option<Cl
     } else if response.hovered() {
         theme::ROW_HOVER
     } else {
-        Color32::TRANSPARENT
+        back
     };
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     painter.rect_filled(rect, 0.0, fill);
-    let (y, right) = (rect.center().y, rect.right());
+    let (y, right, places) = (rect.center().y, rect.right(), columns(rect.width()));
     let strong = if compatible { theme::TEXT } else { theme::QUIET };
     let font = FontId::proportional(14.5);
+    let title = if selected { theme::bold(14.5) } else { font.clone() };
 
-    let star_rect = Rect::from_center_size(pos2(rect.left() + 17.0, y), size(28.0, ROW));
+    let star_rect = Rect::from_center_size(pos2(rect.left() + 21.0, y), size(30.0, ROW));
     let star = ui.interact(star_rect, ui.scope_id().with((room.id.as_str(), "favorita")), Sense::click());
     star.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, favorite, t("Favorita")));
     let star_color =
         if favorite { theme::GOLD } else { Color32::from_white_alpha(if star.hovered() { 150 } else { 50 }) };
     painter.text(star_rect.center(), Align2::CENTER_CENTER, if favorite { "★" } else { "☆" }, font.clone(), star_color);
 
-    let name_width = (right - COLUMNS[0] - rect.left() - 44.0).max(20.0);
-    let name = WidgetText::from(RichText::new(&row.title).font(font.clone()).color(strong));
-    let name = name.into_galley(ui, Some(egui::TextWrapMode::Truncate), name_width, font.clone());
-    painter.galley(pos2(rect.left() + 34.0, y - name.size().y / 2.0), name, strong);
+    let name_width = (right - places[0] - rect.left() - 76.0).max(20.0);
+    let name = WidgetText::from(RichText::new(&row.title).font(title.clone()).color(strong));
+    let name = name.into_galley(ui, Some(egui::TextWrapMode::Truncate), name_width, title);
+    painter.galley(pos2(rect.left() + 40.0, y - name.size().y / 2.0), name, strong);
 
     let cell = |x: f32, align, text: &str, color| {
         painter.text(pos2(right - x, y), align, text, font.clone(), color);
     };
     let count_color = if full { theme::BAD } else { strong };
-    cell(COLUMNS[0], Align2::LEFT_CENTER, &count, count_color);
+    cell(places[0], Align2::CENTER_CENTER, &count, count_color);
     let access = match (compatible, room.password) {
         (false, _) => t("Otra vers."),
         (true, true) => t("Sí"),
         (true, false) => t("No"),
     };
-    cell(COLUMNS[1], Align2::LEFT_CENTER, access, theme::QUIET);
+    cell(places[1], Align2::CENTER_CENTER, access, theme::QUIET);
     match flags::text(&room.flag) {
+        _ if places[2].is_nan() => {}
         Some(flag) => {
-            let drawn = painter.text(pos2(right - COLUMNS[2], y), Align2::LEFT_CENTER, flag, theme::flag(), strong);
+            let drawn = painter.text(pos2(right - places[2], y), Align2::CENTER_CENTER, flag, theme::flag(), strong);
             if ui.rect_contains_pointer(drawn.expand(4.0)) {
                 response.show_tooltip_text(clean::country(&room.flag));
             }
         }
-        None => cell(COLUMNS[2], Align2::LEFT_CENTER, &room.flag.to_uppercase(), theme::QUIET),
+        None => cell(places[2], Align2::CENTER_CENTER, &room.flag.to_uppercase(), theme::QUIET),
     }
     let distance = if row.distance.is_finite() { format!("{:.0} km", row.distance) } else { "—".into() };
-    cell(COLUMNS[3], Align2::RIGHT_CENTER, &distance, theme::QUIET);
+    cell(places[3], Align2::RIGHT_CENTER, &distance, theme::QUIET);
 
     if star.clicked() {
         Some(Click::Star)

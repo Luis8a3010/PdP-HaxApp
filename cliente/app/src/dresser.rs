@@ -7,7 +7,7 @@ use std::{
 };
 
 use egui::{
-    Align2, Color32, ComboBox, Id, Key, Margin, Painter, Rect, RichText, Role, ScrollArea, Sense, Slider, TextEdit, Ui,
+    Align2, Color32, ComboBox, Key, Margin, Painter, Rect, RichText, Role, ScrollArea, Sense, Slider, TextEdit, Ui,
     UiBuilder, WidgetInfo, pos2, vec2 as size,
 };
 use nucleo::{
@@ -20,22 +20,28 @@ use crate::{
     board::{self, Board, Facts, MAX_NAME, NAMES, PLACES, SIZE, STYLES, Style, Tick},
     clean::{self, BAD, DIM, Plan, QUIET, choice, row, slider, strong, tapped, text, toggle, word},
     field, hud, lettering,
+    locker::Locker,
     look::Rgb,
     settings::{self, Settings},
-    skin::{self, DESIGNS, Design, Family, MAX_NUMBER, Wear, Worn},
+    skin::{self, DESIGNS, Design, Family, Wear, Worn},
 };
 
-pub const SKIN_TABS: [&str; 5] = ["Camisetas", "Materiales", "Escudos", "Tu imagen", "Equipos"];
+pub const SKIN_TABS: [&str; 7] =
+    ["Camisetas", "Materiales", "Escudos", "Tu imagen", "Crear skin", "Equipos", "Avatar"];
+/// Dónde está cada apartado que no es una familia de skins.
+pub const PICTURE: usize = 3;
+pub const CREATE: usize = 4;
+pub const TEAMS: usize = 5;
+pub const AVATAR: usize = 6;
 pub const BOARD_TABS: [&str; 4] = ["Todos", "Ligas", "Propios", "Nombres"];
-const FAMILIES: [Family; 4] = [Family::Shirts, Family::Materials, Family::Crests, Family::Picture];
-const EDIT: Margin = Margin::symmetric(14, 8);
+const FAMILIES: [Family; 3] = [Family::Shirts, Family::Materials, Family::Crests];
+pub const EDIT: Margin = Margin::symmetric(14, 8);
 
 #[derive(Default)]
 pub struct Dresser {
     pub skin_tab: usize,
     pub board_tab: usize,
-    /// La skin que se está mirando, que puede no ser la que se lleva.
-    wear: Option<Wear>,
+    pub locker: Locker,
     style: Option<Style>,
     picking: Option<Receiver<Option<Result<(), &'static str>>>>,
     problem: Option<&'static str>,
@@ -43,13 +49,13 @@ pub struct Dresser {
 }
 
 /// Lo que se escribe en una ficha de muestra.
-fn number(settings: &Settings) -> &str {
+pub fn number(settings: &Settings) -> &str {
     let number = settings.wardrobe.number.trim();
     let profile = settings.profile();
     if number.is_empty() { clean::avatar(&profile.nick, &profile.avatar) } else { number }
 }
 
-fn shown<'a>(wear: &'a Wear, settings: &Settings) -> Worn<'a> {
+pub fn shown<'a>(wear: &'a Wear, settings: &Settings) -> Worn<'a> {
     let letters = if wear.numbered { number(settings).to_owned() } else { String::new() };
     Worn { wear, letters }
 }
@@ -92,126 +98,43 @@ fn sample() -> Room {
 impl Dresser {
     /// Al salir se olvida lo que se miraba sin llegar a usarlo.
     pub fn close(&mut self) {
-        (self.wear, self.style, self.problem) = (None, None, None);
+        (self.style, self.problem) = (None, None);
+        self.locker.close();
     }
 
     // --- Skins ----------------------------------------------------------------------------------
 
     pub fn skins(&mut self, ui: &mut Ui, plan: &Plan, settings: &mut Settings, keys: bool) {
         self.receive(ui.ctx());
-        if self.skin_tab == 4 {
-            ui.scope_builder(UiBuilder::new().max_rect(plan.main), |ui| {
-                scroll(ui, "equipos", |ui| teams(ui, settings))
-            });
-            if let Some(side) = plan.side {
-                show_teams(ui.painter(), side, settings);
+        match self.skin_tab {
+            CREATE => self.locker.workshop(ui, plan, settings, keys),
+            AVATAR => self.locker.avatar(ui, plan, settings, keys),
+            TEAMS => {
+                ui.scope_builder(UiBuilder::new().max_rect(plan.main), |ui| {
+                    scroll(ui, "equipos", |ui| teams(ui, settings))
+                });
+                if let Some(side) = plan.side {
+                    show_teams(ui.painter(), side, settings);
+                }
             }
-            return;
-        }
-        let family = FAMILIES[self.skin_tab];
-        let all: Vec<_> = DESIGNS.iter().filter(|(.., f, _)| *f == family).map(|(design, ..)| *design).collect();
-        // Lo que se lleva sale elegido al entrar en su apartado.
-        if self.wear.as_ref().is_none_or(|wear| wear.design.family() != family) {
-            let own = settings.wardrobe.own.clone().filter(|wear| wear.design.family() == family);
-            self.wear = Some(own.unwrap_or_else(|| Wear::new(all[0])));
-        }
-        let ready = family != Family::Picture || skin::has_picture(ui.ctx());
-        let mut at = self.wear.as_ref().and_then(|wear| all.iter().position(|d| *d == wear.design)).unwrap_or(0);
-        if keys {
-            at = moved(ui, at, all.len(), 3);
-        }
-        let mut wanted = None;
-        ui.scope_builder(UiBuilder::new().max_rect(plan.main), |ui| {
-            scroll(ui, "skins", |ui| {
-                if family == Family::Picture {
-                    self.picture(ui, settings, ready);
-                } else {
-                    wanted = grid(ui, &all, at, settings);
+            PICTURE => {
+                let ready = skin::has_picture(ui.ctx());
+                ui.scope_builder(UiBuilder::new().max_rect(plan.main), |ui| {
+                    scroll(ui, "imagen", |ui| self.picture(ui, settings, ready));
+                });
+                if keys && ready && tapped(ui, Key::Enter) {
+                    settings.wardrobe.own = Some(Wear::new(Design::Picture));
                 }
-                if plan.side.is_none() && ready {
-                    ui.add_space(12.0);
-                    self.detail(ui, settings, keys, false);
-                }
-            });
-        });
-        let picked = wanted.unwrap_or(at);
-        if self.wear.as_ref().is_none_or(|wear| wear.design != all[picked]) {
-            let own = settings.wardrobe.own.clone().filter(|wear| wear.design == all[picked]);
-            self.wear = Some(own.unwrap_or_else(|| Wear::new(all[picked])));
-        }
-        if let Some(side) = plan.side.filter(|_| ready) {
-            ui.scope_builder(UiBuilder::new().max_rect(side), |ui| {
-                scroll(ui, "detalle", |ui| self.detail(ui, settings, keys, true));
-            });
-        }
-        if keys && ready && tapped(ui, Key::Enter) {
-            settings.wardrobe.own.clone_from(&self.wear);
+            }
+            at => {
+                let family = FAMILIES[at.min(FAMILIES.len() - 1)];
+                let all: Vec<_> = DESIGNS.iter().map(|(design, ..)| *design).filter(|design| design.family() == family).collect();
+                self.locker.gallery(ui, plan, settings, keys, &all);
+            }
         }
     }
 
-    /// La skin elegida: cómo queda, sus colores y ponérsela.
-    fn detail(&mut self, ui: &mut Ui, settings: &mut Settings, keys: bool, large: bool) {
-        let Some(wear) = &mut self.wear else { return };
-        if large {
-            let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 154.0), Sense::hover());
-            let red = field::team_color(settings.look(), Team::Red);
-            skin::disc(ui.painter(), rect.center(), 71.0, red, &shown(wear, settings), &settings.look().letters.number);
-        }
-        let name = wear.design.name();
-        clean::headline(ui, name, 23.0);
-        if wear.design != Design::Picture {
-            let [ground, detail] = wear.design.colors();
-            let mut grounds = vec![ground];
-            grounds.extend([[0x1d, 0x21, 0x24], [0x17, 0x31, 0x5f], [0x5c, 0x16, 0x27], [0xec, 0xee, 0xec]]);
-            let mut details = vec![detail];
-            details.extend([[0xe5, 0x53, 0x3d], [0xd8, 0xb4, 0x6a], [0xec, 0xee, 0xec], [0x6f, 0x9b, 0xe6]]);
-            clean::color(ui, &mut wear.colors[0], &different(grounds), t("Fondo"));
-            clean::color(ui, &mut wear.colors[1], &different(details), t("Detalle"));
-        }
-        let id = Id::unique("numero-skin");
-        if keys && tapped(ui, Key::N) {
-            wear.numbered = true;
-            ui.memory_mut(|m| m.request_focus(id));
-            // La tecla que lleva a la caja no se escribe en ella.
-            ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
-        }
-        toggle(ui, &mut wear.numbered, t("Con número"), "");
-        if wear.numbered {
-            row(ui, t("Número"), "", 84.0, |ui| {
-                let edit = TextEdit::singleline(&mut settings.wardrobe.number).char_limit(MAX_NUMBER);
-                let edit = edit.id(id).hint_text(number_hint(&settings.profiles[settings.current])).margin(EDIT);
-                ui.add(edit.desired_width(84.0))
-                    .widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Número")));
-            });
-            let mut own = wear.ink.is_some();
-            let help = t("Si no, se escribe como en Ajustes, Letras");
-            toggle(ui, &mut own, t("Letra propia en esta skin"), help);
-            if own != wear.ink.is_some() {
-                wear.ink = own.then(|| wear.ink(&settings.look().letters.number));
-            }
-            if let Some(ink) = &mut wear.ink {
-                ui.push_id("letra-skin", |ui| lettering::edit(ui, ink, true, true));
-            }
-        }
-        ui.add_space(4.0);
-        let used = settings.wardrobe.own.as_ref() == Some(wear);
-        ui.horizontal(|ui| {
-            let text = if used {
-                t("En uso").to_owned()
-            } else {
-                if wear.design == Design::Picture { t("Usar tu imagen").into() } else { tr!("Usar {}", name) }
-            };
-            if ui.add_enabled_ui(!used, |ui| clean::primary(ui, &text)).inner.clicked() {
-                settings.wardrobe.own = Some(wear.clone());
-            }
-            if settings.wardrobe.own.is_some() && word(ui, t("Quitar"), false, strong(16.0)).clicked() {
-                settings.wardrobe.own = None;
-            }
-        });
-        ui.weak(t("Solo la ves tú."));
-    }
-
-    fn picture(&mut self, ui: &mut Ui, settings: &Settings, ready: bool) {
+    fn picture(&mut self, ui: &mut Ui, settings: &mut Settings, ready: bool) {
         let (rect, _) = ui.allocate_exact_size(size(ui.available_width(), 250.0), Sense::hover());
         let center = pos2(rect.left() + 120.0, rect.center().y);
         let red = field::team_color(settings.look(), Team::Red);
@@ -227,10 +150,28 @@ impl Dresser {
         );
         ui.add_space(6.0);
         let waiting = self.picking.is_some();
-        let label = if ready { t("Cambiar imagen") } else { t("Elegir imagen") };
-        if ui.add_enabled_ui(!waiting, |ui| clean::primary(ui, label)).inner.clicked() {
-            self.pick(ui.ctx());
-        }
+        ui.horizontal(|ui| {
+            let used = settings.wardrobe.own.as_ref().is_some_and(|wear| wear.design == Design::Picture);
+            if ready {
+                let text = if used { t("En uso") } else { t("Usar tu imagen") };
+                if ui.add_enabled_ui(!used, |ui| clean::primary(ui, text)).inner.clicked() {
+                    settings.wardrobe.own = Some(Wear::new(Design::Picture));
+                }
+                ui.add_space(6.0);
+            }
+            let label = if ready { t("Cambiar imagen") } else { t("Elegir imagen") };
+            let pick = |ui: &mut Ui| if ready { ui.button(label) } else { clean::primary(ui, label) };
+            if ui.add_enabled_ui(!waiting, pick).inner.clicked() {
+                self.pick(ui.ctx());
+            }
+            if used {
+                ui.add_space(6.0);
+                if word(ui, t("Quitar skin"), false, strong(14.0)).clicked() {
+                    settings.wardrobe.own = None;
+                }
+            }
+        });
+        ui.weak(t("Solo la ves tú."));
         if let Some(problem) = self.problem {
             ui.colored_label(BAD, problem);
         }
@@ -360,10 +301,6 @@ impl Dresser {
     }
 }
 
-fn number_hint(profile: &settings::Profile) -> String {
-    clean::avatar(&profile.nick, &profile.avatar).to_owned()
-}
-
 /// Sin repetidos: el color de serie puede ser uno de los de siempre.
 fn different(colors: Vec<Rgb>) -> Vec<Rgb> {
     let mut all: Vec<Rgb> = Vec::new();
@@ -420,31 +357,6 @@ fn tile(ui: &Ui, rect: Rect, name: &str, chosen: bool) -> (egui::Response, bool)
 fn name(painter: &Painter, at: egui::Pos2, name: &str, on: bool) {
     let color = if on { Color32::WHITE } else { QUIET };
     painter.text(at, Align2::CENTER_CENTER, name, if on { strong(15.5) } else { text(15.5) }, color);
-}
-
-fn grid(ui: &mut Ui, all: &[Design], at: usize, settings: &Settings) -> Option<usize> {
-    let across = 3;
-    let width = (ui.available_width() / across as f32).min(190.0);
-    let high = (width * 0.96).clamp(120.0, 172.0);
-    let lines = all.len().div_ceil(across) as f32;
-    let (whole, _) = ui.allocate_exact_size(size(ui.available_width(), lines * high), Sense::hover());
-    let red = field::team_color(settings.look(), Team::Red);
-    let mut clicked = None;
-    for (i, design) in all.iter().enumerate() {
-        let corner = whole.min + size((i % across) as f32 * width, (i / across) as f32 * high);
-        let rect = Rect::from_min_size(corner, size(width, high)).shrink(3.0);
-        let (response, on) = tile(ui, rect, design.name(), i == at);
-        let radius = rect.height() * 0.345;
-        let own = settings.wardrobe.own.clone().filter(|wear| wear.design == *design);
-        let wear = own.unwrap_or_else(|| Wear::new(*design));
-        let center = pos2(rect.center().x, rect.top() + radius + 8.0);
-        skin::disc(ui.painter(), center, radius, red, &shown(&wear, settings), &settings.look().letters.number);
-        name(ui.painter(), pos2(rect.center().x, rect.bottom() - 15.0), design.name(), on);
-        if response.clicked() {
-            clicked = Some(i);
-        }
-    }
-    clicked
 }
 
 /// Vestir a los dos equipos.

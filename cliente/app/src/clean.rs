@@ -134,6 +134,11 @@ pub fn frame() -> Frame {
     Frame::new().fill(PANEL).corner_radius(ROUND).inner_margin(Margin::same(24))
 }
 
+/// El fondo de un panel que va encima de la imagen.
+pub fn panel_shape(rect: Rect) -> egui::epaint::RectShape {
+    egui::epaint::RectShape::filled(rect, 20.0, Color32::from_rgba_unmultiplied(0x10, 0x16, 0x14, 222))
+}
+
 /// Una pulsación nueva: mantener la tecla no cuenta.
 pub fn tapped(ui: &Ui, wanted: Key) -> bool {
     ui.input(|i| {

@@ -3,7 +3,7 @@
 use egui::{Area, Color32, Order, Response, Role, WidgetInfo, WidgetText};
 
 use super::*;
-use crate::{brush, clean::word, maps, settings::Menu};
+use crate::{brush, clean::word, maps};
 
 /// Lo que se puede hacer con la sala, esté quien esté.
 #[derive(Clone, Copy)]
@@ -26,9 +26,10 @@ struct Item {
 
 const TEAMS: [(Team, &str); 3] = [(Team::Red, "Rojo"), (Team::Spectators, "Espectadores"), (Team::Blue, "Azul")];
 
-/// El cuadro clásico: lo que mide, y su columna de botones.
-const BOX: egui::Vec2 = size(880.0, 532.0);
-const SIDE: f32 = 150.0;
+/// Lo que mide el cuadro clásico, sin lo que solo ve quien manda.
+const BOX: egui::Vec2 = size(800.0, 442.0);
+/// Lo que ocupa cada fila de más.
+const LINE: f32 = 40.0;
 
 /// Un trozo de la ventana con sus propias cosas dentro.
 fn place<R>(ui: &mut Ui, rect: Rect, layout: Layout, content: impl FnOnce(&mut Ui) -> R) -> R {
@@ -179,7 +180,7 @@ impl Playing {
                 }
             }
             if self.confirm_exit {
-                ui.label(RichText::new(self.question()).font(clean::text(15.5)).color(clean::QUIET));
+                ui.label(RichText::new(self.question()).font(clean::text(14.0)).color(clean::QUIET));
             }
             ui.min_rect().left()
         });
@@ -193,7 +194,7 @@ impl Playing {
             }
         } else {
             let name =
-                clean::clipped(ui, readable(&self.name), clean::strong(17.0), Color32::WHITE, words - 20.0 - left);
+                clean::clipped(ui, readable(&self.name), clean::strong(15.0), Color32::WHITE, words - 20.0 - left);
             ui.painter().galley(pos2(left, line - name.size().y / 2.0), name, Color32::WHITE);
         }
 
@@ -206,8 +207,8 @@ impl Playing {
         };
         if tall && let Some(game) = &room.game {
             let pause = if game.is_paused() { t("Seguir") } else { t("Pausa") };
-            let keys = [("Esc", t("Volver al juego")), ("P", pause)];
-            clean::foot(ui, slot(27.0, 24.0), &keys[..if admin { 2 } else { 1 }]);
+            let keys = [("P", pause), ("Esc", t("Volver al partido"))];
+            clean::foot(ui, slot(24.0, 20.0), &keys[usize::from(!admin)..]);
         }
         let low = slot(46.0, if tall { 22.0 } else { 8.0 });
         self.modern_limits(ui, room, admin, low);
@@ -216,15 +217,15 @@ impl Playing {
         if admin {
             place(ui, tools, Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = if area.width() < 900.0 { 18.0 } else { 26.0 };
-                ui.label(RichText::new(t("Equipos")).font(clean::text(15.5)).color(clean::DIM));
+                ui.label(RichText::new(t("Equipos")).font(clean::text(14.0)).color(clean::DIM));
                 for (text, tip, orders) in Admin::team_orders(room, false) {
-                    if word(ui, text, true, clean::text(15.5)).on_hover_text(tip).clicked() {
+                    if word(ui, text, true, clean::text(14.0)).on_hover_text(tip).clicked() {
                         orders.iter().for_each(|order| self.session.command(order));
                     }
                 }
             });
         } else if let Some(why) = Self::why_not(room) {
-            let why = clean::clipped(ui, why, clean::text(15.5), clean::QUIET, tools.width());
+            let why = clean::clipped(ui, why, clean::text(14.0), clean::QUIET, tools.width());
             ui.painter().galley(pos2(tools.left(), tools.center().y - why.size().y / 2.0), why, clean::QUIET);
         }
         if Admin::problem(&self.session).is_some() {
@@ -252,7 +253,7 @@ impl Playing {
             let mut end = title.right();
             if self.may_join(room, me, team) {
                 end = place(ui, title, Layout::right_to_left(Align::Center), |ui| {
-                    let join = word(ui, t("Unirme"), true, clean::text(15.0));
+                    let join = word(ui, t("Unirme"), true, clean::text(14.0));
                     if join.clicked() {
                         self.session.set_team(team);
                     }
@@ -284,7 +285,7 @@ impl Playing {
                 Errand::Leave | Errand::Exit => clean::BAD,
                 _ => clean::QUIET,
             };
-            let galley = painter.layout_no_wrap(item.text.into(), clean::text(15.5), Color32::PLACEHOLDER);
+            let galley = painter.layout_no_wrap(item.text.into(), clean::text(14.0), Color32::PLACEHOLDER);
             let (rect, response) = ui.allocate_exact_size(size(galley.size().x, 28.0), Sense::click());
             response.widget_info(|| WidgetInfo::labeled(Role::Button, item.enabled, item.text));
             if !item.enabled {
@@ -306,7 +307,7 @@ impl Playing {
                 ui.spacing_mut().item_spacing.x = 22.0;
                 for (i, (text, tip, order)) in Admin::match_orders(room, false).into_iter().enumerate() {
                     let pressed =
-                        if i == 0 { clean::primary(ui, text) } else { word(ui, text, true, clean::text(15.5)) };
+                        if i == 0 { clean::primary(ui, text) } else { word(ui, text, true, clean::text(14.0)) };
                     if pressed.on_hover_text(tip).clicked() {
                         self.session.command(&order);
                     }
@@ -322,7 +323,7 @@ impl Playing {
             let cell = |ui: &mut Ui, name: &str, content: &mut dyn FnMut(&mut Ui)| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing = size(12.0, 0.0);
-                    ui.label(RichText::new(name).font(clean::text(14.0)).color(clean::DIM));
+                    ui.label(RichText::new(name).font(clean::text(13.0)).color(clean::DIM));
                     content(ui);
                 });
             };
@@ -343,7 +344,7 @@ impl Playing {
                     let tools = if own { 65.0 } else { 0.0 } + if free { 60.0 } else { 0.0 };
                     let width = (ui.available_width() - keep - tools).max(40.0);
                     let name =
-                        clean::clipped(ui, maps::name(&room.stadium), clean::strong(16.5), Color32::WHITE, width);
+                        clean::clipped(ui, maps::name(&room.stadium), clean::strong(15.0), Color32::WHITE, width);
                     ui.label(name);
                     if free && link(ui, t("Elegir")).clicked() {
                         self.admin.pick_map();
@@ -375,168 +376,176 @@ impl Playing {
         items: &[Item],
         song: Option<&Song>,
     ) -> Option<Errand> {
-        let mut errand = None;
         let admin = room.player(me).is_some_and(|p| p.admin);
         let hosted = self.session.hosted().is_some();
-        let rect = Rect::from_center_size(area.center(), BOX.min(area.shrink(6.0).size()));
+        let trouble = hosted && Admin::problem(&self.session).is_some();
+        let why = if admin { None } else { Self::why_not(room) };
+        let extra = [song.is_some(), admin || why.is_some(), hosted, trouble].into_iter().filter(|more| *more).count();
+        let tall = BOX.y + LINE * extra as f32;
+        let rect = Rect::from_center_size(area.center(), size(BOX.x, tall).min(area.shrink(6.0).size()));
         ui.allocate_rect(rect, Sense::hover());
-        ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
-        let inner = rect.shrink2(size(14.0, 10.0));
+        theme::panel(ui.painter(), rect);
+        let inner = rect.shrink2(size(22.0, 0.0)).with_max_y(rect.bottom() - 18.0);
 
-        let title = inner.with_max_y(inner.top() + 28.0);
-        let count = room.players.len();
-        let detail = match &room.game {
-            Some(game) => tr!("Jugadores: {}, rojo {} - {} azul", count, game.red, game.blue),
-            None => tr!("Jugadores: {}", count),
-        };
-        let detail = clean::clipped(ui, detail, theme::bold(14.0), theme::QUIET, title.width() * 0.5);
-        let split = title.right() - detail.size().x;
-        let name =
-            clean::clipped(ui, readable(&self.name), theme::bold(19.0), theme::TEXT, split - 14.0 - title.left());
-        for (galley, x, color) in [(name, title.left(), theme::TEXT), (detail, split, theme::QUIET)] {
-            ui.painter().galley(pos2(x, title.center().y - galley.size().y / 2.0), galley, color);
-        }
-        let line = Rect::from_min_size(pos2(inner.left(), title.bottom() + 4.0), size(inner.width(), 3.0));
-        ui.painter().rect_filled(line, 0.0, theme::LINE);
+        let head = inner.with_max_y(inner.top() + 56.0);
+        let errand = self.classic_head(ui, head, items);
+        ui.painter().rect_filled(Rect::from_min_size(head.left_bottom(), size(inner.width(), 2.0)), 0.0, theme::LINE);
 
-        let mut body = inner.with_min_y(line.bottom() + 12.0);
+        let mut body = inner.with_min_y(head.bottom() + 16.0);
         if let Some(song) = song {
             place(ui, body.with_max_y(body.top() + 34.0), Layout::default(), |ui| view::strip(ui, song, &self.music));
-            body.min.y += 40.0;
+            body.min.y += LINE;
         }
-        let side = body.with_min_x(body.right() - SIDE);
-        self.classic_buttons(ui, room, admin, side, items, &mut errand);
-
-        let mut table = body.with_max_x(side.left() - 10.0);
+        let foot = body.with_min_y(body.bottom() - 40.0);
+        self.classic_foot(ui, room, admin, foot);
+        body.max.y = foot.top() - 18.0;
+        // Cada fila de abajo, de una en una hacia arriba.
+        let line = |body: &mut Rect| {
+            let line = body.with_min_y(body.bottom() - 28.0);
+            body.max.y -= LINE;
+            line
+        };
         if hosted {
-            let problem = Admin::problem(&self.session).is_some();
-            let split = table.bottom() - if problem { 68.0 } else { 34.0 };
-            place(ui, table.with_min_y(split + 6.0), Layout::default(), |ui| {
-                self.admin.show_problem(ui, &self.session);
-                self.admin.own_room(ui, &self.session);
-            });
-            table.max.y = split;
+            place(ui, line(&mut body), Layout::default(), |ui| self.admin.own_room(ui, &self.session));
         }
-        ui.painter().rect_filled(table, 0.0, theme::DARK);
-        let split = table.bottom() - 38.0;
-        ui.painter().hline(table.x_range(), split, (1.0, theme::RAISED));
-        self.classic_limits(ui, room, admin, table.with_min_y(split).shrink2(size(10.0, 4.0)));
-        table.max.y = split;
+        if trouble {
+            place(ui, line(&mut body), Layout::default(), |ui| self.admin.show_problem(ui, &self.session));
+        }
+        if admin {
+            let line = line(&mut body);
+            let mut left = line.left();
+            for (text, tip, orders) in Admin::team_orders(room, line.width() > 600.0) {
+                let spot = Rect::from_min_size(pos2(left, line.top()), size(theme::button_width(ui, text), 28.0));
+                left = spot.right() + 8.0;
+                if theme::button(ui, spot, text, theme::RAISED, true).on_hover_text(tip).clicked() {
+                    orders.iter().for_each(|order| self.session.command(order));
+                }
+            }
+        } else if let Some(why) = why {
+            let line = line(&mut body);
+            let why = clean::clipped(ui, why, egui::FontId::proportional(14.0), theme::QUIET, line.width());
+            ui.painter().galley(line.left_top() + size(0.0, 4.0), why, theme::QUIET);
+        }
 
-        let width = table.width() / 3.0;
+        let gap = 18.0;
+        let width = (body.width() - 2.0 * gap) / 3.0;
         for (i, (team, name)) in TEAMS.into_iter().enumerate() {
-            let left = table.left() + width * i as f32;
-            let column = Rect::from_x_y_ranges(left..=left + width, table.y_range());
-            let color = theme::team(team);
-            let head = column.with_max_y(column.top() + 28.0);
-            let mut end = head.right() - 10.0;
+            let left = body.left() + (width + gap) * i as f32;
+            let column = Rect::from_x_y_ranges(left..=left + width, body.y_range());
+            let color = match team {
+                Team::Red => Color32::from_rgb(0xff, 0x8a, 0x78),
+                Team::Blue => Color32::from_rgb(0x8f, 0xb8, 0xff),
+                Team::Spectators => theme::TEXT,
+            };
+            let head = column.with_max_y(column.top() + 26.0);
+            let mut end = head.right();
             if self.may_join(room, me, team) {
-                end = place(ui, head.shrink2(size(10.0, 0.0)), Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().button_padding = size(4.0, 0.0);
-                    let text = RichText::new(t("Unirme")).size(13.5).color(theme::QUIET);
-                    let join = ui.add(Button::new(text).frame_when_inactive(false));
-                    if join.clicked() {
+                let join = head.with_min_x(end - theme::button_width(ui, t("Unirme")) + 4.0);
+                end = join.left() - 8.0;
+                ui.push_id(i, |ui| {
+                    if theme::button(ui, join, t("Unirme"), theme::RAISED, true).clicked() {
                         self.session.set_team(team);
                     }
-                    join.rect.left() - 6.0
                 });
             }
             let text = format!("{} ({})", t(name), room.players.iter().filter(|p| p.team == team).count());
-            let galley = clean::clipped(ui, text, theme::bold(14.0), color, end - head.left() - 10.0);
-            ui.painter().galley(pos2(head.left() + 10.0, head.center().y - galley.size().y / 2.0), galley, color);
-            ui.painter().hline(head.x_range(), head.bottom() + 1.0, (2.0, color));
-            if i > 0 {
-                ui.painter().vline(head.left(), column.y_range(), (1.0, theme::RAISED.gamma_multiply(0.4)));
-            }
-            self.players(ui, room, me, team, column.with_min_y(head.bottom() + 2.0), 27.0, Menu::Classic);
+            let galley = clean::clipped(ui, text, theme::bold(15.0), color, end - head.left());
+            ui.painter().galley(pos2(head.left(), head.center().y - galley.size().y / 2.0), galley, color);
+            let list = column.with_min_y(head.bottom() + 8.0);
+            ui.painter().rect_filled(list, 5.0, theme::DARK);
+            self.players(ui, room, me, team, list, 30.0, Menu::Classic);
         }
         errand
     }
 
-    /// La columna de la derecha: la partida arriba y la sala abajo.
-    fn classic_buttons(
-        &mut self,
-        ui: &mut Ui,
-        room: &Room,
-        admin: bool,
-        rect: Rect,
-        items: &[Item],
-        errand: &mut Option<Errand>,
-    ) {
-        let (matches, teams) =
-            if admin { (Admin::match_orders(room, true), Admin::team_orders(room, true)) } else { Default::default() };
-        let count = (matches.len() + teams.len() + items.len() + usize::from(self.confirm_exit)) as f32;
-        // En ventanas bajas se encogen, para que quepan todos.
-        let height = ((rect.height() - 14.0) / (count * 1.2)).min(31.0);
-        let button = |ui: &mut Ui, enabled: bool, text: RichText, tip: &str| {
-            let button = Button::new(text).truncate();
-            let response = ui.add_enabled_ui(enabled, |ui| ui.add_sized([SIDE, height], button)).inner;
-            if tip.is_empty() { response } else { response.on_hover_text(tip) }.clicked()
-        };
-        let squeeze = |ui: &mut Ui| {
-            ui.spacing_mut().item_spacing.y = height / 5.0;
-            (ui.spacing_mut().button_padding.y, ui.spacing_mut().interact_size.y) = (0.0, height);
-        };
-        place(ui, rect, Layout::top_down(Align::Center), |ui| {
-            squeeze(ui);
-            for (text, tip, order) in &matches {
-                if button(ui, true, RichText::new(*text), tip) {
-                    self.session.command(order);
-                }
+    /// El nombre de la sala y lo que se hace con ella.
+    fn classic_head(&self, ui: &mut Ui, rect: Rect, items: &[Item]) -> Option<Errand> {
+        let mut errand = None;
+        let line = rect.shrink2(size(0.0, 12.0));
+        let mut right = line.right();
+        // Si no caben, se aprietan todos por igual, pero al nombre siempre le queda algo.
+        let widths: Vec<_> = items.iter().map(|item| theme::button_width(ui, item.text)).collect();
+        let free = line.width() - 8.0 * items.len() as f32 - 90.0;
+        let share = (free / widths.iter().sum::<f32>()).min(1.0);
+        for (item, wide) in items.iter().zip(widths).rev() {
+            let spot = Rect::from_min_max(pos2(right - wide * share, line.top()), pos2(right, line.bottom()));
+            right = spot.left() - 8.0;
+            let danger = matches!(item.errand, Errand::Leave | Errand::Exit);
+            let live = matches!(item.errand, Errand::Record) && self.session.health().recording;
+            let fill = if danger || live { theme::LEAVE } else { theme::RAISED };
+            let response = theme::button(ui, spot, item.text, fill, item.enabled);
+            let response = if item.tip.is_empty() { response } else { response.on_hover_text(item.tip) };
+            if response.clicked() {
+                errand = Some(item.errand);
             }
-            ui.add_space(8.0);
-            for (text, tip, orders) in &teams {
-                if button(ui, true, RichText::new(*text), tip) {
-                    orders.iter().for_each(|order| self.session.command(order));
-                }
-            }
-            if !admin && let Some(why) = Self::why_not(room) {
-                ui.weak(why);
-            }
-        });
-        place(ui, rect, Layout::bottom_up(Align::Center), |ui| {
-            squeeze(ui);
-            for item in items.iter().rev() {
-                let mut text = RichText::new(item.text);
-                if matches!(item.errand, Errand::Record) && self.session.health().recording {
-                    text = text.color(Color32::from_rgb(255, 130, 120));
-                }
-                if button(ui, item.enabled, text, item.tip) {
-                    *errand = Some(item.errand);
-                }
-            }
-            if self.confirm_exit {
-                ui.label(self.question());
-            }
-        });
+        }
+        let name = if self.confirm_exit { self.question().to_owned() } else { readable(&self.name) };
+        let name = clean::clipped(ui, name, theme::bold(18.0), theme::TEXT, right - 6.0 - rect.left());
+        ui.painter().galley(pos2(rect.left(), rect.center().y - name.size().y / 2.0), name, theme::TEXT);
+        errand
     }
 
-    fn classic_limits(&mut self, ui: &mut Ui, room: &Room, admin: bool, rect: Rect) {
+    /// Los límites, el estadio y la partida.
+    fn classic_foot(&mut self, ui: &mut Ui, room: &Room, admin: bool, rect: Rect) {
+        let mut right = rect.right();
+        let mut put = |ui: &mut Ui, text: &str, fill: Color32| {
+            let spot = rect.with_max_x(right).with_min_x(right - theme::button_width(ui, text) - 6.0);
+            right = spot.left() - 8.0;
+            theme::button(ui, spot, text, fill, true)
+        };
+        if room.game.is_some() && put(ui, t("Volver al partido"), theme::MAIN).on_hover_text("Esc").clicked() {
+            (self.menu, self.confirm_exit) = (false, false);
+        }
+        if admin {
+            let main = if room.game.is_some() { theme::RAISED } else { theme::MAIN };
+            for (text, tip, order) in Admin::match_orders(room, false).into_iter().rev() {
+                let response = put(ui, text, main);
+                let response = if tip.is_empty() { response } else { response.on_hover_text(tip) };
+                if response.clicked() {
+                    self.session.command(&order);
+                }
+            }
+        }
         let free = admin && room.game.is_none();
-        let wide = rect.width() > 600.0;
-        let mut save = false;
-        place(ui, rect, Layout::left_to_right(Align::Center), |ui| {
-            for (i, limit) in Admin::limits(room).into_iter().enumerate() {
-                // Los minutos ya lo dicen en su unidad.
-                if wide || i > 0 {
-                    ui.label(RichText::new(limit.name).color(theme::QUIET));
-                }
-                ui.add_enabled_ui(free, |ui| limit.combo(ui, &self.session));
-            }
-            if wide {
-                ui.label(RichText::new(t("Estadio")).color(theme::QUIET));
-            }
-            let own = room.stadium.builtin.is_none();
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if admin && ui.add_enabled(free, Button::new(t("Elegir"))).clicked() {
-                    self.admin.pick_map();
-                }
-                save = own && ui.button(t("Guardar")).on_hover_text(t("En tu carpeta de mapas")).clicked();
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let color = if own { theme::GOLD } else { theme::TEXT };
-                    ui.add(Label::new(RichText::new(maps::name(&room.stadium)).color(color)).truncate());
+        let small = egui::FontId::proportional(13.0);
+        let mut left = rect.left();
+        let title = |ui: &Ui, left: f32, name: &str| {
+            ui.painter().text(pos2(left, rect.top() - 1.0), Align2::LEFT_TOP, name, small.clone(), theme::QUIET).width()
+        };
+        let low = |left: f32, right: f32| Rect::from_min_max(pos2(left, rect.top() + 17.0), pos2(right, rect.bottom()));
+        for limit in Admin::limits(room) {
+            let mut wide = title(ui, left, limit.name);
+            if free {
+                place(ui, low(left, left + 110.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.spacing_mut().interact_size.y = 23.0;
+                    ui.spacing_mut().button_padding = size(8.0, 2.0);
+                    limit.combo(ui, &self.session);
                 });
-            });
+                wide = 104.0;
+            } else {
+                let text = limit.text(limit.now);
+                let at = low(left, left).left_center();
+                wide = wide.max(ui.painter().text(at, Align2::LEFT_CENTER, text, theme::bold(14.5), theme::TEXT).width());
+            }
+            left += wide + if rect.width() > 600.0 { 26.0 } else { 14.0 };
+        }
+        title(ui, left, t("Estadio"));
+        let own = room.stadium.builtin.is_none();
+        let mut save = false;
+        let spot = low(left, right - 10.0);
+        place(ui, spot, Layout::left_to_right(Align::Center), |ui| {
+            ui.spacing_mut().interact_size.y = 23.0;
+            ui.spacing_mut().button_padding = size(8.0, 2.0);
+            let color = if own { theme::GOLD } else { theme::TEXT };
+            let roomy = spot.width() > 190.0;
+            let kept = if roomy { 74.0 * (f32::from(u8::from(own)) + f32::from(u8::from(free))) } else { 0.0 };
+            let most = (spot.width() - kept).max(30.0);
+            let name = clean::clipped(ui, maps::name(&room.stadium), theme::bold(14.5), color, most);
+            ui.label(name);
+            if roomy && free && ui.button(t("Elegir")).clicked() {
+                self.admin.pick_map();
+            }
+            save = roomy && own && ui.button(t("Guardar")).on_hover_text(t("En tu carpeta de mapas")).clicked();
         });
         if save {
             self.save_map(room);
@@ -555,7 +564,11 @@ impl Playing {
         place(ui, rect, Layout::top_down(Align::Min), |ui| {
             ScrollArea::vertical().id_salt(team as u8).auto_shrink(false).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for player in room.players.iter().filter(|p| p.team == team) {
+                for (i, player) in room.players.iter().filter(|p| p.team == team).enumerate() {
+                    if menu == Menu::Classic {
+                        let line = Rect::from_min_size(ui.cursor().min, size(ui.available_width(), height));
+                        ui.painter().rect_filled(line, 0.0, theme::STRIPES[i % 2]);
+                    }
                     order = self.row(ui, player, me, admin, height, menu).or(order.take());
                 }
             });
@@ -619,7 +632,7 @@ impl Playing {
         }
         x += if modern { 30.0 } else { 28.0 };
         let (font, small, gold) = if modern {
-            (clean::strong(16.5), clean::text(14.5), clean::GOLD)
+            (clean::strong(15.0), clean::text(13.5), clean::GOLD)
         } else if own {
             (theme::bold(14.5), egui::FontId::proportional(13.0), theme::GOLD)
         } else {
@@ -645,17 +658,17 @@ impl Playing {
 
 /// Una palabra que se pulsa, a la altura de un texto normal.
 fn link(ui: &mut Ui, text: &str) -> Response {
-    let text = RichText::new(text).font(clean::text(15.0)).color(clean::QUIET);
+    let text = RichText::new(text).font(clean::text(14.0)).color(clean::QUIET);
     ui.add(Label::new(text).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Un valor que se puede cambiar, con su flecha. Devuelve dónde se pulsa, si se puede.
 fn value(ui: &mut Ui, text: &str, free: bool) -> Option<Response> {
     if !free {
-        ui.label(RichText::new(text).font(clean::strong(16.5)).color(Color32::WHITE));
+        ui.label(RichText::new(text).font(clean::strong(15.0)).color(Color32::WHITE));
         return None;
     }
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), clean::strong(16.5), Color32::WHITE);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), clean::strong(15.0), Color32::WHITE);
     let (rect, response) = ui.allocate_exact_size(galley.size() + size(18.0, 0.0), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, text));
     ui.painter().galley(rect.min, galley, Color32::WHITE);

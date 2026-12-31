@@ -25,12 +25,14 @@ use crate::{
 };
 
 pub const MAX_NUMBER: usize = 2;
+/// Las hechas por uno que se guardan.
+pub const MADE: usize = 12;
 /// Lo que ocupa el diseño dentro del disco. Lo de fuera es el borde, del color del equipo.
 pub const INNER: f32 = 0.84;
 /// Puntos de la textura por lado.
 const SIDE: usize = 256;
 /// Texturas hechas que se guardan. Al mover un color salen muchas.
-const KEPT: usize = 48;
+const KEPT: usize = 110;
 const MAX_FILE: u64 = 25 << 20;
 const MAX_SIDE: u32 = 8000;
 
@@ -167,6 +169,8 @@ impl Wear {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wardrobe {
     pub own: Option<Wear>,
+    /// Las que se ha hecho uno, la última primero.
+    pub made: Vec<Wear>,
     /// Vestir también a los demás, cada equipo con la suya.
     pub dress_teams: bool,
     pub teams: [Wear; 2],
@@ -180,6 +184,7 @@ impl Default for Wardrobe {
     fn default() -> Self {
         Self {
             own: None,
+            made: Vec::new(),
             dress_teams: false,
             teams: [Design::Stripes, Design::Wine].map(Wear::new),
             number: String::new(),
@@ -198,6 +203,8 @@ pub struct Worn<'a> {
 impl Wardrobe {
     pub fn read(value: &Value) -> Self {
         let mut all = Self { own: Wear::read(&value["propia"]), ..Self::default() };
+        let made = value["hechas"].as_array().into_iter().flatten();
+        all.made = made.filter_map(Wear::read).take(MADE).collect();
         for i in 0..2 {
             if let Some(wear) = Wear::read(&value["equipos"][i]) {
                 all.teams[i] = wear;
@@ -212,6 +219,7 @@ impl Wardrobe {
     pub fn write(&self) -> Value {
         json!({
             "propia": self.own.as_ref().map(Wear::write),
+            "hechas": self.made.iter().map(Wear::write).collect::<Vec<_>>(),
             "equipos": self.teams.iter().map(Wear::write).collect::<Vec<_>>(),
             "numero": self.number,
             "vestir_equipos": self.dress_teams,
@@ -326,7 +334,7 @@ pub fn face(painter: &Painter, wear: &Wear, gray: bool, place: impl Fn(Size) -> 
 
 /// Una ficha entera, para los menús y el aviso de gol.
 pub fn disc(painter: &Painter, center: Pos2, radius: f32, team: Color32, worn: &Worn, number: &Ink) {
-    let edge = egui::Stroke::new((radius * 0.08).max(1.5), Color32::from_rgb(0x0c, 0x0f, 0x0e));
+    let edge = egui::Stroke::new((radius * 0.045).max(1.0), Color32::from_rgb(0x0c, 0x0f, 0x0e));
     painter.circle_filled(center, radius, team);
     face(painter, worn.wear, false, |at| center + at * radius * INNER);
     painter.circle_stroke(center, radius, edge);

@@ -113,6 +113,8 @@ pub struct Settings {
     pub chat_sound: bool,
     pub mention_sound: bool,
     pub crowd_sound: bool,
+    /// Lo fuerte que se oye, aparte del volumen general.
+    pub crowd_volume: f32,
     pub kit: Kit,
     /// La cámara tiembla y la pantalla se ilumina con un gol.
     pub goal_effect: bool,
@@ -177,6 +179,7 @@ impl Default for Settings {
             chat_sound: true,
             mention_sound: true,
             crowd_sound: true,
+            crowd_volume: 0.7,
             kit: Kit::Modern,
             goal_effect: true,
             discord: true,
@@ -428,6 +431,7 @@ impl Settings {
         flag(&value["sonido_mencion"], &mut s.mention_sound);
         // Antes era "sonido_publico" y venía apagado para todos.
         flag(&value["publico"], &mut s.crowd_sound);
+        number(&value["volumen_publico"], &mut s.crowd_volume, &(0.0..=1.0));
         flag(&value["efecto_gol"], &mut s.goal_effect);
         flag(&value["discord"], &mut s.discord);
         flag(&value["avisar_versiones"], &mut s.updates);
@@ -545,6 +549,7 @@ impl Settings {
         put("sonido_chat", self.chat_sound.into());
         put("sonido_mencion", self.mention_sound.into());
         put("publico", self.crowd_sound.into());
+        put("volumen_publico", self.crowd_volume.into());
         put("efecto_gol", self.goal_effect.into());
         put("discord", self.discord.into());
         put("avisar_versiones", self.updates.into());
@@ -677,6 +682,7 @@ mod tests {
             volume: 0.25,
             chat_sound: false,
             crowd_sound: false,
+            crowd_volume: 0.4,
             kit: Kit::Original,
             goal_effect: false,
             discord: false,

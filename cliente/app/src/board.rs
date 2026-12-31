@@ -9,6 +9,7 @@ use egui::{
 use serde_json::{Value, json};
 
 use crate::{
+    bar,
     clean::{self, INK},
     lettering::Face,
     look::Rgb,
@@ -21,9 +22,6 @@ pub const NAMES: [&str; 2] = ["ROJ", "AZU"];
 /// Lo que se separa de los bordes.
 const MARGIN: f32 = 16.0;
 const TOP: f32 = 14.0;
-/// Lo que ocupa el botón Menú, arriba a la derecha.
-const MENU: f32 = 78.0;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Style {
     /// El de cada modo gráfico.
@@ -590,16 +588,17 @@ pub fn natural(style: Style) -> Size {
 
 /// Dónde va un marcador de ese tamaño y cuánto se agranda, sin salirse ni tapar el botón Menú.
 fn place(area: Rect, natural: Size, board: &Board) -> (Pos2, f32) {
+    let menu = bar::room(area.width());
     let free = match board.place {
-        Place::Center => area.width() - 2.0 * (MENU + MARGIN),
-        Place::Left | Place::Right => area.width() - MENU - 3.0 * MARGIN,
+        Place::Center => area.width() - 2.0 * (menu + MARGIN),
+        Place::Left | Place::Right => area.width() - menu - 3.0 * MARGIN,
     };
     let scale = board.size.min(free.max(40.0) / natural.x);
     let width = natural.x * scale;
     let left = match board.place {
         Place::Left => area.left() + MARGIN,
         Place::Center => area.center().x - width / 2.0,
-        Place::Right => area.right() - MENU - MARGIN - width,
+        Place::Right => area.right() - menu - MARGIN - width,
     };
     (pos2(left, area.top() + TOP), scale)
 }
@@ -871,7 +870,7 @@ mod tests {
     fn cabe_en_cualquier_ventana_sin_tapar_el_boton_del_menu() {
         for width in [640.0, 1280.0, 2560.0] {
             let area = Rect::from_min_size(pos2(5.0, 0.0), size(width, 400.0));
-            let menu = Rect::from_min_max(pos2(area.right() - MENU, 0.0), pos2(area.right(), 35.0));
+            let menu = Rect::from_min_max(pos2(area.right() - bar::room(width), 0.0), pos2(area.right(), 60.0));
             for (style, _, name) in STYLES {
                 for (place_, ..) in PLACES {
                     let board = Board { style, place: place_, size: 1.5, ..Board::default() };

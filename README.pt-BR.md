@@ -29,10 +29,13 @@
 - **Unreal Engine (opcional):** o Futebol 3D com jogadores, gramado, torcida e iluminação mais realistas.
 - **Análise:** estatísticas, mapa de calor, evolução e recomendações a partir das gravações.
 - **Gravação:** partidas completas, replay dos gols e clipes automáticos.
-- **Personalização:** 18 placares, skins, 41 comemorações, teclas e controle da música.
+- **Dois menus:** moderno e clássico, cada um com sua própria barra de partida para gravar, conversar, ajustar o som e abrir o menu.
+- **Personalização:** oficina de skins por camadas, editor de avatar, 32 rostos ajustáveis para o Futebol 3D, 18 placares, 41 comemorações, teclas e controle da música.
 - **Idiomas:** espanhol, inglês e português do Brasil.
 
 ![Uma partida](docs/imagenes/partida-pt.jpg)
+
+![Oficina de skins](docs/imagenes/taller-pt.jpg)
 
 ## Futebol 3D
 
@@ -46,7 +49,12 @@ Fica em **Jogar → Futebol 3D**. Para jogar com amigos é preciso a 1.4.0 ou po
 
 ![Futebol 3D com Unreal](docs/imagenes/unreal.jpg)
 
-Baixe `PdP-HaxApp-…-Unreal.zip`, descompacte a pasta inteira e escolha Unreal em **Opções → Desempenho → Motor gráfico**. Só muda o desenho: joga-se nas mesmas salas e com os mesmos ajustes. Se o motor não puder abrir, continua o de sempre.
+Há duas formas de instalar:
+
+- **Pelo aplicativo:** **Ajustes → Desempenho → Motor Unreal**. São analisados a placa de vídeo, a memória e o disco, o aplicativo indica se vale a pena instalar e em qual qualidade começar, e o download é verificado. Se for interrompido, continua de onde parou.
+- **Manualmente:** baixe `PdP-HaxApp-…-Unreal.zip` e descompacte a pasta inteira.
+
+O motor é escolhido em **Ajustes → Desempenho**. Só muda o desenho: joga-se nas mesmas salas e com os mesmos ajustes. Se o motor não puder abrir, continua o de sempre.
 
 | Qualidade | Memória da placa de vídeo |
 |---|---|
@@ -78,7 +86,7 @@ Os requisitos do Futebol 3D são estimativas a partir de medições próprias. *
 | `PdP-HaxApp-…-portable.zip` | Portátil: descompacte e abra `PdP HaxApp.exe`. |
 | `PdP-HaxApp-…-Unreal.zip` | Portátil com o motor Unreal. Cerca de 890 MB. |
 
-Todos estão na [página de downloads](../../releases/latest). O aplicativo avisa das versões novas e atualiza com um botão.
+Todos estão na [página de downloads](../../releases/latest). O aplicativo avisa das versões novas e atualiza com um botão. O motor Unreal pode ser adicionado depois, sem reinstalar.
 
 ### Aviso do Windows SmartScreen
 
@@ -125,7 +133,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Desenvolvimento
 
-Escrito em [Rust](https://rustup.rs). Este repositório contém o código aberto do cliente de HaxBall, atualizado para a versão 1.5.1. O **Futebol 3D**, o menu e os motores gráficos e estádios incorporados desde a 1.4.0 são de código fechado e são distribuídos somente nos downloads oficiais.
+Escrito em [Rust](https://rustup.rs). Este repositório contém o código aberto do cliente de HaxBall, atualizado para a versão 1.5.2. O **Futebol 3D**, o menu e os motores gráficos e estádios incorporados desde a 1.4.0 são de código fechado e são distribuídos somente nos downloads oficiais.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp
