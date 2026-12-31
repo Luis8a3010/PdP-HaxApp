@@ -17,7 +17,7 @@ use nucleo::{
     stadium::{Team, Vec2, vec2},
 };
 use red::{
-    glide::Glide,
+    lines,
     link::Monitor,
     session::{RoomId, Session},
     sync::Notice,
@@ -31,6 +31,7 @@ use crate::{
     board::Style as BoardStyle,
     camera::Camera,
     chat::{Chat, Entry, Style, mentions, readable},
+    classic::{self, Pressed},
     clean,
     crowd::Crowd,
     encore::{self, Encore, Keep, Place},
@@ -43,7 +44,7 @@ use crate::{
     hud::{self, Banner, Cheer, Quake},
     keys,
     lobby::address,
-    look::Mode,
+    look::{self, Mode},
     monitor,
     music::{
         Music, Song,
@@ -52,7 +53,7 @@ use crate::{
     options::Options,
     pilot::Pilot,
     recordings::{self, Saving},
-    settings::{self, CHAT_HEIGHT, Gameplay, Settings, ZOOM},
+    settings::{self, CHAT_HEIGHT, Settings, ZOOM},
     sound::{Audio, Sound},
     theme,
 };
@@ -75,6 +76,8 @@ pub struct Playing {
     quake: Option<Quake>,
     menu: bool,
     options: Option<Options>,
+    /// El volumen que había antes de silenciar con el botón.
+    loud: Option<f32>,
     confirm_exit: bool,
     banner: Option<Banner>,
     /// El gol que anuncia el marcador.
@@ -84,7 +87,6 @@ pub struct Playing {
     /// Hasta dónde baja el marcador.
     covered: f32,
     effects: Effects,
-    glide: Glide,
     /// Lo último que se cambió con una tecla.
     sight: Option<(String, Instant)>,
     /// La repetición del último gol.
@@ -94,7 +96,7 @@ pub struct Playing {
     /// Segundos de partida en la imagen anterior.
     time: f64,
     /// Lo que la sala sabe: si se escribe, si se graba sola, la extrapolación, a mano y automática.
-    told: (bool, bool, i32, bool, bool),
+    told: (bool, bool, i32),
     /// Se cerró el aviso de que la partida no coincide.
     ignored: bool,
     /// Se quiere salir y volver a entrar.
@@ -128,6 +130,7 @@ impl Playing {
             quake: None,
             menu: false,
             options: None,
+            loud: None,
             confirm_exit: false,
             banner: None,
             cheer: None,
@@ -135,12 +138,11 @@ impl Playing {
             toast: Toast::default(),
             covered: 0.0,
             effects: Effects::default(),
-            glide: Glide::default(),
             sight: None,
             encore: None,
             reel: false,
             time: 0.0,
-            told: (false, settings.record_matches, settings.extrapolation, false, false),
+            told: (false, settings.record_matches, settings.extrapolation),
             pilot: Pilot::default(),
             ignored: false,
             again: false,
@@ -156,7 +158,7 @@ impl Playing {
         self.announce();
         if let (Some(report), Some(folder)) = (self.session.take_report(), settings::folder()) {
             let health = self.session.health();
-            let ahead = if settings.is_automatic() { health.automatic as i32 } else { settings.extrapolation };
+            let ahead = settings.extrapolation;
             let text = format!("sala: {}, ping {:.0}, extrapolación {ahead}\n{report}", self.name, health.ping);
             // Si no se puede apuntar, no hay nada más que hacer.
             let _ = recordings::log(&folder, &text);
@@ -248,9 +250,15 @@ impl Playing {
         // Antes de dibujar el chat: el Esc que lo cierra no debe abrir también el menú.
         let was_typing = shared.typing.load(Ordering::Relaxed);
         shared.about_to_draw();
+        if settings.mode == Mode::Classic {
+            classic::prepare(ui.ctx(), &shared.originals);
+        }
         let Some((me, snapshot)) = self.session.snapshot() else { return false };
-        let smooth = settings.gameplay == Gameplay::Own;
-        let room = self.glide.show(snapshot, me, ui.input(|i| i.time) * 1000.0, smooth);
+        let sure = lines::Sure::new(snapshot.sure());
+        let mut room = snapshot.simulate();
+        if settings.true_out {
+            sure.hold(&mut room);
+        }
         if let Some(name) = &room.name {
             self.name = name.to_string();
         }
@@ -270,7 +278,7 @@ impl Playing {
             && !field::is_panel(&room);
         shared.steer(None, Some(if turns { self.effects.eighth() } else { 0 }));
         let link = self.session.monitor();
-        let health = self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0), &link);
+        let health = self.draw_health(ui, pos2(full.left() + 4.0, full.bottom() - 4.0), &link, settings);
         if health.clicked() {
             settings.monitor = !settings.monitor;
             if shared.trial.is_none() {
@@ -285,7 +293,19 @@ impl Playing {
             monitor::show(ui, pos2(full.left() + 4.0, bottom), &link, self.session.health().ping, own);
         }
         self.offer_return(ui, clear);
-        if !veiled && self.menu_button(ui, full) {
+        if !veiled && self.classic(settings) {
+            match classic::buttons(ui, settings.volume <= 0.0) {
+                Some(Pressed::Menu) => (self.menu, self.confirm_exit) = (!self.menu, false),
+                Some(Pressed::Options) => self.options = Some(Options::default()),
+                Some(Pressed::Sound) => {
+                    // Vuelve al volumen que tenía.
+                    let back = self.loud.take().unwrap_or(0.6);
+                    self.loud = (settings.volume > 0.0).then_some(settings.volume);
+                    settings.volume = if self.loud.is_some() { 0.0 } else { back };
+                }
+                None => {}
+            }
+        } else if !veiled && self.menu_button(ui, full) {
             (self.menu, self.confirm_exit) = (!self.menu, false);
         }
 
@@ -303,6 +323,7 @@ impl Playing {
         let builder = UiBuilder::new().max_rect(chat.shrink2(size(10.0, 6.0)));
         let letters = &settings.look().letters;
         self.chat.font = Some((letters.chat, letters.chat_size));
+        self.chat.classic = self.classic(settings);
         let entry = ui.scope_builder(builder, |ui| self.chat.show(ui, &mut typing, &names)).inner;
         if let Some(entry) = entry {
             self.run(entry, &room, me, settings);
@@ -364,8 +385,7 @@ impl Playing {
 
     /// Cuenta a la sala lo que ha cambiado aquí.
     fn tell(&mut self, typing: bool, settings: &Settings) {
-        let classic = settings.gameplay == Gameplay::Classic;
-        let now = (typing, settings.record_matches, settings.extrapolation, settings.is_automatic(), classic);
+        let now = (typing, settings.record_matches, settings.extrapolation);
         if now.0 != self.told.0 {
             self.session.typing(now.0);
         }
@@ -374,12 +394,6 @@ impl Playing {
         }
         if now.2 != self.told.2 {
             self.session.set_extrapolation(now.2);
-        }
-        if now.3 != self.told.3 {
-            self.session.set_automatic(now.3);
-        }
-        if now.4 != self.told.4 {
-            self.session.set_plain(now.4);
         }
         self.told = now;
     }
@@ -426,7 +440,7 @@ impl Playing {
                 settings.profile_mut().avatar = avatar.unwrap_or_default();
             }
             Entry::Extrapolation(ms) => {
-                (settings.extrapolation, settings.automatic) = (ms, false);
+                settings.extrapolation = ms;
                 self.chat.say(tr!("Extrapolación: {} ms", ms));
             }
             Entry::Explain(text) => self.chat.say(text),
@@ -495,8 +509,7 @@ impl Playing {
         let arena = mode == Mode::Experimental && settings.extra.stadium && !arena::broken();
         let whole = (arena && room.game.is_none()).then(|| arena::stroll(ui.input(|i| i.time)));
         let extra = arena.then_some(&settings.extra);
-        let snug = settings.gameplay == Gameplay::Classic;
-        let style = View { mode, look, wardrobe: &settings.wardrobe, extra, whole, snug };
+        let style = View { mode, look, wardrobe: &settings.wardrobe, extra, whole };
         self.encore.take_if(|encore| !encore.follow(room, seconds));
         match &mut self.encore {
             Some(encore) if encore.covers() => encore.draw_whole(&painter, clear, scale, me, seconds, &style),
@@ -546,18 +559,19 @@ impl Playing {
         self.time = game.time;
         // Con la sala abierta el rótulo quedaría detrás de ella.
         if game.pause > 0 && !self.menu {
-            hud::paused(&painter, clear, game.pause);
-        } else if !veiled && self.banner.as_ref().is_some_and(|banner| !banner.show(&painter, clear)) {
+            hud::paused(&painter, clear, game.pause, mode);
+        } else if !veiled && self.banner.as_ref().is_some_and(|banner| !banner.show(&painter, clear, mode)) {
             self.banner = None;
         }
     }
 
     /// Ping, imágenes por segundo y si se graba, en la esquina de abajo. Pulsarlo abre el monitor.
-    fn draw_health(&self, ui: &Ui, corner: egui::Pos2, link: &Monitor) -> egui::Response {
+    fn draw_health(&self, ui: &Ui, corner: egui::Pos2, link: &Monitor, settings: &Settings) -> egui::Response {
         let health = self.session.health();
         let fps = 1.0 / ui.input(|i| i.stable_dt).max(0.001);
         // El de siempre y el peor del último minuto.
         let worst = link.worst().unwrap_or(health.ping).max(health.ping);
+        let classic = self.classic(settings);
         let mut lines = vec![
             (tr!("Ping: {} - {}", format_args!("{:.0}", health.ping), format_args!("{:.0}", worst)), Color32::WHITE),
             (tr!("FPS: {}", format_args!("{:.0}", fps)), Color32::WHITE),
@@ -571,6 +585,11 @@ impl Playing {
         }
         if health.desynced {
             lines.insert(0, (t("Sin sincronía").into(), theme::BAD));
+        }
+        if classic {
+            let rect = classic::stats(ui.painter(), corner, &lines, link);
+            let sense = ui.interact(rect, ui.scope_id().with("medidas"), Sense::CLICK);
+            return sense.on_hover_text(t("Monitor de conexión"));
         }
         let area = size(SIDE - 12.0, 12.0 + 19.0 * lines.len() as f32 + monitor::BARS.y);
         let rect = Rect::from_min_size(corner - size(0.0, area.y), area);
@@ -603,6 +622,11 @@ impl Playing {
                 self.ignored = ui.button("×").on_hover_text(t("Seguir así")).clicked();
             });
         });
+    }
+
+    /// Se juega con el aspecto de HaxBall.
+    fn classic(&self, settings: &Settings) -> bool {
+        settings.mode == Mode::Classic
     }
 
     fn menu_button(&self, ui: &mut Ui, full: Rect) -> bool {
@@ -650,7 +674,8 @@ impl Playing {
             Notice::Fake(player) => self.effects.fake(*player),
             Notice::Goal { team, author } => {
                 self.effects.goal(*team);
-                if settings.goal_effect {
+                // El Clásico solo saca el rótulo, como HaxBall.
+                if settings.goal_effect && settings.mode != Mode::Classic {
                     self.quake = Some(Quake::new(team_color(settings.look(), *team)));
                 }
                 if settings.music.duck {
@@ -712,7 +737,7 @@ fn handle(ui: &mut Ui, chat: Rect, settings: &mut Settings) {
         settings.chat_height = height.clamp(*CHAT_HEIGHT.start(), *CHAT_HEIGHT.end());
     }
     let strong = response.hovered() || response.dragged();
-    let grip = Rect::from_center_size(chat.center_top() + size(0.0, 3.0), size(20.0, 4.0));
+    let grip = Rect::from_center_size(chat.center_top() + size(0.0, 2.5), size(20.0, 5.0));
     ui.painter().rect_filled(grip, 2.0, Color32::from_white_alpha(if strong { 130 } else { 50 }));
 }
 
@@ -756,7 +781,11 @@ fn banner(notice: &Notice, settings: &Settings) -> Option<Banner> {
     };
     Some(Banner::new(
         [first, if *team == Team::Red { t("rojo") } else { t("azul") }],
-        team_color(settings.look(), *team),
+        match team_color(settings.look(), *team) {
+            // HaxBall escribe los rótulos del azul en uno más vivo.
+            blue if settings.mode == Mode::Classic && blue == field::opaque(look::BLUE) => Color32::from_rgb(9, 139, 195),
+            color => color,
+        },
     ))
 }
 

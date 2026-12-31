@@ -16,16 +16,20 @@
 
 > **Unofficial** project, not affiliated with HaxBall or its author. It has no cheats and gives no advantage over other players.
 
+**Contents:** [Features](#features) · [3D football](#3d-football) · [Requirements](#requirements) · [Installation](#installation) · [Controls](#controls) · [Privacy and security](#privacy-and-security) · [Help](#help) · [Development](#development)
+
 ## Features
 
-- **Rooms:** join the same rooms as the website or create your own, with `.hbs` maps, password and admin tools.
+- **Rooms:** join the same rooms as the website and create your own, with `.hbs` maps, password and admin tools.
+- **Gameplay:** the same response as HaxBall, with adjustable extrapolation and a connection monitor.
+- **Real Soccer:** the ball is only shown out of play once the room confirms it, even with high extrapolation.
+- **Three graphics modes:** Classic, with the original look of HaxBall; Light, with flat colours; and Experimental, with depth and a 3D stadium.
+- **3D stadium:** ten grounds, players with shirt numbers, five cameras, a crowd with sound and five quality levels.
 - **3D football:** 4 on 4 matches with height, against the computer or with friends through a link.
-- **3D stadium:** ten grounds, figures with shirt numbers, five cameras, a crowd with sound and five quality levels.
-- **Unreal Engine (optional):** 3D football with more realistic players, grass, crowd and lights.
-- **Analysis:** stats, heatmap, progress and tips from your recordings.
+- **Unreal Engine (optional):** 3D football with more realistic players, grass, crowd and lighting.
+- **Analysis:** statistics, heatmap, progress and recommendations based on your recordings.
 - **Recording:** full matches, goal replays and automatic clips.
-- **Gameplay:** PdP, with smoothed movement, or Classic, with instant response.
-- **Customization:** three graphics modes, 18 scoreboards, skins, 41 celebrations, keys and music control.
+- **Customization:** 18 scoreboards, skins, 41 celebrations, keys and music control.
 - **Languages:** Spanish, English and Brazilian Portuguese.
 
 ![A match](docs/imagenes/partida-en.jpg)
@@ -101,7 +105,7 @@ Change them in **Settings → Keys**.
 ## Privacy and security
 
 - No ads and no usage statistics. Your recordings and analysis never leave your PC.
-- It connects to HaxBall's servers, the room host, `stun.l.google.com` to link both computers, and GitHub to look for new versions (can be turned off).
+- It connects to HaxBall's servers (rooms, sounds and Classic mode textures), the room host, `stun.l.google.com` to link both computers, and GitHub to look for new versions (can be turned off).
 - As on the HaxBall website, the room host can see your IP address.
 - Settings are stored in `%APPDATA%\haxball-cliente`, recordings in `Documents\HaxBall` and keys in the Windows Credential Manager. Uninstalling doesn't delete them.
 
@@ -121,7 +125,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Development
 
-Written in [Rust](https://rustup.rs). This repository contains the application's open source code, at version 1.3.0. **3D football** and what came later (menu, graphics engines and stadiums) are closed source and only come in the official downloads.
+Written in [Rust](https://rustup.rs). This repository contains the open source code of the HaxBall client, updated to version 1.5.1. **3D football**, the menu, and the graphics engines and stadiums added since 1.4.0 are closed source and are distributed only in the official downloads.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp

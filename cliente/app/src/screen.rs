@@ -123,9 +123,6 @@ impl Screen {
         };
         if let Some(trial) = screen.shared.trial.clone() {
             screen.settings.profile_mut().nick = "prueba".into();
-            if trial.classic {
-                screen.settings.gameplay = settings::Gameplay::Classic;
-            }
             if trial.create {
                 screen.settings.room_name = "Sala local".into();
                 screen.host(String::new());

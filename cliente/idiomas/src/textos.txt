@@ -1536,21 +1536,12 @@ Adianta o que você vê. Quanto mais alta, mais se adivinha. No chat: /extrapola
 Extrapolación
 Extrapolation
 Extrapolação
-Jugabilidad
-Gameplay
-Jogabilidade
-Clásica responde en el acto, como HaxBall. PdP suaviza los saltos y alarga un poco los pases
-Classic reacts instantly, like HaxBall. PdP smooths out jumps and holds passes a little longer
-A clássica responde na hora, como o HaxBall. A PdP suaviza os saltos e alonga um pouco os passes
-PdP
-PdP
-PdP
-Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba
-Kicks in when ping jumps, up to 200 ms. It replaces the one above
-Age quando o ping sobe de repente, até 200 ms. Substitui a de cima
-Extrapolación automática
-Automatic extrapolation
-Extrapolação automática
+Balón fuera solo si cuenta
+Ball out only when it counts
+Bola fora só quando vale
+En Real Soccer, el balón se ve pegado a la raya hasta que la sala lo da por salido
+In Real Soccer, the ball stays by the line until the room rules it out
+No Real Soccer, a bola fica junto à linha até a sala dar a saída
 Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping
 Ping, lost packets and drops in the last minute. You can also open it by clicking the ping
 Ping, pacotes perdidos e quedas do último minuto. Também abre clicando no ping

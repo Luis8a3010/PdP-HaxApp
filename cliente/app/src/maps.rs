@@ -72,7 +72,7 @@ impl Preview {
         let scale = fit(rect.width(), stadium.width).min(fit(rect.height(), stadium.height));
         let shot = field::Shot { camera: Vec2::default(), scale, clear: rect };
         let look = Look { arrows: false, ..Look::new(Mode::Classic) };
-        field::draw(&ui.painter_at(rect), &self.room, 0, &shot, Mode::Classic, &look, &Wardrobe::default(), &[], false);
+        field::draw(&ui.painter_at(rect), &self.room, 0, &shot, Mode::Classic, &look, &Wardrobe::default(), &[]);
     }
 }
 

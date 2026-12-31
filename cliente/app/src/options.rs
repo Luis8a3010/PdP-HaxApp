@@ -32,7 +32,7 @@ use crate::{
     originals::State,
     recordings,
     settings::{
-        self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, GAMEPLAYS, Gameplay, MAX_NICK, MENUS, Profile, RESOLUTION,
+        self, CHAT_HEIGHT, CHAT_OPACITY, FPS, FrameRate, MAX_NICK, MENUS, Profile, RESOLUTION,
         Settings,
     },
     sound::{Audio, KITS, Kit},
@@ -598,18 +598,13 @@ fn fact(ui: &mut Ui, name: &str, help: &str, value: &str, color: Color32) {
 }
 
 fn link(ui: &mut Ui, settings: &mut Settings) {
-    let help = t("Clásica responde en el acto, como HaxBall. PdP suaviza los saltos y alarga un poco los pases");
-    let gameplays = GAMEPLAYS.map(|(gameplay, _, name)| (gameplay, t(name)));
-    choice(ui, &mut settings.gameplay, &gameplays, t("Jugabilidad"), help);
     // Los negativos se quedan para el comando: en la barra solo estorban.
     let range = settings.extrapolation.min(0)..=*EXTRAPOLATION.end();
-    let automatic = settings.is_automatic();
     let bar = Slider::new(&mut settings.extrapolation, range).step_by(5.0).suffix(" ms");
     let help = t("Adelanta lo que ves. Cuanto más alta, más se adivina. En el chat: /extrapolation");
-    ui.add_enabled_ui(!automatic, |ui| slider(ui, bar, t("Extrapolación"), help));
-    let help = t("Actúa cuando el ping sube de golpe, hasta 200 ms. Sustituye a la de arriba");
-    let own = settings.gameplay == Gameplay::Own;
-    ui.add_enabled_ui(own, |ui| toggle(ui, &mut settings.automatic, t("Extrapolación automática"), help));
+    slider(ui, bar, t("Extrapolación"), help);
+    let help = t("En Real Soccer, el balón se ve pegado a la raya hasta que la sala lo da por salido");
+    toggle(ui, &mut settings.true_out, t("Balón fuera solo si cuenta"), help);
     let help = t("Ping, paquetes perdidos y cortes del último minuto. También se abre pulsando sobre el ping");
     toggle(ui, &mut settings.monitor, t("Monitor de conexión"), help);
     if action(ui, t("Registros"), t("Si algo falla, queda apuntado en tu PC"), t("Ver registros"))
@@ -641,7 +636,9 @@ fn game(ui: &mut Ui, settings: &mut Settings, shared: &Shared) {
     toggle(ui, &mut settings.record_matches, t("Grabar todas las partidas"), help);
     encore(ui, settings);
     let help = t("La cámara tiembla un poco y los bordes se iluminan con el color del equipo");
-    toggle(ui, &mut settings.goal_effect, t("Efecto al marcar"), help);
+    if settings.mode != Mode::Classic {
+        toggle(ui, &mut settings.goal_effect, t("Efecto al marcar"), help);
+    }
     let help = t("Tus amigos ven la sala, el mapa y el marcador. De una sala privada no se dice cuál es");
     toggle(ui, &mut settings.discord, t("Mostrar en Discord"), help);
     if action(ui, t("Grabaciones"), &recordings::folder().display().to_string(), t("Abrir carpeta")) {
@@ -759,6 +756,7 @@ fn graphics(ui: &mut Ui, settings: &mut Settings, reset: bool) {
         volume(ui, depth);
         arena(ui, settings);
     }
+    let classic = settings.mode == Mode::Classic;
     let look = settings.look_mut();
     let reds = [original.red, [0xb3, 0x27, 0x1f], [0xe0, 0x86, 0x2f], [0xc2, 0x41, 0x7c]];
     let blues = [original.blue, [0x1c, 0x35, 0x68], [0x2f, 0x9c, 0x9c], [0x7a, 0x63, 0xc9]];
@@ -779,8 +777,17 @@ fn graphics(ui: &mut Ui, settings: &mut Settings, reset: bool) {
         let ready = [[0x4f, 0x8a, 0x58], [0x71, 0x8c, 0x5a], [0x2f, 0x5b, 0x44], [0x3d, 0x5a, 0x80]];
         clean::color(ui, grass, &ready, t("Color del césped"));
     }
-    percent(ui, &mut look.stripes, 0.0..=1.0, t("Franjas del césped"), "");
-    if look.stripes > 0.0 {
+    if classic && look.grass.is_none() {
+        // Las franjas son las de la textura.
+        let mut striped = look.stripes > 0.0;
+        toggle(ui, &mut striped, t("Franjas del césped"), "");
+        if striped != (look.stripes > 0.0) {
+            look.stripes = if striped { 0.5 } else { 0.0 };
+        }
+    } else {
+        percent(ui, &mut look.stripes, 0.0..=1.0, t("Franjas del césped"), "");
+    }
+    if look.stripes > 0.0 && (!classic || look.grass.is_some()) {
         slider(ui, Slider::new(&mut look.stripe_width, STRIPE).fixed_decimals(0), t("Ancho de franja"), "");
     }
     percent(ui, &mut look.ring, 0.0..=1.0, t("Tu aro"), t("El que marca a tu jugador"));
@@ -941,14 +948,7 @@ impl Preview {
             &self.0,
             10,
             &shot,
-            &Style {
-                mode: settings.mode,
-                look,
-                wardrobe,
-                extra: None,
-                whole: None,
-                snug: settings.gameplay == Gameplay::Classic,
-            },
+            &Style { mode: settings.mode, look, wardrobe, extra: None, whole: None },
         );
         mask.round(&painter.with_clip_rect(rect.expand(1.0).intersect(ui.clip_rect())), rect, radius);
     }

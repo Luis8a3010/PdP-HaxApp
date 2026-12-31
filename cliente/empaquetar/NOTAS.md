@@ -1,26 +1,26 @@
 **Español**
 
-- **Unreal Engine, opcional:** el Fútbol 3D puede dibujarse con Unreal: jugadores, césped, público y luces más reales, de Mínima a Ultra. Va en una descarga aparte y se elige en Opciones → Rendimiento → Motor gráfico.
-- **Movimiento nuevo:** los jugadores corren, arrancan, frenan y conducen la pelota con una postura más natural.
-- **Tu jugador:** 38 diseños de camiseta con `/camiseta`, los colores de cada equipo con `/colors` y el texto de `/avatar` en la espalda.
-- **Salas propias:** entrar en una sala creada con esta versión es casi inmediato. Antes podía tardar varios segundos o fallar.
-- **Compatible con la 1.4.0:** se juega en las mismas salas, con o sin Unreal.
+- **Líneas en Real Soccer:** el balón solo se muestra fuera cuando la sala confirma la salida. Con extrapolación, antes podía verse cruzar la línea en jugadas que seguían en juego.
+- **Modo Clásico renovado:** césped, fichas, nombres, marcador, chat y rótulos reproducen el aspecto original de HaxBall.
+- **Jugabilidad unificada:** el control responde igual que en HaxBall. Se retira la opción PdP y su ajuste automático de la extrapolación.
+- **Ajustes del modo Clásico:** la primera vez que se abre esta versión en ese modo, sus colores, letras y marcador vuelven a los de serie. Se pueden personalizar de nuevo en Ajustes.
+- **Compatible con la 1.4.0 y la 1.5.0:** se juega en las mismas salas.
 
 **English**
 
-- **Unreal Engine, optional:** 3D football can be drawn with Unreal: more realistic players, grass, crowd and lights, from Minimum to Ultra. It is a separate download, selected in Options → Performance → Graphics engine.
-- **New movement:** players run, start, stop and dribble with a more natural posture.
-- **Your player:** 38 shirt designs with `/camiseta`, team colours with `/colors` and your `/avatar` text on the back.
-- **Your own rooms:** joining a room created with this version is almost instant. Before, it could take several seconds or fail.
-- **Compatible with 1.4.0:** play in the same rooms, with or without Unreal.
+- **Real Soccer lines:** the ball is only shown out of play once the room confirms it. With extrapolation, it could previously appear to cross the line while still in play.
+- **Renewed Classic mode:** grass, players, names, scoreboard, chat and banners reproduce the original look of HaxBall.
+- **Unified gameplay:** controls respond exactly as in HaxBall. The PdP option and its automatic extrapolation adjustment have been removed.
+- **Classic mode settings:** the first time this version opens in that mode, its colours, fonts and scoreboard return to their defaults. They can be customised again in Settings.
+- **Compatible with 1.4.0 and 1.5.0:** play in the same rooms.
 
 **Português (Brasil)**
 
-- **Unreal Engine, opcional:** o Futebol 3D pode ser desenhado com o Unreal: jogadores, gramado, torcida e luzes mais reais, de Mínima a Ultra. É um download à parte e se escolhe em Opções → Desempenho → Motor gráfico.
-- **Movimento novo:** os jogadores correm, arrancam, freiam e conduzem a bola com uma postura mais natural.
-- **Seu jogador:** 38 modelos de camisa com `/camiseta`, as cores de cada time com `/colors` e o texto de `/avatar` nas costas.
-- **Salas próprias:** entrar em uma sala criada com esta versão é quase imediato. Antes podia demorar vários segundos ou falhar.
-- **Compatível com a 1.4.0:** joga-se nas mesmas salas, com ou sem Unreal.
+- **Linhas no Real Soccer:** a bola só aparece fora quando a sala confirma a saída. Com extrapolação, antes ela podia parecer cruzar a linha em jogadas que continuavam valendo.
+- **Modo Clássico renovado:** gramado, jogadores, nomes, placar, chat e letreiros reproduzem a aparência original do HaxBall.
+- **Jogabilidade unificada:** o controle responde como no HaxBall. A opção PdP e seu ajuste automático da extrapolação foram retirados.
+- **Ajustes do modo Clássico:** na primeira vez que esta versão é aberta nesse modo, suas cores, letras e placar voltam ao padrão. É possível personalizá-los de novo em Ajustes.
+- **Compatível com a 1.4.0 e a 1.5.0:** joga-se nas mesmas salas.
 
 ### Requisitos · Requirements
 

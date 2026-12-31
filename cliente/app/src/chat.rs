@@ -50,15 +50,23 @@ struct Line {
 }
 
 impl Line {
-    fn job(&self, ui: &Ui, (face, points): (Face, f32)) -> LayoutJob {
+    fn job(&self, ui: &Ui, (face, points): (Face, f32), classic: bool) -> LayoutJob {
         let points = if self.style.small { points * 12.0 / 14.0 } else { points };
-        let font = if self.style.bold { theme::bold(points) } else { FontId::proportional(points) };
-        let font = face.font(ui.ctx(), points, font);
+        let font = match (self.style.bold, classic) {
+            (false, false) => FontId::proportional(points),
+            (true, false) => theme::bold(points),
+            (false, true) => theme::plain(points),
+            (true, true) => theme::plain_bold(points),
+        };
+        let font = if classic && face == Face::Usual { font } else { face.font(ui.ctx(), points, font) };
         let mut job = LayoutJob::default();
         let mut add = |piece: Range<usize>, link: bool| {
             let mut text = RichText::new(&self.text[piece]).font(font.clone()).color(self.color);
             if self.style.italic {
                 text = text.italics();
+            }
+            if classic {
+                text = text.line_height(Some((points * 1.3).round()));
             }
             if link {
                 text = text.color(ui.visuals().hyperlink_color).underline();
@@ -76,8 +84,8 @@ impl Line {
     }
 
     /// Se puede seleccionar con el ratón, y con el botón derecho se copia. Devuelve el enlace que se pulse.
-    fn show(&self, ui: &mut Ui, font: (Face, f32)) -> Option<String> {
-        let (corner, galley, response) = Label::new(self.job(ui, font)).wrap().layout_in_ui(ui);
+    fn show(&self, ui: &mut Ui, font: (Face, f32), classic: bool) -> Option<String> {
+        let (corner, galley, response) = Label::new(self.job(ui, font, classic)).wrap().layout_in_ui(ui);
         let over = |response: &Response| {
             let at = response.hover_pos()? - corner;
             let letter = galley.cursor_from_pos(at).index;
@@ -302,6 +310,8 @@ pub struct Chat {
     chosen: usize,
     /// La letra y su tamaño, si se han elegido.
     pub font: Option<(Face, f32)>,
+    /// Con las letras y los huecos de HaxBall.
+    pub classic: bool,
 }
 
 impl Chat {
@@ -348,7 +358,8 @@ impl Chat {
             let edit = TextEdit::singleline(&mut self.message)
                 .id(id)
                 .char_limit(MAX_CHAT)
-                .margin(Margin::symmetric(8, 1))
+                .margin(Margin::symmetric(8, i8::from(!self.classic)))
+                .font(if self.classic { theme::plain(14.0) } else { FontId::proportional(14.5) })
                 .align(egui::Align2::LEFT_CENTER)
                 // El tabulador completa nombres en vez de saltar a otro sitio.
                 .lock_focus(true)
@@ -406,7 +417,7 @@ impl Chat {
             for line in &self.lines {
                 ui.push_id(line.number, |ui| {
                     if !line.style.announcement {
-                        pressed = line.show(ui, font).or(pressed.take());
+                        pressed = line.show(ui, font, self.classic).or(pressed.take());
                         return;
                     }
                     let (left, width) = (ui.cursor().left(), ui.available_width() - 8.0);
@@ -415,7 +426,7 @@ impl Chat {
                         ui.add_space(8.0);
                         ui.vertical(|ui| {
                             ui.set_width(width);
-                            pressed = line.show(ui, font).or(pressed.take());
+                            pressed = line.show(ui, font, self.classic).or(pressed.take());
                         });
                     });
                     let bar = Rect::from_x_y_ranges(left..=left + 3.0, label.response.rect.y_range());

@@ -1,4 +1,4 @@
-//! Los sonidos de HaxBall. No van con el programa: se piden a su web cuando el jugador los quiere, como hace el
+//! Los sonidos y las texturas de HaxBall. No van con el programa: se piden a su web cuando el jugador los quiere, como hace el
 //! navegador al abrir el juego.
 
 use std::fmt;
@@ -17,6 +17,9 @@ const MAX_SOUND: usize = 8 << 20;
 pub const NAMES: [&str; 7] =
     ["kick.wav", "goal.wav", "chat.wav", "highlight.wav", "join.wav", "leave.wav", "crowd.ogg"];
 
+/// El suelo de las canchas y el globo de quien escribe.
+pub const PICTURES: [&str; 4] = ["grass.png", "concrete.png", "concrete2.png", "typing.png"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
     Unreachable,
@@ -33,12 +36,21 @@ impl fmt::Display for Problem {
     }
 }
 
-/// Los siete, en el orden de `NAMES`.
+/// Los siete sonidos, en el orden de `NAMES`.
 pub fn fetch() -> Result<Vec<Vec<u8>>, Problem> {
+    from_pack("sounds", &NAMES)
+}
+
+/// Las texturas, en el orden de `PICTURES`.
+pub fn fetch_pictures() -> Result<Vec<Vec<u8>>, Problem> {
+    from_pack("images", &PICTURES)
+}
+
+fn from_pack(folder: &str, names: &[&str]) -> Result<Vec<Vec<u8>>, Problem> {
     let page = get("play", MAX_PAGE)?;
     let pack = pack_of(&String::from_utf8_lossy(&page)).ok_or(Problem::Missing)?;
     let pack = get(&pack, MAX_PACK)?;
-    NAMES.iter().map(|name| unpack(&pack, &format!("sounds/{name}"))).collect::<Option<_>>().ok_or(Problem::Missing)
+    names.iter().map(|name| unpack(&pack, &format!("{folder}/{name}"))).collect::<Option<_>>().ok_or(Problem::Missing)
 }
 
 fn get(path: &str, max: u64) -> Result<Vec<u8>, Problem> {
@@ -165,5 +177,6 @@ mod tests {
             println!("{name}: {} bytes, {:?}", bytes.len(), bytes.get(..44.min(bytes.len())));
             assert!(bytes.starts_with(if name.ends_with("wav") { b"RIFF" } else { b"OggS" }));
         }
+        assert!(fetch_pictures().unwrap().iter().all(|bytes| bytes.starts_with(b"\x89PNG")));
     }
 }

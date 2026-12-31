@@ -2,7 +2,7 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use egui::{Color32, Painter, Pos2, Rect, Rgba, Shape, Stroke, StrokeKind, Vec2 as Size, pos2, vec2 as size};
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2 as Size, pos2, vec2 as size};
 use nucleo::{
     room::{Player, Room, TeamColors},
     stadium::{Background, Disc, Shape as Curve, Team, Vec2, vec2},
@@ -10,6 +10,7 @@ use nucleo::{
 
 use crate::{
     chat::readable,
+    classic,
     lettering::{write_name, write_number},
     look::{BLUE, Look, Mode, RED, Rgb},
     motion::{Rib, ribbons},
@@ -64,8 +65,8 @@ struct View<'a> {
     shot: &'a Shot,
     /// En pausa casi no hay color.
     gray: bool,
-    /// El borde de los discos, mitad dentro y mitad fuera, como en HaxBall.
-    snug: bool,
+    /// Con las medidas de HaxBall.
+    classic: bool,
 }
 
 impl View<'_> {
@@ -79,22 +80,17 @@ impl View<'_> {
     }
 
     fn tone(&self, color: Color32) -> Color32 {
-        if !self.gray {
-            return color;
-        }
-        let gray = Color32::from_gray((Rgba::from(color.to_opaque()).intensity().sqrt() * 255.0) as u8);
-        color.to_opaque().lerp_to_gamma(gray, 0.7).gamma_multiply_u8(color.a())
+        if self.gray { classic::dull(color) } else { color }
     }
 
     fn stroke(&self, width: f32, color: Color32) -> Stroke {
         Stroke::new((width * self.shot.scale).max(1.0), self.tone(color))
     }
 
-    /// El borde de un disco. `circle_stroke` lo pinta entero por fuera.
+    /// El borde de un disco, mitad dentro y mitad fuera, como en HaxBall. `circle_stroke` lo pinta por fuera.
     fn rim(&self, center: Pos2, radius: f32, color: Color32) {
         let stroke = self.stroke(2.0, color);
-        let inside = if self.snug { stroke.width / 2.0 } else { 0.0 };
-        self.painter.circle_stroke(center, (radius - inside).max(0.0), stroke);
+        self.painter.circle_stroke(center, (radius - stroke.width / 2.0).max(0.0), stroke);
     }
 
     fn disc(&self, center: Pos2, radius: f32, color: Color32) {
@@ -113,10 +109,10 @@ pub fn draw(
     look: &Look,
     wardrobe: &Wardrobe,
     wakes: &[Vec<Rib>],
-    snug: bool,
 ) {
     let rect = painter.clip_rect();
-    let view = View { painter, shot, snug, gray: room.game.as_ref().is_some_and(|g| g.pause > 0) };
+    let gray = room.game.as_ref().is_some_and(|g| g.pause > 0);
+    let view = View { painter, shot, gray, classic: mode == Mode::Classic };
     ground(&view, rect, &room.stadium.background, mode, look);
     for segment in room.stadium.segments.iter().filter(|s| s.visible) {
         let stroke = view.stroke(3.0, rgb(segment.color));
@@ -146,7 +142,14 @@ pub fn draw(
         }
     }
     for (disc, player) in players().filter(|(d, _)| visible(&view, rect, d)) {
+        if player.typing && look.typing && view.classic && !classic::bubble(painter, view.at(disc.pos), shot.scale) {
+            bubble(&view, view.at(disc.pos) - size(0.0, view.len(28.0)));
+        }
         draw_name(&view, disc, player, player.id == me, look);
+    }
+    if view.classic && let Some((disc, _)) = players().find(|(_, player)| player.id == me) {
+        // Siempre del mismo tamaño, mida lo que mida la ficha.
+        ring(&view, view.at(disc.pos), 23.5, look);
     }
     if !wakes.is_empty() {
         let flat = |at: Size| vec2(f64::from(at.x), f64::from(at.y));
@@ -197,7 +200,15 @@ fn colors(background: &Background, mode: Mode, look: &Look) -> Colors {
 fn ground(view: &View, rect: Rect, background: &Background, mode: Mode, look: &Look) {
     let Colors { around, ground, lines } = colors(background, mode, look);
     let painter = view.painter;
+    let paint = if view.classic && look.grass.is_none() { classic::paint(painter.ctx()) } else { None };
+    let origin = view.at(Vec2::default());
+    let pave = |area: Rect, corner: f32, pair| {
+        classic::pave(painter, area, corner, origin, view.shot.scale, pair, view.gray);
+    };
     painter.rect_filled(rect, 0.0, view.tone(around));
+    if let (Some(paint), 2) = (&paint, background.kind) {
+        pave(rect, 0.0, &paint.yard);
+    }
     if !matches!(background.kind, 1 | 2) || background.width <= 0.0 || background.height <= 0.0 {
         return;
     }
@@ -206,8 +217,12 @@ fn ground(view: &View, rect: Rect, background: &Background, mode: Mode, look: &L
     let field = Rect::from_center_size(center, half * 2.0);
     let corner = view.len(background.corner_radius).clamp(0.0, 255.0);
     let line = view.stroke(3.0, lines);
-    painter.rect_filled(field, corner, view.tone(ground));
-    if background.kind == 1 && look.stripes > 0.0 {
+    let tiles = paint.as_ref().filter(|_| background.kind == 2 || look.stripes > 0.0);
+    match tiles {
+        Some(paint) => pave(field, corner, if background.kind == 1 { &paint.grass } else { &paint.rink }),
+        None => _ = painter.rect_filled(field, corner, view.tone(ground)),
+    }
+    if background.kind == 1 && look.stripes > 0.0 && tiles.is_none() {
         let color = view.tone(Color32::from_white_alpha((look.stripes * 28.0) as u8));
         let step = look.stripe_width * view.shot.scale;
         for stripe in stripes(&outline(field, corner, rect), center, step, size(1.0, 1.0)) {
@@ -348,6 +363,10 @@ fn draw_name(view: &View, disc: &Disc, player: &Player, own: bool, look: &Look) 
         && look.names
         && (look.own_name || !own)
     {
+        if view.classic {
+            let color = look.letters.name_color(team_color(look, player.team));
+            return classic::name(view.painter, center, view.shot.scale, &readable(&name.to_string()), look, color);
+        }
         let points = (look.name_size * view.shot.scale).clamp(9.0, 40.0);
         let below = center + size(0.0, view.len(disc.radius) + view.len(4.0));
         let color = look.letters.name_color(team_color(look, player.team));
@@ -428,11 +447,13 @@ fn draw_player(
 ) {
     let (center, radius) = (view.at(disc.pos), view.len(disc.radius));
     let painter = view.painter;
-    if own && look.ring > 0.0 {
-        let color = Color32::from_white_alpha((look.ring * 255.0) as u8);
-        painter.circle_stroke(center, radius + view.len(10.0), view.stroke(3.0, color));
+    if own && !view.classic {
+        ring(view, center, disc.radius as f32 + 10.0, look);
     }
-    let outfit = outfit(player, colors, own, look, wardrobe);
+    let mut outfit = outfit(player, colors, own, look, wardrobe);
+    if view.classic {
+        outfit.text = view.tone(outfit.text);
+    }
     match (&outfit.worn, outfit.kit) {
         (None, Some(team)) => kit(view, center, radius, team),
         _ => view.disc(center, radius, outfit.base),
@@ -440,12 +461,22 @@ fn draw_player(
     if let Some(worn) = &outfit.worn {
         skin::face(painter, worn.wear, view.gray, |at| center + at * radius * skin::INNER);
     }
-    let edge = if player.kicking && !view.gray { Color32::WHITE } else { Color32::BLACK };
+    // Blanco mientras puede dar; tras patear, la sala le hace esperar un momento.
+    let ready = player.kick_cooldown <= 0 && player.kick_allowance >= 0;
+    let edge = if player.kicking && ready && (view.classic || !view.gray) { Color32::WHITE } else { Color32::BLACK };
+    // En el Clásico las letras pierden color como lo demás: las blancas se quedan blancas.
+    outfit.write(painter, center, radius, look, view.gray && !view.classic);
     view.rim(center, radius, edge);
-
-    outfit.write(painter, center, radius, look, view.gray);
-    if player.typing && look.typing {
+    if player.typing && look.typing && !view.classic {
         bubble(view, center - size(0.0, radius + view.len(16.0)));
+    }
+}
+
+/// El aro que marca a tu jugador, de ese radio por dentro.
+fn ring(view: &View, center: Pos2, radius: f32, look: &Look) {
+    if look.ring > 0.0 {
+        let color = Color32::from_white_alpha((look.ring * 255.0) as u8);
+        view.painter.circle_stroke(center, radius * view.shot.scale, view.stroke(3.0, color));
     }
 }
 
@@ -455,11 +486,13 @@ fn plain(kit: &TeamColors, team: Team, look: &Look) -> bool {
     !look.room_colors || kit.stripes.is_empty() || matches!(kit.stripes[..], [one] if rgb(one) == usual)
 }
 
-/// Lo que lleva escrito el disco. Sin avatar, su número: en una sala que lleva días abierta tiene
-/// cuatro cifras, y en el disco solo caben dos.
+/// Lo que lleva escrito el disco. Sin avatar, el orden en su equipo, como en HaxBall. Si aún no lo tiene, su
+/// número: en una sala que lleva días abierta tiene cuatro cifras, y en el disco solo caben dos.
 fn avatar(player: &Player, look: &Look) -> String {
     let avatar = player.room_avatar.as_ref().or(player.avatar.as_ref()).map(ToString::to_string);
-    avatar.filter(|a| look.avatars && !a.trim().is_empty()).unwrap_or_else(|| (player.id % 100).to_string())
+    avatar.filter(|a| look.avatars && !a.trim().is_empty()).unwrap_or_else(|| {
+        if player.spawn > 0 { player.spawn.to_string() } else { (player.id % 100).to_string() }
+    })
 }
 
 /// El globo de quien está escribiendo.
@@ -526,6 +559,8 @@ mod tests {
         assert_eq!(avatar(&player, &look), "56");
         player.id = 7;
         assert_eq!(avatar(&player, &look), "7");
+        player.spawn = 3;
+        assert_eq!(avatar(&player, &look), "3");
         player.avatar = Some("GK".into());
         assert_eq!(avatar(&player, &look), "GK");
     }
@@ -552,18 +587,15 @@ mod tests {
     fn el_borde_ajustado_ocupa_mitad_dentro_y_mitad_fuera() {
         let clear = Rect::from_min_size(pos2(0.0, 0.0), size(1000.0, 1000.0));
         let shot = Shot { camera: Vec2::default(), scale: 1.0, clear };
-        for (snug, inner) in [(false, 420.0), (true, 419.0)] {
-            let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
-            let mut output = egui::Context::default().run_ui(input, |ui| {
-                let look = Look::new(Mode::Classic);
-                draw(ui.painter(), &signal(), 0, &shot, Mode::Classic, &look, &Wardrobe::default(), &[], snug);
-            });
-            output.textures_delta.clear();
-            let found = output.shapes.iter().any(|shape| {
-                matches!(&shape.shape, Shape::Circle(c) if c.radius == inner && c.stroke == Stroke::new(2.0, Color32::BLACK))
-            });
-            assert!(found, "{snug}");
-        }
+        let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
+        let mut output = egui::Context::default().run_ui(input, |ui| {
+            let look = Look::new(Mode::Classic);
+            draw(ui.painter(), &signal(), 0, &shot, Mode::Classic, &look, &Wardrobe::default(), &[]);
+        });
+        output.textures_delta.clear();
+        assert!(output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, Shape::Circle(c) if c.radius == 419.0 && c.stroke == Stroke::new(2.0, Color32::BLACK))
+        }));
     }
 
     #[test]
@@ -574,11 +606,11 @@ mod tests {
         for mode in [Mode::Classic, Mode::Light] {
             let input = egui::RawInput { screen_rect: Some(clear), ..Default::default() };
             let mut output = egui::Context::default().run_ui(input, |ui| {
-                draw(ui.painter(), &room, 0, &shot, mode, &Look::new(mode), &Wardrobe::default(), &[], false);
+                draw(ui.painter(), &room, 0, &shot, mode, &Look::new(mode), &Wardrobe::default(), &[]);
             });
             output.textures_delta.clear();
             let signal = output.shapes.iter().find_map(|shape| match &shape.shape {
-                Shape::Circle(circle) if circle.radius == 420.0 => Some(circle),
+                Shape::Circle(circle) if circle.radius == 419.0 => Some(circle),
                 _ => None,
             });
             let signal = signal.expect("no se dibuja");

@@ -227,9 +227,6 @@ pub struct Health {
     pub recording: bool,
     /// Milisegundos sin noticias de la partida.
     pub waited: f64,
-    /// Lo que adelanta sola la extrapolación automática, y lo que fallan las teclas, en milisegundos.
-    pub automatic: f64,
-    pub missed: f64,
 }
 
 impl Session {
@@ -337,14 +334,6 @@ impl Session {
         self.timeline(|t| t.set_extrapolation(ms));
     }
 
-    pub fn set_plain(&self, wanted: bool) {
-        self.timeline(|t| t.set_plain(wanted));
-    }
-
-    pub fn set_automatic(&self, wanted: bool) {
-        self.timeline(|t| t.set_automatic(wanted));
-    }
-
     pub fn start_recording(&self) {
         self.timeline(Timeline::start_recording);
     }
@@ -418,8 +407,6 @@ impl Session {
             checks: t.checks(),
             recording: t.recording(),
             waited: t.waited(self.shared.now()),
-            automatic: t.lateness().0,
-            missed: t.lateness().1,
         })
     }
 }

@@ -16,16 +16,20 @@
 
 > Projeto **não oficial**, sem relação com o HaxBall nem com seu autor. Não tem trapaças nem vantagens sobre outros jogadores.
 
+**Conteúdo:** [Recursos](#recursos) · [Futebol 3D](#futebol-3d) · [Requisitos](#requisitos) · [Instalação](#instalação) · [Controles](#controles) · [Privacidade e segurança](#privacidade-e-segurança) · [Ajuda](#ajuda) · [Desenvolvimento](#desenvolvimento)
+
 ## Recursos
 
-- **Salas:** entre nas mesmas salas do site ou crie a sua, com mapas `.hbs`, senha e administração.
-- **Futebol 3D:** partidas de 4 contra 4 com altura, contra o programa ou com amigos por link.
-- **Estádio em 3D:** dez estádios, bonecos com número, cinco câmeras, torcida com som e cinco níveis de qualidade.
-- **Unreal Engine (opcional):** o Futebol 3D com jogadores, gramado, torcida e luzes mais reais.
-- **Análise:** estatísticas, mapa de calor, evolução e dicas a partir das suas gravações.
+- **Salas:** acesso às mesmas salas do site e criação de salas próprias, com mapas `.hbs`, senha e ferramentas de administração.
+- **Jogabilidade:** a mesma resposta do HaxBall, com extrapolação configurável e monitor de conexão.
+- **Real Soccer:** a bola só aparece fora quando a sala confirma a saída, mesmo com extrapolação alta.
+- **Três modos gráficos:** Clássico, com a aparência original do HaxBall; Leve, de cores lisas, e Experimental, com volume e estádio em 3D.
+- **Estádio em 3D:** dez estádios, jogadores com número, cinco câmeras, torcida com som e cinco níveis de qualidade.
+- **Futebol 3D:** partidas de 4 contra 4 com altura, contra o programa ou com amigos por meio de um link.
+- **Unreal Engine (opcional):** o Futebol 3D com jogadores, gramado, torcida e iluminação mais realistas.
+- **Análise:** estatísticas, mapa de calor, evolução e recomendações a partir das gravações.
 - **Gravação:** partidas completas, replay dos gols e clipes automáticos.
-- **Jogabilidade:** PdP, com movimento suavizado, ou Clássica, de resposta imediata.
-- **Personalização:** três modos gráficos, 18 placares, skins, 41 comemorações, teclas e controle da música.
+- **Personalização:** 18 placares, skins, 41 comemorações, teclas e controle da música.
 - **Idiomas:** espanhol, inglês e português do Brasil.
 
 ![Uma partida](docs/imagenes/partida-pt.jpg)
@@ -101,7 +105,7 @@ Mude em **Ajustes → Teclas**.
 ## Privacidade e segurança
 
 - Sem anúncios nem estatísticas de uso. Suas gravações e análises não saem do seu PC.
-- Conecta-se aos servidores do HaxBall, ao anfitrião da sala, a `stun.l.google.com` para ligar os dois computadores e ao GitHub para procurar versões novas (dá para desativar).
+- Conecta-se aos servidores do HaxBall (salas, sons e texturas do modo Clássico), ao anfitrião da sala, a `stun.l.google.com` para ligar os dois computadores e ao GitHub para procurar versões novas (dá para desativar).
 - Como no site do HaxBall, o anfitrião da sala pode ver seu endereço IP.
 - Os ajustes ficam em `%APPDATA%\haxball-cliente`, as gravações em `Documentos\HaxBall` e as chaves no Gerenciador de Credenciais do Windows. Ao desinstalar, não são apagados.
 
@@ -121,7 +125,7 @@ Get-FileHash .\PdP-HaxApp-*
 
 ## Desenvolvimento
 
-Escrito em [Rust](https://rustup.rs). Este repositório contém o código aberto do aplicativo, na versão 1.3.0. O **Futebol 3D** e as novidades posteriores (menu, motores gráficos e estádios) são de código fechado e só vêm nos downloads oficiais.
+Escrito em [Rust](https://rustup.rs). Este repositório contém o código aberto do cliente de HaxBall, atualizado para a versão 1.5.1. O **Futebol 3D**, o menu e os motores gráficos e estádios incorporados desde a 1.4.0 são de código fechado e são distribuídos somente nos downloads oficiais.
 
 ```powershell
 cargo run --release --manifest-path cliente/Cargo.toml --bin pdp-haxapp

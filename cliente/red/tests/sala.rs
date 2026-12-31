@@ -250,38 +250,3 @@ fn el_monitor_mide_el_retraso_la_perdida_y_los_cortes() {
         assert!((6..=11).contains(&cut.cuts.len()) && cut.cut_time() > 6000.0);
     });
 }
-
-/// Con un ping que va y viene, las teclas cuentan más cerca de donde se vieron. Con pérdidas sueltas no
-/// hace nada: adelantarse por unas pocas empeoraría las demás.
-#[test]
-#[ignore = "necesita Node y npm install"]
-fn la_extrapolacion_automatica_sigue_al_ping_y_no_a_las_perdidas() {
-    let measure = |options: &[&str], automatic: bool| {
-        let host = Host::start(options);
-        let session = host.join("salalocal01", None, Identity::generate());
-        wait(&session, "jugar", |s| *s == Status::Playing);
-        session.set_automatic(automatic);
-        let (start, mut seed) = (Instant::now(), 11u32);
-        let (mut missed, mut most, mut times) = (0.0, 0f64, 0.0);
-        while start.elapsed() < Duration::from_secs(34) {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            session.set_input((seed >> 8) as i32 & 15);
-            thread::sleep(Duration::from_millis(230));
-            let health = session.health();
-            (missed, most, times) = (missed + health.missed, most.max(health.automatic), times + 1.0);
-        }
-        (missed / times, most)
-    };
-    let changing: &[&str] = &["--retraso", "30", "--saltos", "70"];
-    let steady: &[&str] = &["--retraso", "20"];
-    thread::scope(|scope| {
-        let run = |options, on| [(); 3].map(|()| scope.spawn(move || measure(options, on)));
-        let [off, on, calm] = [run(changing, false), run(changing, true), run(steady, true)]
-            .map(|runs| runs.map(|run| run.join().unwrap()));
-        println!("(fallo, adelanto) en ms. Sin: {off:.0?}. Con: {on:.0?}. Red estable: {calm:.0?}");
-        let mean = |runs: [(f64, f64); 3]| runs.iter().map(|run| run.0).sum::<f64>() / 3.0;
-        assert!(mean(on) < mean(off));
-        assert!(on.iter().all(|run| run.1 > 15.0) && off.iter().all(|run| run.1 == 0.0));
-        assert!(calm.iter().all(|run| run.1 < 10.0));
-    });
-}

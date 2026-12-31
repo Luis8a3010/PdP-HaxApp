@@ -523,7 +523,6 @@ mod tests {
 
     use super::*;
     use crate::{
-        glide::Glide,
         identity::Identity,
         sync::{self, Failure, Notice, Timeline, Welcome},
     };
@@ -683,7 +682,7 @@ mod tests {
     }
 
     /// Una pelota rueda hacia un jugador quieto, que toca la tecla cuando la ve en el pie. Devuelve si sale.
-    fn first_touch(extrapolation: i32, held: f64, plain: bool) -> bool {
+    fn first_touch(extrapolation: i32, held: f64) -> bool {
         let mut world = World::new(60.0);
         world.enter(1);
         world.command(OWN, &Action::SetTeam { player: 1, team: Team::Red });
@@ -697,7 +696,6 @@ mod tests {
         world.host.command(&place(1, true, [-200.0, 0.0, 0.0, 0.0]));
         world.host.command(&place(0, false, [0.0, 0.0, -4.0, 0.0]));
         world.timeline(1).set_extrapolation(extrapolation);
-        world.timeline(1).set_plain(plain);
         // Más separada, la patada no llega.
         let gap = |room: &Room| {
             let discs = &room.game.as_ref().unwrap().discs;
@@ -719,57 +717,11 @@ mod tests {
     }
 
     #[test]
-    fn como_en_haxball_un_toque_corto_finge_y_un_pase_sale() {
-        // (extrapolación, lo que dura el toque, si sale)
-        let touches = [(0, 60.0, true), (100, 60.0, false), (100, 120.0, true), (150, 90.0, false), (150, 130.0, true)];
-        for (extrapolation, held, leaves) in touches {
-            assert_eq!(first_touch(extrapolation, held, false), leaves, "{extrapolation} ms, {held} ms");
-        }
-    }
-
-    #[test]
-    fn en_la_clasica_la_patada_dura_lo_que_se_pulsa() {
-        // Los dos primeros salen con la ayuda, y aquí no.
+    fn la_patada_dura_lo_que_se_pulsa() {
         let touches = [(100, 90.0, false), (150, 130.0, false), (0, 60.0, true), (150, 170.0, true)];
         for (extrapolation, held, leaves) in touches {
-            assert_eq!(first_touch(extrapolation, held, true), leaves, "{extrapolation} ms, {held} ms");
+            assert_eq!(first_touch(extrapolation, held), leaves, "{extrapolation} ms, {held} ms");
         }
-    }
-
-    /// Milisegundos que tarda en verse casi todo lo que cambia al echar a andar, dibujando a 200 FPS.
-    fn answer(smooth: bool) -> f64 {
-        let mut world = World::new(40.0);
-        world.enter(1);
-        world.command(OWN, &Action::SetTeam { player: 1, team: Team::Red });
-        world.command(OWN, &Action::StartGame);
-        world.run(1000.0);
-        world.timeline(1).set_extrapolation(180);
-        let mut glide = Glide::default();
-        let place = |room: &Room| room.game.as_ref().unwrap().discs[room.player(1).unwrap().disc.unwrap()].pos;
-        for _ in 0..20 {
-            world.run(5.0);
-            let now = world.now;
-            glide.show(world.timeline(1).snapshot(now), 1, now, smooth);
-        }
-        world.command(1, &Action::Input(input::RIGHT));
-        let start = world.now;
-        loop {
-            let now = world.now;
-            let exact = place(&world.timeline(1).snapshot(now).simulate());
-            let shown = place(&glide.show(world.timeline(1).snapshot(now), 1, now, smooth));
-            if (exact.x - shown.x).abs() < 0.25 {
-                return now - start;
-            }
-            world.run(5.0);
-        }
-    }
-
-    #[test]
-    fn en_la_clasica_se_responde_en_el_acto() {
-        assert_eq!(answer(false), 0.0);
-        let smooth = answer(true);
-        println!("suavizada: {smooth} ms");
-        assert!(smooth > 20.0, "{smooth}");
     }
 
     #[test]

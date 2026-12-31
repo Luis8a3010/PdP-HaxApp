@@ -106,6 +106,19 @@ pub fn bold(points: f32) -> FontId {
     FontId::new(points, FontFamily::Name("negrita".into()))
 }
 
+/// Las letras de HaxBall: la del chat, su negrita y la de los nombres.
+pub fn plain(points: f32) -> FontId {
+    FontId::new(points, FontFamily::Name(clean::PLAIN.into()))
+}
+
+pub fn plain_bold(points: f32) -> FontId {
+    FontId::new(points, FontFamily::Name(clean::PLAIN_BOLD.into()))
+}
+
+pub fn arial(points: f32) -> FontId {
+    FontId::new(points, FontFamily::Name("arial".into()))
+}
+
 /// El tamaño de las banderas de las listas.
 pub fn flag() -> FontId {
     FontId::proportional(17.0)
@@ -159,7 +172,8 @@ fn fonts() -> FontDefinitions {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
         Some(name.to_owned())
     };
-    let [normal, bold, black, symbols] = ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "seguisym.ttf"].map(&mut load);
+    let files = ["segoeui.ttf", "segoeuib.ttf", "ariblk.ttf", "seguisym.ttf", "arial.ttf"];
+    let [normal, bold, black, symbols, arial] = files.map(&mut load);
     let family = fonts.families.entry(FontFamily::Proportional).or_default();
     family.extend(symbols);
     let mut heavy = family.clone();
@@ -169,10 +183,11 @@ fn fonts() -> FontDefinitions {
     let mut heaviest = heavy.clone();
     heaviest.splice(0..0, black);
     for (name, ..) in clean::LETTERS {
-        let rest = if name == clean::TEXT { &light } else { &heavy };
+        let rest = if [clean::TEXT, clean::PLAIN].contains(&name) { &light } else { &heavy };
         let family = std::iter::once(name.to_owned()).chain(rest.iter().cloned()).collect();
         fonts.families.insert(FontFamily::Name(name.into()), family);
     }
+    fonts.families.insert(FontFamily::Name("arial".into()), arial.into_iter().chain(light).collect());
     fonts.families.insert(FontFamily::Name("negrita".into()), heavy);
     fonts.families.insert(FontFamily::Name("gruesa".into()), heaviest);
     fonts

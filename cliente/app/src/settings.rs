@@ -81,18 +81,6 @@ pub enum Menu {
 
 pub const MENUS: [(Menu, &str, &str); 2] = [(Menu::Clean, "limpio", "Moderno"), (Menu::Classic, "clasico", "Clásico")];
 
-/// Cómo responde la partida a las teclas y a lo que llega de los demás.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Gameplay {
-    /// Suaviza los saltos y alarga un poco los pases.
-    Own,
-    /// Lo que enseña HaxBall, sin nada de eso.
-    Classic,
-}
-
-pub const GAMEPLAYS: [(Gameplay, &str, &str); 2] =
-    [(Gameplay::Own, "pdp", "PdP"), (Gameplay::Classic, "clasica", "Clásica")];
-
 /// La última sala ajena donde se jugó, para volver a ella.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LastRoom {
@@ -150,10 +138,9 @@ pub struct Settings {
     pub board: Board,
     pub wardrobe: Wardrobe,
     pub music: Taste,
-    pub gameplay: Gameplay,
     pub extrapolation: i32,
-    /// Se adelanta sola, sin contar lo de arriba.
-    pub automatic: bool,
+    /// En Real Soccer, no enseñar fuera un balón que la sala no ha dado por salido.
+    pub true_out: bool,
     pub pilot: bool,
     pub record_matches: bool,
     /// Dónde se repiten los goles, y cuáles se guardan.
@@ -207,9 +194,8 @@ impl Default for Settings {
             board: Board::default(),
             wardrobe: Wardrobe::default(),
             music: Taste::default(),
-            gameplay: Gameplay::Own,
             extrapolation: 0,
-            automatic: false,
+            true_out: true,
             pilot: true,
             record_matches: false,
             encore: Place::Corner,
@@ -326,11 +312,6 @@ impl Settings {
         }
     }
 
-    /// Si la imagen se adelanta sola. La clásica solo se adelanta lo elegido.
-    pub fn is_automatic(&self) -> bool {
-        self.automatic && self.gameplay == Gameplay::Own
-    }
-
     pub fn look(&self) -> &Look {
         &self.looks[self.mode as usize]
     }
@@ -434,6 +415,12 @@ impl Settings {
         s.looks = MODES.map(|(mode, name, _)| Look::read(mode, &value["aspecto"][name]));
         s.set_letters(Lettering::read(&value["letras"]));
         s.board = Board::read(&value["marcador"]);
+        // Desde la 1.5.1 el Clásico es como HaxBall: la primera vez se quita lo que se había cambiado en él.
+        if s.mode == Mode::Classic && value["clasico_haxball"] != true {
+            s.looks[Mode::Classic as usize] = Look::new(Mode::Classic);
+            s.set_letters(Lettering::default());
+            s.board = Board::default();
+        }
         s.wardrobe = Wardrobe::read(&value["skins"]);
         s.music = Taste::read(&value["musica"]);
         flag(&value["pantalla_completa"], &mut s.fullscreen);
@@ -455,10 +442,7 @@ impl Settings {
         if let Some((keep, ..)) = KEEPS.iter().find(|(_, name, _)| value["clips"] == *name) {
             s.clips = *keep;
         }
-        if let Some((gameplay, ..)) = GAMEPLAYS.iter().find(|(_, name, _)| value["jugabilidad"] == *name) {
-            s.gameplay = *gameplay;
-        }
-        flag(&value["extrapolacion_automatica"], &mut s.automatic);
+        flag(&value["salida_real"], &mut s.true_out);
         flag(&value["piloto_automatico"], &mut s.pilot);
         flag(&value["con_sitio"], &mut s.only_free);
         flag(&value["sin_clave"], &mut s.only_open);
@@ -554,6 +538,7 @@ impl Settings {
         put("aspecto", Value::Object(looks.collect()));
         put("letras", self.look().letters.write());
         put("marcador", self.board.write());
+        put("clasico_haxball", true.into());
         put("skins", self.wardrobe.write());
         put("musica", self.music.write());
         put("pantalla_completa", self.fullscreen.into());
@@ -579,9 +564,8 @@ impl Settings {
         put("sala_nombre", self.room_name.clone().into());
         put("sala_plazas", self.room_players.into());
         put("sala_visible", self.room_listed.into());
-        put("jugabilidad", GAMEPLAYS[self.gameplay as usize].1.into());
         put("extrapolacion", self.extrapolation.into());
-        put("extrapolacion_automatica", self.automatic.into());
+        put("salida_real", self.true_out.into());
         put("piloto_automatico", self.pilot.into());
         put(
             "fps",
@@ -700,9 +684,8 @@ mod tests {
             extra: Extra { stadium: true, venue: crate::arena::Venue::SanSiro, style: 2, ..Extra::default() },
             board: Board { style: Style::LaLiga, size: 0.8, ..Board::default() },
             wardrobe: Wardrobe { own: Some(Wear::new(Design::Gold)), number: "10".into(), ..Wardrobe::default() },
-            gameplay: Gameplay::Classic,
             extrapolation: 40,
-            automatic: true,
+            true_out: false,
             pilot: false,
             record_matches: true,
             encore: Place::Whole,
@@ -803,9 +786,21 @@ mod tests {
     }
 
     #[test]
+    fn el_clasico_empieza_una_vez_como_haxball() {
+        let old = r#"{"modo":"clasico","aspecto":{"clasico":{"aro":0.9}},"letras":{"chat":"comic"},"marcador":{"estilo":"central"}}"#;
+        let mut settings = Settings::parse(old);
+        assert_eq!((settings.look(), settings.board.style), (&Look::new(Mode::Classic), crate::board::Style::Original));
+        settings.look_mut().ring = 0.9;
+        assert_eq!(Settings::parse(&settings.text()).look().ring, 0.9, "lo que se cambie después se queda");
+        // Quien juega con otro modo no nota nada.
+        let other = Settings::parse(&old.replacen("clasico", "ligero", 1));
+        assert_eq!(other.board.style, crate::board::Style::Central);
+    }
+
+    #[test]
     fn un_aspecto_danado_se_queda_en_su_sitio() {
         let odd = Settings::parse(
-            r#"{"modo":"secreto","opacidad_chat":0,"aspecto":{"clasico":
+            r#"{"modo":"secreto","clasico_haxball":true,"opacidad_chat":0,"aspecto":{"clasico":
             {"cesped":[1,2],"rojo":[300,0,0],"azul":"x","franjas":7,"ancho_franjas":0,"letra_nombres":1e30},"ligero":3,
             "experimental":{"luz":9,"relieve":-2,"inclinacion":"x"}}}"#,
         );

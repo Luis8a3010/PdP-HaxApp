@@ -13,6 +13,7 @@ use red::scorer::Author;
 use crate::{
     board::{self, Board, Facts, Style, Tick},
     chat::readable,
+    classic,
     clean::strong,
     field,
     look::{Look, Mode},
@@ -38,8 +39,11 @@ impl Banner {
     }
 
     /// Devuelve si sigue en pantalla.
-    pub fn show(&self, painter: &Painter, clear: Rect) -> bool {
+    pub fn show(&self, painter: &Painter, clear: Rect, mode: Mode) -> bool {
         let elapsed = self.since.elapsed().as_secs_f32();
+        if mode == Mode::Classic {
+            return classic::banner(painter, clear, self.lines, self.color, elapsed);
+        }
         two_lines(painter, clear, self.lines, |line| {
             let (shift, alpha) = slide((elapsed - 0.12 * line as f32) / BANNER);
             // Una entra por cada lado.
@@ -116,7 +120,10 @@ fn shake(since: f32) -> egui::Vec2 {
 }
 
 /// `pause` es 120 parada, y baja hasta 0 al reanudar.
-pub fn paused(painter: &Painter, clear: Rect, pause: i32) {
+pub fn paused(painter: &Painter, clear: Rect, pause: i32, mode: Mode) {
+    if mode == Mode::Classic {
+        return classic::paused(painter, clear, [t("Partida"), t("en pausa")], pause);
+    }
     two_lines(painter, clear, [t("Partida"), t("en pausa")], |_| (0.0, Color32::WHITE, 1.0));
     if pause < 120 {
         let left = 200.0 * pause as f32 / 120.0;
@@ -264,28 +271,9 @@ fn original(painter: &Painter, room: &Room, game: &Game, mode: Mode, look: &Look
             if time == Time::Extra { theme::GOLD } else { clock_color },
         );
     }
-    let extra = time == Time::Extra;
-    let bar = Rect::from_min_size(top - size(if extra { 195.0 } else { 125.0 }, 0.0), size(250.0, BAR));
-    let bar = if extra { bar.with_max_x(bar.left() + 390.0) } else { bar };
-    let round = CornerRadius { sw: 5, se: 5, ..CornerRadius::ZERO };
-    painter.rect_filled(bar, round, theme::BACKGROUND);
-    let (font, y) = (theme::heavy(20.0), bar.center().y);
-    let text = |x: f32, align: Align2, text: String, color: Color32| {
-        painter.text(pos2(bar.left() + x, y), align, text, font.clone(), color)
-    };
-    for (x, team) in [(16.5, look.red), (136.5, look.blue)] {
-        let icon = Rect::from_center_size(pos2(bar.left() + x, y), size(23.0, 23.0));
-        painter.rect_filled(icon, 5.0, field::opaque(team));
-    }
-    text(45.0, Align2::CENTER_CENTER, game.red.to_string(), Color32::WHITE);
-    text(76.0, Align2::CENTER_CENTER, "-".into(), Color32::WHITE);
-    text(108.0, Align2::CENTER_CENTER, game.blue.to_string(), Color32::WHITE);
-    let right = bar.width() - 10.0;
-    text(right, Align2::RIGHT_CENTER, shown, clock_color);
-    if extra {
-        let at = pos2(bar.left() + right - 78.0, y);
-        painter.text(at, Align2::RIGHT_CENTER, t("TIEMPO EXTRA"), theme::heavy(13.0), theme::GOLD);
-    }
+    let warn = (time == Time::Ending).then_some(game.time);
+    let extra = (time == Time::Extra).then(|| t("TIEMPO EXTRA"));
+    classic::score(painter, teams(look), [game.red, game.blue], &shown, warn, extra);
 }
 
 /// Cada equipo a un lado del reloj, con su color en el borde.

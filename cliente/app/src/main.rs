@@ -12,6 +12,7 @@ mod camera;
 mod captcha;
 mod chat;
 mod checkup;
+mod classic;
 mod clean;
 mod create;
 mod crowd;
@@ -85,15 +86,13 @@ use render::{Message, Meter, percentile};
 const NAME: &str = "PdP HaxApp";
 
 /// Entrar directamente en una sala de este PC, sin leer ni guardar nada. Solo para pruebas:
-///   pdp-haxapp --prueba PUERTO [SEGUNDOS] [--crear] [--clasica]
+///   pdp-haxapp --prueba PUERTO [SEGUNDOS] [--crear]
 /// Con segundos, pulsa teclas sola, escribe las medidas y se cierra. Con --crear, la sala es propia.
 #[derive(Clone)]
 pub struct Trial {
     port: u16,
     seconds: Option<u64>,
     pub create: bool,
-    /// Con la jugabilidad clásica.
-    pub classic: bool,
 }
 
 impl Trial {
@@ -104,7 +103,6 @@ impl Trial {
             port: after.next()?.parse().ok()?,
             seconds: after.next().and_then(|s| s.parse().ok()),
             create: args.iter().any(|a| a == "--crear"),
-            classic: args.iter().any(|a| a == "--clasica"),
         })
     }
 

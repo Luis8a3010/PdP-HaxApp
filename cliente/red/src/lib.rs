@@ -1,9 +1,9 @@
 //! Entrar en una sala de HaxBall, o crearla, y mantener la partida al día. No sabe nada de la ventana.
 
-pub mod glide;
 mod host;
 pub mod hosting;
 pub mod identity;
+pub mod lines;
 pub mod link;
 pub mod originals;
 pub mod reel;

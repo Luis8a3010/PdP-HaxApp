@@ -259,7 +259,7 @@ impl Viewer {
         let mine = name.is_some_and(|name| settings.is_me(&name));
         let wardrobe =
             if mine { Cow::Borrowed(&settings.wardrobe) } else { Cow::Owned(settings.wardrobe.without_own()) };
-        let style = Style { mode: settings.mode, look, wardrobe: &wardrobe, extra: None, whole: None, snug: false };
+        let style = Style { mode: settings.mode, look, wardrobe: &wardrobe, extra: None, whole: None };
         self.effects.show(&painter, &room, me, &shot, &style);
         if let Some(mask) = mask {
             mask.round(&painter.with_clip_rect(area.expand(1.0).intersect(ui.clip_rect())), area, 24.0);

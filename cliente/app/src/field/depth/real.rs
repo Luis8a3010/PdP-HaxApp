@@ -438,7 +438,7 @@ impl Effects {
         let Seen { eye, from, people, window } = seen;
         let lone = *from != From::Classic;
         let Some(game) = &room.game else { return };
-        let view = View { painter, shot, gray: false, snug: false };
+        let view = View { painter, shot, gray: false, classic: false };
         let players = || game.discs.iter().filter_map(|disc| Some((disc, room.player(disc.player?)?)));
         if look.arrows && !lone {
             let ball = game.discs.first().map(|d| (d.pos, rgb(d.color as i32)));

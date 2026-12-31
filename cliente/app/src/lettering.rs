@@ -19,6 +19,8 @@ pub const NUMBER_SIZE: RangeInclusive<f32> = 0.5..=1.5;
 const NUMBER: f32 = 1.0625;
 /// Lo más ancho que puede ser, en radios. Lo que no cabe se encoge.
 const WIDEST: f32 = 1.62;
+/// Con la letra de HaxBall, lo que se ve de su ficha.
+const WHOLE: f32 = 2.0;
 pub const CHAT_SIZE: RangeInclusive<f32> = 11.0..=22.0;
 const DARK: Color32 = Color32::from_rgb(0x0c, 0x0f, 0x0e);
 
@@ -213,13 +215,25 @@ pub fn write_number(painter: &Painter, at: Pos2, radius: f32, text: &str, ink: &
         painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
     };
     let mut galley = lay(points);
-    let most = radius * WIDEST;
+    let usual_face = ink.face == Face::Usual;
+    let most = radius * if usual_face { WHOLE } else { WIDEST };
     if galley.size().x > most {
         galley = lay((points * most / galley.size().x).max(3.0).floor());
     }
     let color = ink.color(usual);
     let color = if gray { Color32::from_gray((color.intensity() * 170.0) as u8) } else { color };
-    outlined(painter, at, Align2::CENTER_CENTER, galley, color, ink.edge * 0.17 * points, text);
+    let mut corner = Align2::CENTER_CENTER.anchor_size(at, galley.size()).min;
+    if usual_face && !emoji::has_color(text) {
+        // HaxBall apoya las letras a doce partes de treinta y dos del centro.
+        let points = galley.job.sections.first().map_or(points, |section| section.format.font_id.size);
+        corner.y = at.y + points / NUMBER * 0.375 - baseline(&galley);
+    }
+    outline(painter, corner, galley, color, ink.edge * 0.17 * points, text);
+}
+
+/// A qué distancia de lo alto del texto se apoya su primera línea.
+pub fn baseline(galley: &Galley) -> f32 {
+    galley.rows.first().and_then(|row| Some(row.pos.y + row.glyphs.first()?.pos.y)).unwrap_or_default()
 }
 
 /// Un nombre debajo de su ficha. `shadow` le da la sombra de los modos con volumen.
@@ -230,11 +244,12 @@ pub fn write_name(painter: &Painter, at: Pos2, points: f32, text: &str, ink: &In
         let corner = Align2::CENTER_TOP.anchor_size(at, galley.size()).min;
         painter.galley(corner + Size::splat(1.0), galley.clone(), Color32::from_black_alpha(190));
     }
-    outlined(painter, at, Align2::CENTER_TOP, galley, color, ink.edge * 0.17 * points, text);
+    let corner = Align2::CENTER_TOP.anchor_size(at, galley.size()).min;
+    outline(painter, corner, galley, color, ink.edge * 0.17 * points, text);
 }
 
-fn outlined(painter: &Painter, at: Pos2, place: Align2, galley: Arc<Galley>, color: Color32, edge: f32, text: &str) {
-    let corner = place.anchor_size(at, galley.size()).min;
+/// Un texto con su borde.
+pub fn outline(painter: &Painter, corner: Pos2, galley: Arc<Galley>, color: Color32, edge: f32, text: &str) {
     // En grande, con pocas copias el borde saldría a escalones. Un emoticono no cambia de color: sus
     // copias se verían como manchas.
     let copies = match edge {
@@ -316,7 +331,7 @@ mod tests {
                 let shapes =
                     paint(|painter| write_number(painter, pos2(200.0, 200.0), radius, text, &ink, DARK, false));
                 let wide = texts(&shapes)[0].galley.size().x;
-                assert!(wide > 0.0 && wide <= radius * WIDEST + 1.0, "{face:?} {radius} {text}: {wide}");
+                assert!(wide > 0.0 && wide <= radius * if face == Face::Usual { WHOLE } else { WIDEST } + 1.0, "{face:?} {radius} {text}: {wide}");
             }
         }
     }
